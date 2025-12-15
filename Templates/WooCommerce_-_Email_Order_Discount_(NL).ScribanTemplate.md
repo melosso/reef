@@ -16,33 +16,39 @@ SELECT
     (SELECT option_value FROM wp_options WHERE option_name = 'blogname' LIMIT 1) AS company,
     (SELECT option_value FROM wp_options WHERE option_name = 'woocommerce_email_from_address' LIMIT 1) AS support_email,
     
-    -- 10% Welcome Coupon Code
-    (SELECT p.post_title 
-     FROM wp_posts p
-     INNER JOIN wp_postmeta pm ON p.ID = pm.post_id
-     WHERE p.post_type = 'shop_coupon'
-     AND pm.meta_key = '_user_email'
-     AND pm.meta_value = users.user_email
-     AND p.post_title LIKE 'W10-%'
-     AND p.post_status = 'publish'
-     ORDER BY p.post_date DESC
-     LIMIT 1
-    ) AS coupon_code,
+    -- 10% Welcome Coupon Code (existing, unused)
+    coupons.coupon_code,
     
     -- Expiry date (90 days from now)
     DATE_FORMAT(DATE_ADD(NOW(), INTERVAL 90 DAY), '%e %M %Y') AS expiry_date
     
 FROM wp_users AS users
-WHERE users.ID IN (
-    -- New users who don't have a welcome coupon yet
-    SELECT DISTINCT u.ID
-    FROM wp_users u
-    LEFT JOIN wp_postmeta pm ON pm.meta_value = u.user_email AND pm.meta_key = '_user_email'
-    LEFT JOIN wp_posts p ON p.ID = pm.post_id 
-        AND p.post_type = 'shop_coupon' 
-        AND p.post_title LIKE 'W10-%'
-    WHERE pm.post_id IS NULL
-)
+INNER JOIN (
+    SELECT 
+        pm_email.meta_value AS user_email,
+        p.post_title AS coupon_code
+    FROM wp_posts p
+    INNER JOIN wp_postmeta pm_email ON p.ID = pm_email.post_id AND pm_email.meta_key = '_user_email'
+    LEFT JOIN wp_postmeta pm_usage ON p.ID = pm_usage.post_id AND pm_usage.meta_key = 'usage_count'
+    INNER JOIN (
+        SELECT 
+            pm.meta_value AS email,
+            MAX(p2.post_date) AS latest_date
+        FROM wp_posts p2
+        INNER JOIN wp_postmeta pm ON p2.ID = pm.post_id AND pm.meta_key = '_user_email'
+        LEFT JOIN wp_postmeta pm_u ON p2.ID = pm_u.post_id AND pm_u.meta_key = 'usage_count'
+        WHERE p2.post_type = 'shop_coupon'
+        AND p2.post_title LIKE 'W10-%'
+        AND p2.post_status = 'publish'
+        AND (pm_u.meta_value IS NULL OR pm_u.meta_value = '0')
+        GROUP BY pm.meta_value
+    ) AS latest ON pm_email.meta_value = latest.email AND p.post_date = latest.latest_date
+    WHERE p.post_type = 'shop_coupon'
+    AND p.post_title LIKE 'W10-%'
+    AND p.post_status = 'publish'
+    AND (pm_usage.meta_value IS NULL OR pm_usage.meta_value = '0')
+) AS coupons ON coupons.user_email = users.user_email
+WHERE users.user_registered <= DATE_SUB(NOW(), INTERVAL 36 HOUR)
 ORDER BY users.user_registered DESC;
 ```
 
