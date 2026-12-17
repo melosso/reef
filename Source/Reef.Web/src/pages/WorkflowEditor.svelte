@@ -446,7 +446,7 @@
   {/snippet}
   {#snippet actions()}
     {#if doc}
-      <label class="check" use:tooltip={'Schedule and webhook triggers start the workflow only when it is on'}>
+      <label class="check" use:tooltip={'Schedule and webhook triggers start the workflow only when it is published'}>
         <input
           type="checkbox"
           role="switch"
@@ -455,11 +455,11 @@
             doc!.active = e.currentTarget.checked;
             changed();
           }}
-        />On
+        />Published
       </label>
       <button
         type="button"
-        class="btn ghost icon"
+        class="btn icon"
         popovertarget="wf-settings"
         aria-label="Workflow settings"
         use:tooltip={'Workflow settings'}
@@ -656,6 +656,41 @@
     gap: 6px;
     font-size: 13px;
     color: var(--soft);
+  }
+  .check input[role='switch'] {
+    appearance: none;
+    position: relative;
+    width: 28px;
+    height: 16px;
+    margin: 0;
+    border-radius: 8px;
+    background: var(--line-strong);
+    cursor: pointer;
+    transition: background-color 0.15s ease-out;
+  }
+  .check input[role='switch']::before {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--surface);
+    transition: transform 0.15s ease-out;
+  }
+  .check input[role='switch']:checked {
+    background: var(--accent);
+  }
+  .check input[role='switch']:checked::before {
+    transform: translateX(12px);
+  }
+  .check input[role='switch']:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .check {
+    cursor: pointer;
   }
   .popover:popover-open {
     display: grid;
