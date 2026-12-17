@@ -52,7 +52,6 @@
 </script>
 
 <section class="panel">
-  <div class="panel-head"><h2>System</h2></div>
   <div class="panel-body fields">
     <Facts
       items={[
