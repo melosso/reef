@@ -2,7 +2,7 @@
   import type { LucideIcon } from '@lucide/svelte';
   import { LogOut, Moon, Play, Plus, SlidersHorizontal, Sun, User, Workflow as WorkflowIcon } from '@lucide/svelte';
   import { commandBar } from '../lib/command.svelte';
-  import { navItems } from '../lib/nav';
+  import { goItems } from '../lib/nav';
   import { navigate } from '../lib/router.svelte';
   import { isAdmin } from '../lib/session.svelte';
   import { setTheme } from '../lib/theme.svelte';
@@ -29,7 +29,7 @@
   }
 
   const commands = $derived<Command[]>([
-    ...navItems.map((n) => ({ id: n.href, label: n.label, group: 'Go to', icon: n.icon, run: () => navigate(n.href) })),
+    ...goItems.map((n) => ({ id: n.href, label: n.label, group: 'Go to', icon: n.icon, run: () => navigate(n.href) })),
     ...(isAdmin() ? [{ id: '/admin', label: 'Admin', group: 'Go to', icon: SlidersHorizontal, run: () => navigate('/admin') }] : []),
     { id: '/account', label: 'Account settings', group: 'Go to', icon: User, run: () => navigate('/account') },
     { id: 'new-workflow', label: 'New workflow', group: 'Create', icon: Plus, run: () => navigate('/workflows/new') },

@@ -24,4 +24,22 @@ describe('sidebar', () => {
     expect(again.container.querySelector('.side')?.classList.contains('rail')).toBe(true);
     expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeTruthy();
   });
+
+  it('marks overview on its tabs and shows approvals only when pending', async () => {
+    const { navigate } = await import('../src/lib/router.svelte');
+    await navigate('/connections/abc');
+    let count = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(`{"count":${count}}`, { headers: { 'Content-Type': 'application/json' } })),
+    );
+    const first = render(Sidebar);
+    await vi.waitFor(() => expect(screen.getByRole('link', { name: 'Overview' }).getAttribute('aria-current')).toBe('page'));
+    expect(screen.queryByRole('link', { name: 'Approvals' })).toBeNull();
+    first.unmount();
+
+    count = 2;
+    render(Sidebar);
+    await vi.waitFor(() => expect(screen.getByRole('link', { name: 'Approvals' })).toBeTruthy());
+  });
 });

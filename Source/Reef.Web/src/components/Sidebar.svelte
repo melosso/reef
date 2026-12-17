@@ -53,8 +53,13 @@
 <aside class="side" class:rail>
   <a class="brand" href="/dashboard"><Logo /><span>Reef</span></a>
   <nav aria-label="Main">
-    {#each navItems as item (item.href)}
-      <a href={item.href} aria-current={active(item.href) ? 'page' : undefined} aria-label={item.label} use:tooltip={hint(item.label)}>
+    {#each navItems.filter((n) => n.href !== '/approvals' || approvals > 0 || active(n.href)) as item (item.href)}
+      <a
+        href={item.href}
+        aria-current={item.paths.some(active) ? 'page' : undefined}
+        aria-label={item.label}
+        use:tooltip={hint(item.label)}
+      >
         <item.icon size={16} strokeWidth={1.75} />
         <span class="label">{item.label}</span>
         {#if item.href === '/approvals' && approvals > 0}<span class="num count" aria-label="{approvals} pending">{approvals}</span>{/if}

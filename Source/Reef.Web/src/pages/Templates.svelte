@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { overviewTabs } from '../lib/nav';
   import { Copy, Download, FileDown, LibraryBig, Pencil, Plus, Trash2 } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
   import Sheet from '../components/Sheet.svelte';
@@ -414,7 +415,7 @@
   );
 </script>
 
-<Page crumbs={[{ label: 'Templates' }]}>
+<Page crumbs={[{ label: 'Overview' }, { label: 'Templates' }]} tabs={overviewTabs}>
   {#snippet actions()}
     <button type="button" class="btn" aria-label="Template gallery" use:tooltip={'Template gallery'} onclick={openGallery}>
       <LibraryBig size={15} /><span class="wide-label">Template gallery</span>

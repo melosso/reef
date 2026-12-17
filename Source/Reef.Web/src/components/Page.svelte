@@ -4,6 +4,7 @@
   import { openCommandBar } from '../lib/command.svelte';
   import AccountMenu from './AccountMenu.svelte';
   import { tooltip } from '../lib/tooltip';
+  import { route } from '../lib/router.svelte';
 
   interface Crumb {
     label: string;
@@ -15,11 +16,13 @@
 
   let {
     crumbs,
+    tabs,
     status,
     actions,
     children,
   }: {
     crumbs: Crumb[];
+    tabs?: { href: string; label: string }[];
     status?: Snippet;
     actions?: Snippet;
     children: Snippet;
@@ -55,42 +58,53 @@
 
 <div class="page">
   <header class="head">
-    <div class="left">
-      <nav aria-label="Breadcrumb" class="crumbs">
-        {#each crumbs as crumb, i (i)}
-          {#if i > 0}<span aria-hidden="true">/</span>{/if}
-          {#if crumb.href && i < crumbs.length - 1}<a href={crumb.href}>{crumb.label}</a>
-          {:else if crumb.onrename && renaming}<input
-              class="rename"
-              aria-label="Name"
-              value={crumb.value ?? crumb.label}
-              use:autofocus
-              onblur={(e) => commit(crumb, e.currentTarget)}
-              onkeydown={(e) => {
-                if (e.key === 'Enter') commit(crumb, e.currentTarget);
-                else if (e.key === 'Escape') renaming = false;
-              }}
-            />
-          {:else if crumb.onrename}<h1 class="title">
-              <span
-                class="current editable"
-                role="button"
-                tabindex="0"
-                aria-current="page"
-                aria-keyshortcuts="F2"
-                use:tooltip={'Double-click to rename'}
-                ondblclick={() => (renaming = true)}
+    <div class="left" class:stretch={tabs}>
+      {#if tabs}
+        <h1 class="title"><span class="current">{crumbs[0].label}</span></h1>
+        <nav class="tabs" aria-label={crumbs[0].label}>
+          {#each tabs as tab (tab.href)}
+            <a href={tab.href} aria-current={route.path === tab.href || route.path.startsWith(`${tab.href}/`) ? 'page' : undefined}>
+              {tab.label}
+            </a>
+          {/each}
+        </nav>
+      {:else}
+        <nav aria-label="Breadcrumb" class="crumbs">
+          {#each crumbs as crumb, i (i)}
+            {#if i > 0}<span aria-hidden="true">/</span>{/if}
+            {#if crumb.href && i < crumbs.length - 1}<a href={crumb.href}>{crumb.label}</a>
+            {:else if crumb.onrename && renaming}<input
+                class="rename"
+                aria-label="Name"
+                value={crumb.value ?? crumb.label}
+                use:autofocus
+                onblur={(e) => commit(crumb, e.currentTarget)}
                 onkeydown={(e) => {
-                  if (e.key === 'F2') renaming = true;
+                  if (e.key === 'Enter') commit(crumb, e.currentTarget);
+                  else if (e.key === 'Escape') renaming = false;
                 }}
-              >
-                {crumb.label}
-              </span>
-            </h1>
-          {:else if i === crumbs.length - 1}<h1 class="title"><span class="current" aria-current="page">{crumb.label}</span></h1>
-          {:else}<span class="current">{crumb.label}</span>{/if}
-        {/each}
-      </nav>
+              />
+            {:else if crumb.onrename}<h1 class="title">
+                <span
+                  class="current editable"
+                  role="button"
+                  tabindex="0"
+                  aria-current="page"
+                  aria-keyshortcuts="F2"
+                  use:tooltip={'Double-click to rename'}
+                  ondblclick={() => (renaming = true)}
+                  onkeydown={(e) => {
+                    if (e.key === 'F2') renaming = true;
+                  }}
+                >
+                  {crumb.label}
+                </span>
+              </h1>
+            {:else if i === crumbs.length - 1}<h1 class="title"><span class="current" aria-current="page">{crumb.label}</span></h1>
+            {:else}<span class="current">{crumb.label}</span>{/if}
+          {/each}
+        </nav>
+      {/if}
       {#if status}<div class="status">{@render status()}</div>{/if}
     </div>
     <div class="right">
@@ -160,6 +174,21 @@
     font: inherit;
     font-weight: 600;
     min-width: 240px;
+  }
+  .stretch {
+    align-self: stretch;
+    gap: 24px;
+  }
+  .head .tabs {
+    align-self: stretch;
+    align-items: stretch;
+    border-bottom: 0;
+  }
+  .head .tabs a {
+    display: flex;
+    align-items: center;
+    padding: 0;
+    font-size: 14px;
   }
   .status {
     flex: none;

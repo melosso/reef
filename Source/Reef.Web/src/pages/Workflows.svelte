@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { overviewTabs } from '../lib/nav';
   import { ChevronDown, ChevronUp, Play, Plus } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
   import Pager from '../components/Pager.svelte';
@@ -118,7 +119,7 @@
   {#if sort?.key === key}{#if sort.dir === 1}<ChevronUp size={12} />{:else}<ChevronDown size={12} />{/if}{/if}
 {/snippet}
 
-<Page crumbs={[{ label: 'Workflows' }]}>
+<Page crumbs={[{ label: 'Overview' }, { label: 'Workflows' }]} tabs={overviewTabs}>
   {#snippet actions()}
     <button type="button" class="btn primary" onclick={() => navigate('/workflows/new')}><Plus size={15} />New workflow</button>
   {/snippet}

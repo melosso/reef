@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { overviewTabs } from '../lib/nav';
   import { Pencil, Plus, Trash2 } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
   import Sheet from '../components/Sheet.svelte';
@@ -203,7 +204,7 @@
   }
 </script>
 
-<Page crumbs={[{ label: 'Connections' }]}>
+<Page crumbs={[{ label: 'Overview' }, { label: 'Connections' }]} tabs={overviewTabs}>
   {#snippet actions()}
     <button type="button" class="btn primary" onclick={() => records.open('new')}><Plus size={15} />New connection</button>
   {/snippet}
