@@ -3,7 +3,6 @@
   import { displayName, session } from '../lib/session.svelte';
   import { isDark, setTheme } from '../lib/theme.svelte';
   import { navigate } from '../lib/router.svelte';
-  import { tooltip } from '../lib/tooltip';
 
   let menu: HTMLElement;
   const initials = $derived(
@@ -14,7 +13,6 @@
       .slice(0, 2)
       .toUpperCase(),
   );
-  const toggleLabel = $derived(isDark() ? 'Switch to light theme' : 'Switch to dark theme');
 
   function go(path: string) {
     menu.hidePopover();
@@ -22,15 +20,6 @@
   }
 </script>
 
-<button
-  type="button"
-  class="btn ghost icon"
-  aria-label={toggleLabel}
-  use:tooltip={toggleLabel}
-  onclick={() => setTheme(isDark() ? 'light' : 'dark')}
->
-  {#if isDark()}<Sun size={16} />{:else}<Moon size={16} />{/if}
-</button>
 <button type="button" class="avatar" popovertarget="account-menu" aria-label="Account menu">{initials}</button>
 <div id="account-menu" popover bind:this={menu} class="menu">
   <div class="who">
@@ -38,6 +27,9 @@
     <span class="muted">{session.username} · {session.role}</span>
   </div>
   <button type="button" onclick={() => go('/account')}><User size={15} />Account settings</button>
+  <button type="button" onclick={() => setTheme(isDark() ? 'light' : 'dark')}>
+    {#if isDark()}<Sun size={15} />Light theme{:else}<Moon size={15} />Dark theme{/if}
+  </button>
   <button type="button" onclick={() => go('/logout')}><LogOut size={15} />Sign out</button>
 </div>
 

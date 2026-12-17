@@ -42,9 +42,10 @@
   <div class="head">
     <span class="icon"><Icon size={16} strokeWidth={1.75} /></span>
     <span class="title">{card.name}</span>
+    {#if card.status && !card.result}<StatusMark kind={card.status} />{/if}
   </div>
   {#if card.summary}<div class="body">{card.summary}</div>{/if}
-  {#if card.status}
+  {#if card.status && card.result}
     <div class="foot" class:stale={card.stale} use:tooltip={card.stale ? 'From the run before your changes' : card.error}>
       <StatusMark kind={card.status} />
       <span class="text">{card.result}</span>
@@ -98,6 +99,7 @@
     color: var(--err);
   }
   .title {
+    flex: 1;
     font-size: 14px;
     font-weight: 600;
     overflow: hidden;
