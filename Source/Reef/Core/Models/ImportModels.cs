@@ -157,6 +157,9 @@ public class ImportSourceFile
     public long? SizeBytes { get; set; }
     public DateTime? LastModified { get; set; }
     public string? ContentType { get; set; }
+    public int? StatusCode { get; set; }
+    public string? StatusMessage { get; set; }
+    public Dictionary<string, string>? Headers { get; set; }
 }
 
 /// <summary>

@@ -273,6 +273,105 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         cmd.CommandText = "SELECT CustomerName FROM ImportedOrders WHERE OrderId = 11";
         (await cmd.ExecuteScalarAsync(_ct)).Should().Be("Delta");
     }
+    [Fact]
+    public async Task FetchTurnsAnApiResponseIntoNestedItems()
+    {
+        var (client, connectionId, _) = await SetupAsync();
+        using var api = new MockHttpServer();
+        var paths = new List<string>();
+        api.Respond = url =>
+        {
+            paths.Add(url.AbsolutePath);
+            return """{"results":[{"id":20,"name":{"first":"Ada","last":"Lovelace"},"tags":["a","b"]},{"id":21,"name":{"first":"Alan"},"tags":[],"nat":"GB"}],"info":{"page":1}}""";
+        };
+
+        var run = await RunAsync(client,
+            [
+                Node("start", "manual"),
+                Node("api", "fetch", new JsonObject { ["From"] = "Http", ["Settings"] = new JsonObject { ["url"] = api.BaseUrl + "users" }, ["RecordsPath"] = "results" }),
+                Node("adults", "if", new JsonObject { ["Column"] = "id", ["Operator"] = "greaterThan", ["Value"] = "20" }),
+                Node("map", "mapping", new JsonObject { ["Columns"] = new JsonArray(
+                    new JsonObject { ["sourceColumn"] = "id", ["targetColumn"] = "OrderId", ["dataType"] = "int", ["isKeyColumn"] = true },
+                    new JsonObject { ["sourceColumn"] = "name.first", ["targetColumn"] = "CustomerName" }) }),
+                Node("write", "write", new JsonObject { ["To"] = "Database", ["ConnectionId"] = connectionId, ["Table"] = "ImportedOrders",
+                    ["Load"] = "Upsert", ["KeyColumns"] = "OrderId" }),
+                Node("detail", "fetch", new JsonObject { ["From"] = "Http", ["RunPerRow"] = true,
+                    ["Settings"] = new JsonObject { ["url"] = api.BaseUrl + "users/{{ json.name.first }}/{{ json.tags[1] }}" } })
+            ],
+            [Edge("start", "api"), Edge("api", "adults"), Edge("adults", "map", "false"), Edge("map", "write"), Edge("adults", "detail", "false")]);
+
+        run["status"]!.GetValue<string>().Should().Be("Success", run.ToJsonString());
+        var fetched = Output(run, "api");
+        fetched["total"]!.GetValue<int>().Should().Be(2);
+        fetched["columns"]!.AsArray().Select(c => c!["name"]!.GetValue<string>()).Should().Equal("id", "name", "tags", "nat");
+        fetched["items"]![0]!["name"]!["last"]!.GetValue<string>().Should().Be("Lovelace");
+        fetched["items"]![0]!["tags"]!.AsArray().Should().HaveCount(2);
+        paths.Should().Contain("/users/Ada/b");
+        await using var db = new SqliteConnection($"Data Source={_shopDb}");
+        await db.OpenAsync(_ct);
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT CustomerName FROM ImportedOrders WHERE OrderId = 20";
+        (await cmd.ExecuteScalarAsync(_ct)).Should().Be("Ada");
+    }
+
+    [Theory]
+    [InlineData("", "text/plain", "hello", """[{"data":"hello"}]""", 1)]
+    [InlineData("", null, "\u0001binary", "[]", 1)]
+    [InlineData("Text", null, """{"a":1}""", """[{"data":"{\"a\":1}"}]""", 1)]
+    [InlineData("File", "application/json", """[{"a":1}]""", "[]", 1)]
+    [InlineData("", "application/json", """{"big":1e400,"price":0.1}""", """[{"big":"1e400","price":0.1}]""", 1)]
+    public async Task FetchShapesTheResponseByFormat(string format, string? contentType, string body, string items, int files)
+    {
+        var client = await factory.CreateAdminClientAsync();
+        using var api = new MockHttpServer { ContentType = contentType };
+        api.SetResponse(200, body);
+        var id = await CreateAsync(client,
+            [Node("start", "manual"), Node("api", "fetch", new JsonObject { ["From"] = "Http", ["Response"] = format, ["Settings"] = new JsonObject { ["url"] = api.BaseUrl } })],
+            [Edge("start", "api")]);
+
+        var test = await client.PostAsJsonAsync($"/api/workflows/{id}/nodes/api/test", new JsonArray(), _ct);
+
+        test.StatusCode.Should().Be(HttpStatusCode.OK, await test.Content.ReadAsStringAsync(_ct));
+        var main = (await test.Content.ReadFromJsonAsync<JsonObject>(_ct))!["outputs"]!["main"]!;
+        JsonNode.DeepEquals(main["items"], JsonNode.Parse(items)).Should().BeTrue(main["items"]!.ToJsonString());
+        main["files"]!.AsArray().Should().HaveCount(files);
+    }
+
+    [Fact]
+    public async Task FetchReturnsTheFullResponseAsOneItem()
+    {
+        var client = await factory.CreateAdminClientAsync();
+        using var api = new MockHttpServer { ContentType = "application/json" };
+        api.SetResponse(200, """[{"a":1},{"a":2}]""");
+        var id = await CreateAsync(client,
+            [Node("start", "manual"), Node("api", "fetch", new JsonObject { ["From"] = "Http", ["FullResponse"] = true, ["Settings"] = new JsonObject { ["url"] = api.BaseUrl } })],
+            [Edge("start", "api")]);
+
+        var test = await client.PostAsJsonAsync($"/api/workflows/{id}/nodes/api/test", new JsonArray(), _ct);
+
+        var item = (await test.Content.ReadFromJsonAsync<JsonObject>(_ct))!["outputs"]!["main"]!["items"]!.AsArray().Should().ContainSingle().Subject!;
+        item["statusCode"]!.GetValue<int>().Should().Be(200);
+        item["statusMessage"]!.GetValue<string>().Should().Be("OK");
+        item["headers"]!["Content-Type"]!.GetValue<string>().Should().StartWith("application/json");
+        item["body"]!.AsArray().Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task FetchFailsWhenJsonIsRequiredAndTheResponseIsNotJson()
+    {
+        var client = await factory.CreateAdminClientAsync();
+        using var api = new MockHttpServer();
+        api.SetResponse(200, "<html></html>");
+        var id = await CreateAsync(client,
+            [Node("start", "manual"), Node("api", "fetch", new JsonObject { ["From"] = "Http", ["Response"] = "Json", ["Settings"] = new JsonObject { ["url"] = api.BaseUrl } })],
+            [Edge("start", "api")]);
+
+        var test = await client.PostAsJsonAsync($"/api/workflows/{id}/nodes/api/test", new JsonArray(), _ct);
+
+        test.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await test.Content.ReadAsStringAsync(_ct)).Should().Contain("not valid JSON");
+    }
+
     [Theory]
     [InlineData(100, "Failed")]
     [InlineData(50, "Success")]

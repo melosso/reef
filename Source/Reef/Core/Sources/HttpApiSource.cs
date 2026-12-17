@@ -22,28 +22,11 @@ public class HttpApiSource : IImportSource
         if (string.IsNullOrWhiteSpace(config.Url))
             throw new InvalidOperationException("HTTP source URL is not configured");
 
-        byte[] data;
-
-        if (options.HttpPaginationEnabled && !string.IsNullOrWhiteSpace(options.HttpPaginationConfig))
-        {
-            data = await FetchPaginatedAsync(config, options, ct);
-        }
-        else
-        {
-            data = await FetchSingleAsync(config, options.HttpDataRootPath, ct);
-        }
-
-        var stream = new MemoryStream(data);
-        return new List<ImportSourceFile>
-        {
-            new ImportSourceFile
-            {
-                Identifier = config.Url!,
-                Content = stream,
-                SizeBytes = data.Length,
-                ContentType = "application/json"
-            }
-        };
+        var response = options.HttpPaginationEnabled && !string.IsNullOrWhiteSpace(options.HttpPaginationConfig)
+            ? await FetchPaginatedAsync(config, options, ct)
+            : await FetchSingleAsync(config, options.HttpDataRootPath, ct);
+        response.Identifier = config.Url!;
+        return [response];
     }
 
     public Task<List<SourceFileInfo>> ListFilesAsync(
@@ -102,7 +85,7 @@ public class HttpApiSource : IImportSource
 
     // Private
 
-    private async Task<byte[]> FetchSingleAsync(HttpConfig config, string? dataRootPath, CancellationToken ct)
+    private async Task<ImportSourceFile> FetchSingleAsync(HttpConfig config, string? dataRootPath, CancellationToken ct)
     {
         using var request = BuildRequest(config, config.Url!, config.Body);
         using var response = await _http.SendAsync(request, ct);
@@ -111,20 +94,31 @@ public class HttpApiSource : IImportSource
             throw new InvalidOperationException($"HTTP {(int)response.StatusCode}: {response.ReasonPhrase}");
 
         var bytes = await response.Content.ReadAsByteArrayAsync(ct);
+        var contentType = response.Content.Headers.ContentType?.ToString();
 
-        // If a data root path is configured, extract that sub-element and re-serialise
+        // Records path keeps only that sub element
         if (!string.IsNullOrWhiteSpace(dataRootPath))
         {
-            var json = Encoding.UTF8.GetString(bytes);
-            using var doc = JsonDocument.Parse(json);
-            var element = NavigatePath(doc.RootElement, dataRootPath);
-            return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(element));
+            using var doc = JsonDocument.Parse(bytes);
+            bytes = JsonSerializer.SerializeToUtf8Bytes(NavigatePath(doc.RootElement, dataRootPath));
+            contentType = "application/json";
         }
 
-        return bytes;
+        return Response(bytes, contentType, response);
     }
 
-    private async Task<byte[]> FetchPaginatedAsync(HttpConfig config, ImportSourceOptions options, CancellationToken ct)
+    private static ImportSourceFile Response(byte[] data, string? contentType, HttpResponseMessage? response) => new()
+    {
+        Identifier = "",
+        Content = new MemoryStream(data),
+        SizeBytes = data.Length,
+        ContentType = contentType,
+        StatusCode = response is null ? 200 : (int)response.StatusCode,
+        StatusMessage = response is null ? "OK" : response.ReasonPhrase,
+        Headers = response?.Headers.Concat(response.Content.Headers).ToDictionary(h => h.Key, h => string.Join(", ", h.Value), StringComparer.OrdinalIgnoreCase)
+    };
+
+    private async Task<ImportSourceFile> FetchPaginatedAsync(HttpConfig config, ImportSourceOptions options, CancellationToken ct)
     {
         ImportPaginationConfig? pagCfg;
         try
@@ -188,7 +182,7 @@ public class HttpApiSource : IImportSource
                     break;
                 }
 
-                allRows.AddRange(rows.Select(r => (object)Parsers.JsonImportParser.JsonToDict(r)));
+                allRows.AddRange(rows.Select(r => (object)r.Clone()));
             }
             else if (dataElement.ValueKind == JsonValueKind.Object && string.IsNullOrWhiteSpace(effectiveRootPath))
             {
@@ -208,7 +202,7 @@ public class HttpApiSource : IImportSource
                         Log.Debug("HttpApiSource: auto-detected array is empty at page {Page}, stopping", page);
                         break;
                     }
-                    allRows.AddRange(rows.Select(r => (object)Parsers.JsonImportParser.JsonToDict(r)));
+                    allRows.AddRange(rows.Select(r => (object)r.Clone()));
                 }
                 else if (arrayProps.Count > 1)
                 {
@@ -221,7 +215,7 @@ public class HttpApiSource : IImportSource
                 {
                     Log.Warning("HttpApiSource: paginated response page {Page} is a JSON object with no array " +
                         "properties. Treating entire object as a single row.", page);
-                    allRows.Add(Parsers.JsonImportParser.JsonToDict(dataElement));
+                    allRows.Add(dataElement.Clone());
                 }
             }
             else if (dataElement.ValueKind == JsonValueKind.Object)
@@ -229,7 +223,7 @@ public class HttpApiSource : IImportSource
                 // Root path was set but resolved to an object rather than an array, likely a wrong path
                 Log.Warning("HttpApiSource: HttpDataRootPath '{Path}' resolved to a JSON object, not an array. " +
                     "Check your HttpDataRootPath configuration.", effectiveRootPath);
-                allRows.Add(Parsers.JsonImportParser.JsonToDict(dataElement));
+                allRows.Add(dataElement.Clone());
             }
 
             // Handle cursor/link pagination
@@ -249,7 +243,8 @@ public class HttpApiSource : IImportSource
             page++;
         }
 
-        return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(allRows));
+        // shortcut: paged responses carry no single status or headers, read them per page when a caller needs them
+        return Response(JsonSerializer.SerializeToUtf8Bytes(allRows), "application/json", null);
     }
 
     private static string BuildPagedUrl(string baseUrl, ImportPaginationConfig cfg, int page)

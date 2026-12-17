@@ -27,7 +27,7 @@ public class WorkflowItems
             yield return new(group.Key, [.. group.Select(r => Row(r).Where(c => !Split.ExcludeColumn || c.Key != Split.Column).ToDictionary())]);
     }
 
-    private static Dictionary<string, object> Row(Dictionary<string, object?> row) => row.ToDictionary(c => c.Key, c => c.Value ?? DBNull.Value);
+    private static Dictionary<string, object> Row(Dictionary<string, object?> row) => row.ToDictionary(c => c.Key, c => Engine.RowValues.Flat(c.Value) ?? DBNull.Value);
 
     private static string SplitKey(object? value) => value is null or DBNull ? "_NULL_" : value.ToString()?.Trim() is { Length: > 0 } text ? text : "_EMPTY_";
 

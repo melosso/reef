@@ -41,7 +41,7 @@ public class EmailNodeExecutor(DestinationService destinations, QueryTemplateSer
         var input = context.Input;
         if (input.Items.Count == 0)
             return NodeResult.Main(input);
-        var rows = input.Items.Select(r => r.ToDictionary(c => c.Key, c => c.Value ?? DBNull.Value)).ToList();
+        var rows = input.Items.Select(r => r.ToDictionary(c => c.Key, c => RowValues.Flat(c.Value) ?? DBNull.Value)).ToList();
         if (NodeConfig.Flag(config, "RequireApproval"))
             return await HoldAsync(context, settings, server.Id, template, rows);
 

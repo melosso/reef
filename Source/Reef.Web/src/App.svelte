@@ -9,6 +9,7 @@
   import CommandBar from './components/CommandBar.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
   import PasswordRequired from './components/PasswordRequired.svelte';
+  import OfflineBar from './components/OfflineBar.svelte';
 
   type Loader = () => Promise<{ default: Component }>;
   interface Route {
@@ -90,29 +91,44 @@
   const toasterTheme = $derived(theme.choice);
 </script>
 
-{#if resolved.route.public}
-  {#await resolved.route.load() then page}
-    <page.default />
-  {/await}
-{:else if session.token}
-  <div class="shell">
-    <Sidebar />
-    <main class="main">
-      {#key resolved.route.key ?? resolved.route.pattern + JSON.stringify(resolved.params)}
-        {#await resolved.route.load() then page}
-          <page.default />
-        {/await}
-      {/key}
-    </main>
+<div class="frame">
+  <OfflineBar />
+  <div class="view">
+    {#if resolved.route.public}
+      {#await resolved.route.load() then page}
+        <page.default />
+      {/await}
+    {:else if session.token}
+      <div class="shell">
+        <Sidebar />
+        <main class="main">
+          {#key resolved.route.key ?? resolved.route.pattern + JSON.stringify(resolved.params)}
+            {#await resolved.route.load() then page}
+              <page.default />
+            {/await}
+          {/key}
+        </main>
+      </div>
+      <CommandBar />
+      <PasswordRequired />
+    {/if}
   </div>
-  <CommandBar />
-  <PasswordRequired />
-{/if}
+</div>
 
 <ConfirmDialog />
 <Toaster position="bottom-right" theme={toasterTheme} closeButton visibleToasts={4} toastOptions={{ class: 'reef-toast' }} />
 
 <style>
+  .frame {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  .view {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
   .shell {
     display: flex;
     height: 100%;

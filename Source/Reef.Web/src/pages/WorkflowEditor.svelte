@@ -5,6 +5,7 @@
   import Page from '../components/Page.svelte';
   import { api, ApiError, type FieldError } from '../lib/api';
   import { confirm } from '../lib/confirm.svelte';
+  import { connection } from '../lib/connectivity.svelte';
   import { notify } from '../lib/notify';
   import { formatDateTime } from '../lib/format';
   import { match, navigate, route, setLeaveGuard, setQuery } from '../lib/router.svelte';
@@ -458,7 +459,7 @@
     >
       <Play size={14} />Run
     </button>
-    <button type="button" class="btn primary" aria-busy={saving} disabled={!dirty || saving} use:tooltip={'Ctrl S'} onclick={save}>
+    <button type="button" class="btn primary" aria-busy={saving} disabled={!dirty || saving} use:tooltip={connection.state === 'offline' ? 'Reef API unreachable. Changes stay here until it is back.' : 'Ctrl S'} onclick={save}>
       Save
     </button>
   {/snippet}

@@ -51,7 +51,7 @@ public static partial class WorkflowExpressions
         null => null,
         DateTime date => date.ToString("O", CultureInfo.InvariantCulture),
         IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
-        _ => value.ToString()
+        _ => RowValues.Flat(value)?.ToString()
     };
 
     private static T Run<T>(Template template, string label, ExpressionScope scope, Func<Template, TemplateContext, T> run)
