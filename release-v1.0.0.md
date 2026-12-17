@@ -26,9 +26,11 @@ Check each item. Skip the items that do not apply to your instance.
 - Dashboard shows upcoming workflows, recent runs and failing rows.
 - Publish a workflow with a switch. Collapsible sidebar on every page. Arrow keys move between tabs.
 - Accounts CLI: `rename` command.
+- `Source/Reef/seed.sh` adds nine demo workflows: schedule, Smart Sync, template, import, switch and if routing, split per country, merge join, batch loop and a webhook intake.
 
 ### Fixes
 
+- Security: Sign-in with an unknown email takes as long as a wrong password.
 - Security: Workflow step secrets are encrypted and masked in responses. A stored secret must be entered again when its target changes.
 - SendGrid and Resend sends retry on 408, 429, 5xx and timeouts, and honor `Retry-After`.
 - A new OAuth token is fetched after the SMTP server rejects one.
