@@ -3,7 +3,7 @@ namespace Reef.Core.Workflows.Models;
 public record WorkflowColumn(string Name, string Type)
 {
     public static List<WorkflowColumn> Infer(List<Dictionary<string, object?>> rows) =>
-        rows.Count == 0 ? [] : [.. rows[0].Select(c => new WorkflowColumn(c.Key, TypeOf(rows.Select(r => r.GetValueOrDefault(c.Key)).FirstOrDefault(v => v is not null and not DBNull))))];
+        [.. rows.SelectMany(r => r.Keys).Distinct().Select(key => new WorkflowColumn(key, TypeOf(rows.Select(r => r.GetValueOrDefault(key)).FirstOrDefault(v => v is not null and not DBNull))))];
 
     private static string TypeOf(object? value) => value switch
     {

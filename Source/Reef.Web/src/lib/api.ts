@@ -1,4 +1,4 @@
-import { markOffline, markOnline } from './connectivity';
+import { markOffline, markOnline } from './connectivity.svelte';
 import { navigate } from './router.svelte';
 import { clearSession, token } from './session.svelte';
 

@@ -38,7 +38,7 @@ public class ProfileCutoverApiTests(ReefApiFactory factory)
                 OutputDestinationId INTEGER, OutputFormat TEXT, SplitEnabled INTEGER NOT NULL DEFAULT 0, SplitKeyColumn TEXT, SplitFilenameTemplate TEXT,
                 DeltaSyncEnabled INTEGER NOT NULL DEFAULT 0, DeltaSyncReefIdColumn TEXT, EmailApprovalRoles TEXT);
             CREATE TABLE IF NOT EXISTS ProfileExecutions (Id INTEGER PRIMARY KEY AUTOINCREMENT, ProfileId INTEGER);
-            CREATE TABLE IF NOT EXISTS ImportProfiles (Id INTEGER PRIMARY KEY AUTOINCREMENT, Name TEXT NOT NULL, IsEnabled INTEGER NOT NULL DEFAULT 1, SourceType TEXT, SourceFilePath TEXT,
+            CREATE TABLE IF NOT EXISTS ImportProfiles (Id INTEGER PRIMARY KEY AUTOINCREMENT, Name TEXT NOT NULL, IsEnabled INTEGER NOT NULL DEFAULT 1, SourceType TEXT, SourceConfig TEXT, SourceFilePath TEXT,
                 SourceFilePattern TEXT, SourceFormat TEXT, ColumnMappingsJson TEXT, TargetType TEXT, TargetConnectionId INTEGER, TargetTable TEXT, LoadStrategy TEXT, UpsertKeyColumns TEXT);
             CREATE TABLE IF NOT EXISTS ImportOutputTargets (Id INTEGER PRIMARY KEY AUTOINCREMENT, ImportProfileId INTEGER, DestinationId INTEGER, OutputFormat TEXT, IsEnabled INTEGER NOT NULL DEFAULT 1, SortOrder INTEGER NOT NULL DEFAULT 0);
             """);
@@ -123,6 +123,9 @@ public class ProfileCutoverApiTests(ReefApiFactory factory)
             VALUES (@imported, 'Local', @inbox, '*.csv', 'CSV', '[{"sourceColumn":"order_id","targetColumn":"OrderId","isKeyColumn":true},{"sourceColumn":"customer_name","targetColumn":"CustomerName"}]', 'Database', @connectionId, 'ImportedOrders', 'Upsert', 'OrderId')
             """, new { imported, inbox, connectionId });
         await InsertAsync("INSERT INTO ImportOutputTargets (ImportProfileId, DestinationId, OutputFormat) VALUES (@importId, @destinationId, 'CSV')", new { importId, destinationId });
+        var fromApi = $"Api {Guid.NewGuid():N}";
+        await InsertAsync("INSERT INTO ImportProfiles (Name, SourceType, SourceConfig, SourceFormat, TargetType, TargetConnectionId, TargetTable, LoadStrategy, UpsertKeyColumns) VALUES (@fromApi, 'Http', @config, 'JSON', 'Database', @connectionId, 'ImportedOrders', 'Upsert', 'OrderId')",
+            new { fromApi, config = "{\"url\":\"https://api.example.com/orders\"}", connectionId });
 
         await CutoverAsync();
 
@@ -133,6 +136,8 @@ public class ProfileCutoverApiTests(ReefApiFactory factory)
             (await db.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM DeltaSyncState WHERE Scope = @scope", new { scope = global::Reef.Core.Workflows.Engine.Executors.DeltaSyncNodeExecutor.Scope(internalId, "deltasync") })).Should().Be(3);
             (await db.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM DeltaSyncState WHERE ProfileId IS NOT NULL")).Should().Be(0);
         }
+        var apiWorkflow = (await client.GetFromJsonAsync<JsonObject>($"/api/workflows/{(await WorkflowAsync(client, fromApi))["id"]}", _ct))!;
+        apiWorkflow["nodes"]!.AsArray().Single(n => n!["type"]!.GetValue<string>() == "fetch")!["config"]!["Response"]!.GetValue<string>().Should().Be("File");
         var importRun = await TestWorkflows.RunAsync(client, (await WorkflowAsync(client, imported))["id"]!.GetValue<string>());
         importRun["status"]!.GetValue<string>().Should().Be("Success", importRun.ToJsonString());
         TestWorkflows.NodeRun(importRun, "write")!["rowCount"]!.GetValue<int>().Should().Be(2);

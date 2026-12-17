@@ -400,6 +400,12 @@ table.data th button {
   flex-direction: column;
   z-index: 40;
 }
+.sheet-scrim {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 16, 28, 0.2);
+  z-index: 39;
+}
 .sheet-head {
   display: flex;
   align-items: center;
@@ -420,6 +426,18 @@ table.data th button {
 }
 body:has(.sheet-foot) [data-sonner-toaster][data-y-position='bottom'] {
   bottom: 72px !important;
+}
+@media (min-width: 980px) {
+  body:has(.sheet:not(.wide)) [data-sonner-toaster][data-x-position='right'] {
+    right: 584px !important;
+    bottom: var(--offset-bottom) !important;
+  }
+}
+@media (min-width: 1180px) {
+  body:has(.sheet.wide) [data-sonner-toaster][data-x-position='right'] {
+    right: 784px !important;
+    bottom: var(--offset-bottom) !important;
+  }
 }
 .sheet-foot {
   display: flex;

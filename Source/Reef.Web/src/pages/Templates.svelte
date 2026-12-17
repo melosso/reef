@@ -16,9 +16,11 @@
   import type { TemplateValidation } from '../models/TemplateValidation';
 
   const TYPES: [string, string][] = [
-    ['ScribanTemplate', 'Scriban template'],
-    ['DocumentTemplate', 'Document template'],
-    ['XsltTransform', 'XSLT transform'],
+    ['ScribanTemplate', 'Template'],
+    ['DocumentTemplate', 'Document'],
+    ['XsltTransform', 'XSLT'],
+  ];
+  const DB_TYPES: [string, string][] = [
     ['ForXmlRaw', 'FOR XML RAW'],
     ['ForXmlAuto', 'FOR XML AUTO'],
     ['ForXmlPath', 'FOR XML PATH'],
@@ -26,7 +28,8 @@
     ['ForJson', 'FOR JSON AUTO'],
     ['ForJsonPath', 'FOR JSON PATH'],
   ];
-  const TYPE_LABEL = Object.fromEntries(TYPES);
+  const TYPE_LABEL = Object.fromEntries([...TYPES, ...DB_TYPES]);
+  const DB_LABEL = Object.fromEntries(DB_TYPES);
   const FORMATS: Record<string, string[]> = {
     ScribanTemplate: ['CSV', 'JSON', 'XML', 'YAML', 'HTML', 'EDI', 'Text'],
     DocumentTemplate: ['PDF', 'DOCX', 'ODT'],
@@ -341,7 +344,7 @@
   function parseFile(file: string, url: string): GitTemplate | null {
     const ext = /\.([^.]+)$/.exec(file)?.[1];
     if (!ext) return null;
-    const type = TYPES.map(([t]) => t).find((t) => file.includes(t));
+    const type = [...TYPES, ...DB_TYPES].map(([t]) => t).find((t) => file.includes(t));
     if (!type) return null;
     const name = file.substring(0, file.indexOf(type)).replace(/[._-]+$/, '');
     if (!name) return null;
@@ -424,6 +427,9 @@
       <select aria-label="Type" bind:value={typeFilter}>
         <option value="">All types</option>
         {#each TYPES as [value, label] (value)}<option {value}>{label}</option>{/each}
+        <optgroup label="Database">
+          {#each DB_TYPES as [value, label] (value)}<option {value}>{label}</option>{/each}
+        </optgroup>
       </select>
       <span class="spacer"></span>
       <span class="muted"><span class="num">{visible.length}</span> of <span class="num">{templates.length}</span></span>
@@ -446,7 +452,9 @@
               <td>
                 <span class="strong" use:tooltip={t.description}>{t.name}</span>
               </td>
-              <td>{TYPE_LABEL[t.type] ?? t.type}</td>
+              <td>
+                {#if DB_LABEL[t.type]}<span use:tooltip={DB_LABEL[t.type]}>Database</span>{:else}{TYPE_LABEL[t.type] ?? t.type}{/if}
+              </td>
               <td>{t.outputFormat}</td>
               <td class="secondary">
                 {(t.tags ?? '')
@@ -527,6 +535,9 @@
           <label for="t-type">Type</label>
           <select id="t-type" value={form.type} onchange={(e) => changeType(e.currentTarget.value)}>
             {#each TYPES as [value, label] (value)}<option {value}>{label}</option>{/each}
+            <optgroup label="Database">
+              {#each DB_TYPES as [value, label] (value)}<option {value}>{label}</option>{/each}
+            </optgroup>
           </select>
         </div>
       </div>

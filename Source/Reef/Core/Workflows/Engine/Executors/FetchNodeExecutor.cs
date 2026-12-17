@@ -32,6 +32,7 @@ public class FetchNodeExecutor(DestinationSourceAdapter sourceAdapter) : INodeEx
 
         var files = new List<WorkflowFile>();
         var fetchedIds = new List<string>();
+        ImportSourceFile? http = null;
         var folder = Directory.CreateDirectory(Path.Combine(context.WorkFolder, context.Node.Id)).FullName;
         foreach (var fetched in await source.FetchAsync(profile, ct))
         {
@@ -41,12 +42,16 @@ public class FetchNodeExecutor(DestinationSourceAdapter sourceAdapter) : INodeEx
             await using (var target = File.Create(path))
                 await content.CopyToAsync(target, ct);
             fetchedIds.Add(fetched.Identifier);
+            http = fetched;
             files.Add(new WorkflowFile(path, name, fetched.ContentType ?? "application/octet-stream", new FileInfo(path).Length));
         }
 
+        var output = profile.SourceType == "Http" && files.Count == 1
+            ? await ResponseItems.ReadAsync(files[0], http!, NodeConfig.Text(config, "Response"), NodeConfig.Flag(config, "FullResponse"), ct)
+            : new WorkflowItems { Files = files };
         return new NodeResult
         {
-            Outputs = { [WorkflowPorts.Main] = new WorkflowItems { Files = files } },
+            Outputs = { [WorkflowPorts.Main] = output },
             OnRunSuccess = profile.ArchiveAfterImport ? () => ArchiveAsync(source, profile, fetchedIds) : null
         };
     }

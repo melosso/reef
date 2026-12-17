@@ -1,4 +1,6 @@
+using System.Collections;
 using System.Globalization;
+using System.Text.Json;
 
 namespace Reef.Core.Workflows.Engine;
 
@@ -10,8 +12,13 @@ public static class RowValues
         null or DBNull => "",
         DateTime date => date.ToString("O", CultureInfo.InvariantCulture),
         IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
-        _ => value.ToString() ?? ""
+        _ => Flat(value)?.ToString() ?? ""
     };
+
+    // Nested item values leave the engine as json text for sql, files and mail
+    public static object? Flat(object? value) => value is IDictionary or (IList and not byte[]) ? JsonSerializer.Serialize(value) : value;
+
+    public static Dictionary<string, object?> Flat(Dictionary<string, object?> row) => row.ToDictionary(c => c.Key, c => Flat(c.Value));
 
     public static bool Matches(object? value, string op, string expected)
     {

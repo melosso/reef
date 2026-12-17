@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Reef.Core.Workflows.Engine;
 using Reef.Core.Workflows.Models;
 using Reef.Core.Nodes;
 using Reef.Core.Nodes.Models;
@@ -66,7 +67,7 @@ public static class WorkflowNodeCatalog
                 new() { Key = "AutoMap", Label = "Keep columns without a mapping", Kind = NodeFieldKinds.Bool },
                 new() { Key = "Columns", Label = "Columns", Kind = NodeFieldKinds.Table, Required = true, Columns =
                 [
-                    new() { Key = "sourceColumn", Label = "Source", Required = true },
+                    new() { Key = "sourceColumn", Label = "Source", Required = true, Tooltip = "Name a nested value with dots, like name.first" },
                     new() { Key = "targetColumn", Label = "Target", Required = true },
                     new() { Key = "dataType", Label = "Type", Kind = NodeFieldKinds.Select,
                         Options = [new("", "Auto"), new("string", "Text"), new("int", "Whole number"), new("decimal", "Decimal"), new("datetime", "Date and time"), new("bool", "Yes or no")] },
@@ -271,6 +272,11 @@ public static class WorkflowNodeCatalog
         new() { Key = "Settings.headers", Label = "Headers", Kind = NodeFieldKinds.Json, ShowWhen = new("From", Http) },
         new() { Key = "Body", Label = "Body", Kind = NodeFieldKinds.Code, ShowWhen = new("Method", ["POST"]) },
         new() { Key = "RecordsPath", Label = "Records at path", Placeholder = "data.items", ShowWhen = new("From", Http) },
+        new() { Key = "Response", Label = "Response", Kind = NodeFieldKinds.Select, Default = "", ShowWhen = new("From", Http),
+            Tooltip = "Autodetect reads JSON into items and text into a data field, anything else moves on as a file",
+            Options = [new("", "Autodetect"), new(ResponseItems.Json, "JSON"), new(ResponseItems.Text, "Text"), new(ResponseItems.File, "File")] },
+        new() { Key = "FullResponse", Label = "Include status and headers", Kind = NodeFieldKinds.Bool, ShowWhen = new("From", Http),
+            Tooltip = "Returns one item with body, headers, statusCode and statusMessage" },
         new() { Key = "Paginate", Label = "Paginate", Kind = NodeFieldKinds.Bool, ShowWhen = new("From", Http) },
         new() { Key = "Pagination", Label = "Pagination", Kind = NodeFieldKinds.Json, ShowWhen = new("Paginate", True) },
         new() { Key = "Settings.bucketName", Label = "Bucket", Required = true, ShowWhen = new("From", S3) },

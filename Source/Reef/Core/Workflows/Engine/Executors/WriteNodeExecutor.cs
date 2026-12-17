@@ -34,11 +34,12 @@ public class WriteNodeExecutor(ConnectionService connections, DatabaseImportTarg
         IImportTarget target = isLocal ? localFile : database;
 
         var input = context.Input;
+        var rows = input.Items.Select(r => RowValues.Flat(r)).ToList();
         var results = new List<ImportBatchResult>();
         if (write.LoadStrategy.Equals("FullReplace", StringComparison.OrdinalIgnoreCase))
-            results.Add(await target.FullReplaceAsync(input.Items, write, ct));
+            results.Add(await target.FullReplaceAsync(rows, write, ct));
         else
-            foreach (var batch in input.Items.Chunk(Math.Max(1, write.BatchSize)))
+            foreach (var batch in rows.Chunk(Math.Max(1, write.BatchSize)))
                 results.Add(await target.WriteBatchAsync(batch, write, ct));
 
         var failed = results.Sum(r => r.RowsFailed);

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Reef.Core.Models;
+using Reef.Core.Workflows.Engine;
 using Reef.Core.Workflows.Models;
 using Reef.Legacy.Models;
 
@@ -89,7 +90,8 @@ public static class ProfileWorkflowConverter
             ("From", profile.SourceType), ("Settings", Parse(profile.SourceConfig)), ("Path", profile.SourceFilePath),
             ("Pattern", profile.SourceFilePattern), ("Pick", profile.SourceFileSelection), ("Archive", profile.ArchiveAfterImport),
             ("ArchiveFolder", profile.ArchivePath), ("Method", profile.HttpMethod), ("Body", profile.HttpBodyTemplate),
-            ("RecordsPath", profile.HttpDataRootPath), ("Paginate", profile.HttpPaginationEnabled), ("Pagination", profile.HttpPaginationConfig)));
+            ("RecordsPath", profile.HttpDataRootPath), ("Paginate", profile.HttpPaginationEnabled), ("Pagination", profile.HttpPaginationConfig),
+            ("Response", profile.SourceType == "Http" ? ResponseItems.File : null)));
         if (profile.SourceDestinationId is not null)
             notes.Add("The profile reads from a saved destination, set its connection details on the fetch step");
 
