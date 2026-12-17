@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { MiniMap, Panel, useNodesInitialized, useSvelteFlow, type XYPosition } from '@xyflow/svelte';
-  import { Plus, Redo2, Undo2 } from '@lucide/svelte';
+  import { Maximize, Network, Plus, Redo2, Undo2 } from '@lucide/svelte';
   import { tooltip } from '../lib/tooltip';
   import { stepIcon } from '../editor/icons';
   import type { WorkflowNodeDefinition } from '../models/WorkflowNodeDefinition';
@@ -113,22 +113,24 @@
     <span class="sep" aria-hidden="true"></span>
     <button
       type="button"
-      class="tb"
-      use:tooltip={'Arrange steps in run order'}
+      class="tb icon"
+      aria-label="Tidy up"
+      use:tooltip={'Tidy up'}
       onclick={() => {
         ontidy();
         setTimeout(() => flow.fitView({ padding: '48px', maxZoom: 1, minZoom: 0.4, duration: 200 }), 50);
       }}
     >
-      Tidy up
+      <Network size={15} />
     </button>
     <button
       type="button"
-      class="tb"
-      use:tooltip={'Fit the steps, down to a readable size'}
+      class="tb icon"
+      aria-label="Fit"
+      use:tooltip={'Fit'}
       onclick={() => flow.fitView({ padding: '48px', maxZoom: 1, minZoom: 0.4, duration: 200 })}
     >
-      Fit
+      <Maximize size={15} />
     </button>
     <button
       type="button"
@@ -164,7 +166,7 @@
       oninput={() => (active = 0)}
       onkeydown={onsearchkey}
     />
-    {#if !flat.length}<p class="none">No step matches.</p>{/if}
+    {#if !flat.length}<p class="none">No match</p>{/if}
     {#each groups as group (group.name)}
       <h2>{group.name}</h2>
       {#each group.nodes as def (def.type)}
