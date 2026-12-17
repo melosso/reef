@@ -1,19 +1,23 @@
-# 〰️ Reef
+![Reef](.identity/banner.webp)
 
-[![License](https://img.shields.io/badge/license-EUPL%201.2-blue)](LICENSE)
-[![Latest Release](https://img.shields.io/github/v/release/melosso/reef)](https://github.com/melosso/reef/releases/latest)
-[![Last commit](https://img.shields.io/github/last-commit/melosso/reef)](https://github.com/melosso/reef/commits/main)
+<p align="center">
+  <a href="LICENSE"><img src="https://shieldcn.dev/badge/license-EUPL--1.2-003399.svg?logo=europeanunion&logoColor=fff&variant=branded" alt="License: EUPL-1.2"></a>
+  <img src="https://shieldcn.dev/badge/.NET-11-512BD4.svg?logo=dotnet&logoColor=fff&variant=branded&brand=dotnet" alt=".NET 11">
+  <img src="https://shieldcn.dev/badge/database-SQLite-003B57.svg?logo=sqlite&logoColor=fff&variant=branded&brand=sqlite" alt="SQLite">
+  <a href="https://github.com/melosso/reef/commits/main"><img src="https://shieldcn.dev/github/last-commit/melosso/reef.svg?label=last%20commit&variant=branded" alt="Last commit"></a>
+  <a href="https://github.com/melosso/reef/releases"><img src="https://shieldcn.dev/github/release/melosso/reef.svg?label=release&variant=branded" alt="Latest release"></a>
+  <a href="https://github.com/melosso/reef/stargazers"><img src="https://shieldcn.dev/github/stars/melosso/reef.svg?label=stars&variant=branded" alt="GitHub stars"></a>
+</p>
 
-**Reef** is a low-code web platform built to orchestrate your data workflows. Query databases, transform payloads, and deliver files to any destination from a single dashboard. Build workflows on a canvas: triggers, queries, transforms, loops and deliveries, with schedules and webhooks and no scripting required.
+# Reef
 
-![Reef workflow canvas with a query, transform and destination step](.github/images/screenshot.webp)
-
-## What is Reef?
+Meet Reef: a low-code web platform built to orchestrate your data workflows. Query databases, transform payloads, and deliver files to any destination from a single dashboard. Build workflows on a canvas: triggers, queries, transforms, loops and deliveries, with schedules and webhooks and no scripting required.
 
 Reef automates data exports, integration pipelines, and background synchronizations all from an intuitive interface. Query databases using native SQL, transform outputs with optional Scriban templates, and generate raw data or formatted documents directly through your browser.
 
-> [!IMPORTANT]  
-> Reef has not reached a stable release, yet. While stable for production use, expect breaking changes during updates.
+> **Warning!** Reef has not reached a stable release, yet. While stable for production use, expect breaking changes during updates.
+
+![Reef workflow canvas with a query, transform and destination step](.github/images/screenshot.webp)
 
 **Key Capabilities**
 
