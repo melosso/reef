@@ -29,4 +29,13 @@ describe('items table', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'JSON' }));
     expect(container.querySelector('pre')?.textContent).toContain('"nat": "GB"');
   });
+
+  it('moves between outputs with arrow keys', async () => {
+    render(ItemsTable, { outputs: { true: sample, false: sample }, empty: '' });
+    const [first, second] = screen.getAllByRole('tab');
+    first.focus();
+    await fireEvent.keyDown(first, { key: 'ArrowRight' });
+    expect(second.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(second);
+  });
 });

@@ -3,6 +3,7 @@
   import { Copy, FlaskConical, Link, Maximize2, Minimize2, Trash2, X } from '@lucide/svelte';
   import StatusMark from '../components/StatusMark.svelte';
   import { api } from '../lib/api';
+  import { arrowTabs } from '../lib/arrowTabs';
   import { formatDateTime, formatDuration } from '../lib/format';
   import { copyText, notify } from '../lib/notify';
   import { tooltip } from '../lib/tooltip';
@@ -329,7 +330,7 @@
       </section>
     </div>
   {:else}
-    <div class="tabs" role="tablist">
+    <div class="tabs" role="tablist" aria-label="Step" use:arrowTabs>
       <button
         type="button"
         role="tab"

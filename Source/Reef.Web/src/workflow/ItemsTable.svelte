@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Copy } from '@lucide/svelte';
   import { formatBytes } from '../lib/format';
+  import { arrowTabs } from '../lib/arrowTabs';
   import { copyText } from '../lib/notify';
   import { tooltip } from '../lib/tooltip';
   import type { ItemsSample } from '../models/ItemsSample';
@@ -30,7 +31,7 @@
   <p class="muted">{empty}</p>
 {:else}
   {#if ports.length > 1}
-    <div class="ports" role="tablist" aria-label="Outputs">
+    <div class="ports" role="tablist" aria-label="Outputs" use:arrowTabs>
       {#each ports as p (p)}
         <button type="button" role="tab" aria-selected={p === port} onclick={() => (picked = p)}>
           {p} <span class="num">{outputs[p].total}</span>
