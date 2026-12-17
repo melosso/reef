@@ -1,40 +1,50 @@
 <script lang="ts">
-  import { Check, ChevronLeft, ChevronRight, Eye, Paperclip, SkipForward, X } from '@lucide/svelte';
-  import Page from '../components/Page.svelte';
-  import Sheet from '../components/Sheet.svelte';
+  import { Check, Paperclip, X } from '@lucide/svelte';
+  import { tick } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
+  import ApprovalPreview from '../components/ApprovalPreview.svelte';
   import StatusMark from '../components/StatusMark.svelte';
   import { api } from '../lib/api';
-  import type { ApprovalAttachment } from '../models/ApprovalAttachment';
+  import { formatDateTime, formatRelative } from '../lib/format';
+  import { notify } from '../lib/notify';
+  import { peek } from '../lib/responseCache';
+  import { match, navigate, route, setQuery } from '../lib/router.svelte';
+  import { statusKind, statusLabel } from '../lib/status';
+  import { tooltip } from '../lib/tooltip';
+  import type { ApprovalAction } from '../models/ApprovalAction';
   import type { AttachmentConfig } from '../models/AttachmentConfig';
   import type { EmailApproval } from '../models/EmailApproval';
   import type { EmailPreview } from '../models/EmailPreview';
   import type { PagedResult } from '../models/PagedResult';
-  import { formatBytes, formatDateTime } from '../lib/format';
-  import { notify } from '../lib/notify';
-  import { match, navigate, route } from '../lib/router.svelte';
-  import { urlPaging } from '../lib/paging.svelte';
-  import { SvelteSet } from 'svelte/reactivity';
-  import { statusKind, statusLabel } from '../lib/status';
-  import { tooltip } from '../lib/tooltip';
 
   type Tab = 'pending' | 'approved' | 'history';
-  type Action = 'approve' | 'reject' | 'skip';
 
-  const TABS: Tab[] = ['pending', 'approved', 'history'];
-  const tab = $derived(TABS.find((t) => t === match('/approvals/:tab', route.path)?.tab) ?? 'pending');
-  const paging = urlPaging(25);
+  const LIST = '/api/email-approvals?pageSize=1000';
+  const TABS: [Tab, string][] = [
+    ['pending', 'Pending'],
+    ['approved', 'Approved'],
+    ['history', 'History'],
+  ];
+  const EMPTY: Record<Tab, string> = {
+    pending: 'No emails wait for approval.',
+    approved: 'No approved emails wait to send.',
+    history: 'No history yet.',
+  };
+  const tab = $derived(TABS.find(([t]) => t === match('/approvals/:tab', route.path)?.tab)?.[0] ?? 'pending');
+  const open = $derived(route.query.get('open'));
 
-  let approvals = $state<EmailApproval[]>([]);
-  let loaded = $state(false);
+  let approvals = $state<EmailApproval[]>(peek<PagedResult<EmailApproval>>(LIST)?.data ?? []);
+  let loaded = $state(peek(LIST) !== undefined);
   const selected = new SvelteSet<string>();
   let preview = $state<EmailPreview | null>(null);
-  let action = $state<{ kind: Action; guids: string[] } | null>(null);
+  let action = $state<{ kind: ApprovalAction; guids: string[] } | null>(null);
   let note = $state('');
   let busy = $state(false);
   let dialog: HTMLDialogElement;
+  let rows: HTMLElement;
 
   async function load() {
-    const list = await api.get<PagedResult<EmailApproval>>('/api/email-approvals?pageSize=1000').catch((e) => {
+    const list = await api.get<PagedResult<EmailApproval>>(LIST).catch((e) => {
       notify.fail(e, 'approvals');
       return { data: approvals } as PagedResult<EmailApproval>;
     });
@@ -48,28 +58,29 @@
     return () => clearInterval(timer);
   });
 
+  $effect(() => {
+    const guid = open;
+    if (!guid) {
+      preview = null;
+      return;
+    }
+    api
+      .get<EmailPreview>(`/api/email-approvals/${guid}/preview`)
+      .then((data) => {
+        if (open === guid) preview = { ...data, guid, status: approvals.find((a) => a.guid === guid)?.status ?? data?.status };
+      })
+      .catch((e) => notify.fail(e));
+  });
+
   const lists = $derived({
     pending: approvals.filter((a) => a.status === 'Pending'),
     approved: approvals.filter((a) => a.status === 'Approved'),
     history: approvals.filter((a) => ['Sent', 'Failed', 'Rejected', 'Skipped'].includes(a.status)),
   });
   const current = $derived(lists[tab]);
-  const pages = $derived(Math.max(1, Math.ceil(current.length / paging.size)));
-  const pageItems = $derived(current.slice((paging.page - 1) * paging.size, paging.page * paging.size));
-  const allOnPage = $derived(pageItems.length > 0 && pageItems.every((a) => selected.has(a.guid)));
-  const someOnPage = $derived(pageItems.some((a) => selected.has(a.guid)));
+  const allSelected = $derived(current.length > 0 && current.every((a) => selected.has(a.guid)));
 
   const redacted = (v: string | null | undefined) => v === '[REDACTED]';
-
-  function attachments(config: string | null | undefined): ApprovalAttachment[] {
-    if (!config || config === 'null') return [];
-    try {
-      const c: AttachmentConfig = JSON.parse(config);
-      return c.attachments || c.generatedAttachments || c.GeneratedAttachments || [];
-    } catch {
-      return [];
-    }
-  }
 
   function hasAttachments(config: string | null | undefined): boolean {
     if (!config || config === 'null') return false;
@@ -87,33 +98,35 @@
   }
 
   function toggleAll() {
-    const clear = allOnPage;
-    for (const a of pageItems) {
+    const clear = allSelected;
+    for (const a of current) {
       if (clear) selected.delete(a.guid);
       else selected.add(a.guid);
     }
   }
 
-  async function openPreview(guid: string) {
-    try {
-      const data = await api.get<EmailPreview>(`/api/email-approvals/${guid}/preview`);
-      preview = { ...data, guid, status: approvals.find((a) => a.guid === guid)?.status ?? data?.status };
-    } catch (e) {
-      notify.fail(e);
-    }
+  async function select(index: number) {
+    const next = current[Math.max(0, Math.min(current.length - 1, index))];
+    if (!next) return;
+    setQuery('open', next.guid);
+    await tick();
+    rows.querySelector<HTMLButtonElement>(`[data-guid="${next.guid}"]`)?.focus();
   }
 
-  function showTab(next: Tab | null) {
-    navigate(next ? `/approvals/${next}` : '/approvals');
+  function onkeydown(e: KeyboardEvent) {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const index = current.findIndex((a) => a.guid === open);
+    select(index + (e.key === 'ArrowDown' ? 1 : -1));
   }
 
-  function ask(kind: Action, guids: string[]) {
+  function ask(kind: ApprovalAction, guids: string[]) {
     action = { kind, guids };
     note = '';
     dialog.showModal();
   }
 
-  const ACTION_TEXT: Record<Action, { title: string; label: string; field: string; confirm: string }> = {
+  const ACTION_TEXT: Record<ApprovalAction, { title: string; label: string; field: string; confirm: string }> = {
     approve: { title: 'Approve and send', label: 'Notes', field: 'notes', confirm: 'Approve and send' },
     reject: { title: 'Reject', label: 'Reason', field: 'reason', confirm: 'Reject' },
     skip: { title: 'Skip', label: 'Notes', field: 'notes', confirm: 'Skip' },
@@ -125,6 +138,7 @@
     busy = true;
     const { kind, guids } = action;
     const text = ACTION_TEXT[kind];
+    const index = current.findIndex((a) => a.guid === open);
     let ok = 0;
     let failed = 0;
     for (const guid of guids) {
@@ -138,201 +152,101 @@
     }
     busy = false;
     dialog.close();
-    if (preview && guids.includes(preview.guid)) preview = null;
     const verb = kind === 'approve' ? 'approved' : kind === 'reject' ? 'rejected' : 'skipped';
     if (ok) notify.success(`${ok} ${ok === 1 ? 'email' : 'emails'} ${verb}`);
     if (failed) notify.error(`${failed} ${failed === 1 ? 'email' : 'emails'} could not be ${verb}.`);
     await load();
+    if (open && guids.includes(open)) {
+      if (current.length) await select(index);
+      else setQuery('open', null);
+    }
   }
 </script>
 
-<Page crumbs={[{ label: 'Approvals' }]}>
-  <div class="page-body">
+<div class="inbox">
+  <section class="list" aria-labelledby="inbox-title">
+    <h1 id="inbox-title">Approvals</h1>
     <div class="tabs" role="tablist">
-      <button type="button" role="tab" aria-selected={tab === 'pending'} onclick={() => showTab(null)}>
-        Pending <span class="num">{lists.pending.length}</span>
-      </button>
-      <button type="button" role="tab" aria-selected={tab === 'approved'} onclick={() => showTab('approved')}>
-        Approved <span class="num">{lists.approved.length}</span>
-      </button>
-      <button type="button" role="tab" aria-selected={tab === 'history'} onclick={() => showTab('history')}>
-        History <span class="num">{lists.history.length}</span>
-      </button>
+      {#each TABS as [id, label] (id)}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === id}
+          onclick={() => navigate(id === 'pending' ? '/approvals' : `/approvals/${id}`)}
+        >
+          {label} <span class="count">{lists[id].length}</span>
+        </button>
+      {/each}
     </div>
-
     {#if tab === 'pending' && selected.size}
-      <div class="toolbar bulk">
-        <span><span class="num">{selected.size}</span> selected</span>
-        <button type="button" class="btn primary" onclick={() => ask('approve', [...selected])}><Check size={14} />Approve and send</button>
-        <button type="button" class="btn danger" onclick={() => ask('reject', [...selected])}><X size={14} />Reject</button>
-        <button type="button" class="link" onclick={() => selected.clear()}>Clear selection</button>
-      </div>
-    {/if}
-
-    <div class="table-wrap">
-      <table class="data">
-        <thead>
-          <tr>
-            {#if tab === 'pending' && pageItems.length}<th class="sel">
-                {#if pageItems.length}<input
-                    type="checkbox"
-                    aria-label="Select all on this page"
-                    checked={allOnPage}
-                    indeterminate={someOnPage && !allOnPage}
-                    onchange={toggleAll}
-                  />{/if}
-              </th>{/if}
-            <th>Workflow</th>
-            {#if tab === 'history'}<th>Status</th>{/if}
-            <th>Recipients</th>
-            {#if tab !== 'history'}<th>Subject</th>{/if}
-            {#if tab === 'pending'}<th><span class="sr">Attachments</span></th>{/if}
-            <th>{tab === 'approved' ? 'Approved' : 'Created'}</th>
-            {#if tab === 'history'}<th>Sent</th>{/if}
-            {#if tab === 'pending'}<th><span class="sr">Actions</span></th>{/if}
-          </tr>
-        </thead>
-        <tbody>
-          {#each pageItems as a (a.guid)}
-            <tr
-              class="clickable"
-              onclick={(e) => {
-                if (!(e.target as Element).closest('button, input')) openPreview(a.guid);
-              }}
-            >
-              {#if tab === 'pending'}<td class="sel">
-                  <input type="checkbox" aria-label="Select approval" checked={selected.has(a.guid)} onchange={() => toggle(a.guid)} />
-                </td>{/if}
-              <td class="strong">{a.workflowName ?? 'Deleted workflow'}</td>
-              {#if tab === 'history'}<td><StatusMark kind={statusKind(a.status)} label={statusLabel(a.status)} /></td>{/if}
-              <td class="trunc">
-                {#if redacted(a.recipients)}<span class="muted">Redacted</span>{:else}{a.recipients}{/if}
-              </td>
-              {#if tab !== 'history'}<td class="trunc">
-                  {#if redacted(a.subject)}<span class="muted">Redacted</span>{:else}{a.subject}{/if}
-                </td>{/if}
-              {#if tab === 'pending'}<td>
-                  {#if hasAttachments(a.attachmentConfig)}<span use:tooltip={'Has attachments'}><Paperclip size={14} /></span>{/if}
-                </td>{/if}
-              <td>{formatDateTime(tab === 'approved' ? a.approvedAt : a.createdAt)}</td>
-              {#if tab === 'history'}<td>{a.sentAt ? formatDateTime(a.sentAt) : a.status === 'Failed' ? 'Failed' : 'Not sent'}</td>{/if}
-              {#if tab === 'pending'}
-                <td class="actions">
-                  <button
-                    type="button"
-                    class="btn ghost icon"
-                    aria-label="Preview"
-                    use:tooltip={'Preview'}
-                    onclick={() => openPreview(a.guid)}
-                  >
-                    <Eye size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    class="btn ghost icon"
-                    aria-label="Approve"
-                    use:tooltip={'Approve and send'}
-                    onclick={() => ask('approve', [a.guid])}
-                  >
-                    <Check size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    class="btn ghost icon"
-                    aria-label="Skip"
-                    use:tooltip={'Skip. Commits the sync hash without sending.'}
-                    onclick={() => ask('skip', [a.guid])}
-                  >
-                    <SkipForward size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    class="btn ghost icon danger"
-                    aria-label="Reject"
-                    use:tooltip={'Reject'}
-                    onclick={() => ask('reject', [a.guid])}
-                  >
-                    <X size={15} />
-                  </button>
-                </td>
-              {/if}
-            </tr>
-          {:else}
-            <tr>
-              <td colspan="8" class="empty">
-                {#if !loaded}Loading approvals
-                {:else}
-                  <div class="empty-state">
-                    <h2>
-                      {tab === 'pending' ? 'No emails wait for approval' : tab === 'approved' ? 'No approved emails wait' : 'No history'}
-                    </h2>
-                    <p>An email step with Require approval holds its emails here until an approver sends or rejects them.</p>
-                  </div>
-                {/if}
-              </td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
-
-    {#if pages > 1}
-      <div class="pager">
+      <div class="bulk">
+        <input type="checkbox" aria-label="Select all" checked={allSelected} indeterminate={!allSelected} onchange={toggleAll} />
+        <span>{selected.size} selected</span>
         <span class="spacer"></span>
-        <button type="button" class="btn icon" aria-label="Previous page" disabled={paging.page <= 1} onclick={() => paging.page--}>
-          <ChevronLeft size={15} />
+        <button
+          type="button"
+          class="btn icon danger"
+          aria-label="Reject selected"
+          use:tooltip={'Reject'}
+          onclick={() => ask('reject', [...selected])}
+        >
+          <X size={15} />
         </button>
-        <span class="num">{paging.page} / {pages}</span>
-        <button type="button" class="btn icon" aria-label="Next page" disabled={paging.page >= pages} onclick={() => paging.page++}>
-          <ChevronRight size={15} />
+        <button
+          type="button"
+          class="btn icon primary"
+          aria-label="Approve selected"
+          use:tooltip={'Approve and send'}
+          onclick={() => ask('approve', [...selected])}
+        >
+          <Check size={15} />
         </button>
       </div>
     {/if}
-  </div>
-</Page>
-
-{#if preview}
-  <Sheet title="Email preview" onclose={() => (preview = null)} wide>
-    <dl class="meta">
-      <dt>Subject</dt>
-      <dd>{redacted(preview.subject) ? 'Redacted' : preview.subject}</dd>
-      <dt>To</dt>
-      <dd>{redacted(preview.recipients) ? 'Redacted' : preview.recipients}</dd>
-      <dt>Cc</dt>
-      <dd>{redacted(preview.ccAddresses) ? 'Redacted' : preview.ccAddresses || 'None'}</dd>
-    </dl>
-    {#if attachments(preview.attachmentConfig).length}
-      <details>
-        <summary><span class="num">{attachments(preview.attachmentConfig).length}</span> attachments</summary>
-        <ul class="files">
-          {#each attachments(preview.attachmentConfig) as att, i (i)}
-            {@const size = att.fileSize || att.FileSize || Math.floor(((att.contentBase64 || att.ContentBase64 || '').length * 3) / 4)}
-            <li>
-              <Paperclip size={13} />{att.fileName || att.filename || att.Filename || `Attachment ${i + 1}`}
-              <span class="muted num">{formatBytes(size)}</span>
-              <span class="muted">{att.contentType || att.mimeType || att.ContentType || ''}</span>
-            </li>
-          {/each}
-        </ul>
-      </details>
-    {/if}
-    {#if redacted(preview.htmlBody)}
-      <p class="muted">Content redacted</p>
-    {:else}
-      <iframe class="frame" sandbox="" title="Email body" srcdoc={preview.htmlBody}></iframe>
-    {/if}
-    {#snippet footer()}
-      {#if preview?.status === 'Pending'}
-        {@const guid = preview.guid}
-        <button type="button" class="btn danger" onclick={() => ask('reject', [guid])}>Reject</button>
-        <button type="button" class="btn" onclick={() => ask('skip', [guid])}>Skip</button>
-        <button type="button" class="btn primary" onclick={() => ask('approve', [guid])}>Approve and send</button>
+    <ul class="rows" bind:this={rows}>
+      {#each current as a, i (a.guid)}
+        <li class:open={open === a.guid}>
+          {#if tab === 'pending'}
+            <input type="checkbox" aria-label="Select email" checked={selected.has(a.guid)} onchange={() => toggle(a.guid)} />
+          {/if}
+          <button
+            type="button"
+            class="row"
+            {onkeydown}
+            data-guid={a.guid}
+            aria-current={open === a.guid ? 'true' : undefined}
+            onclick={() => select(i)}
+          >
+            <span class="line">
+              <span class="subject">{redacted(a.subject) ? 'Redacted' : a.subject || 'No subject'}</span>
+              <span class="when" use:tooltip={formatDateTime(tab === 'approved' ? a.approvedAt : a.createdAt)}>
+                {formatRelative(tab === 'approved' ? a.approvedAt : a.createdAt)}
+              </span>
+            </span>
+            <span class="line sub">
+              {#if tab === 'history'}<StatusMark kind={statusKind(a.status)} label={statusLabel(a.status)} />{/if}
+              <span class="from">{a.workflowName ?? 'Deleted workflow'}</span>
+              {#if hasAttachments(a.attachmentConfig)}<Paperclip size={13} aria-label="Has attachments" />{/if}
+            </span>
+          </button>
+        </li>
       {:else}
-        <button type="button" class="btn" onclick={() => (preview = null)}>Close</button>
-      {/if}
-    {/snippet}
-  </Sheet>
-{/if}
+        {#if loaded}<li class="none">{EMPTY[tab]}</li>{/if}
+      {/each}
+    </ul>
+  </section>
+  <section class="pane" aria-label="Email">
+    {#if preview}
+      <ApprovalPreview {preview} onact={(kind) => ask(kind, [preview!.guid])} />
+    {:else if loaded}
+      <p class="hint">
+        {current.length
+          ? 'Select an email to review it.'
+          : 'Emails from steps that require approval wait here until someone sends or rejects them.'}
+      </p>
+    {/if}
+  </section>
+</div>
 
 <dialog bind:this={dialog} aria-labelledby="act-title">
   {#if action}
@@ -357,71 +271,121 @@
 </dialog>
 
 <style>
-  .strong {
-    font-weight: 500;
+  .inbox {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 360px minmax(0, 1fr);
   }
-  .trunc {
-    max-width: 260px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .list {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 32px 0 0;
+    border-right: 1px solid var(--line);
+    background: var(--bg);
   }
-  .sel {
-    width: 1%;
+  h1 {
+    font-size: 20px;
+    font-weight: 600;
+    padding: 0 20px 16px;
+  }
+  .tabs {
+    padding: 0 20px;
+  }
+  .count {
+    margin-left: 4px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
   }
   .bulk {
-    padding: 8px 12px;
-    background: var(--accent-soft);
-    border-radius: var(--radius);
-  }
-  .pager {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
+    padding: 8px 12px 8px 20px;
+    border-bottom: 1px solid var(--line);
   }
   .spacer {
     flex: 1;
   }
-  .tabs .num {
-    color: var(--muted);
-    margin-left: 4px;
-  }
-  .meta {
-    display: grid;
-    grid-template-columns: 80px minmax(0, 1fr);
-    gap: 6px 12px;
-    margin: 0;
-  }
-  .meta dt {
-    color: var(--muted);
-  }
-  .meta dd {
-    margin: 0;
-    word-break: break-word;
-  }
-  .files {
+  .rows {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
     list-style: none;
+    margin: 0;
     padding: 0;
-    margin: 8px 0 0;
+  }
+  .rows li {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding-left: 20px;
+    border-bottom: 1px solid var(--line);
+  }
+  .rows li > input {
+    margin-top: 14px;
+  }
+  .rows li:hover {
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
+  }
+  .rows li.open {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+  .row {
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 4px;
+    padding: 12px 20px 12px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
   }
-  .files li {
+  .line {
     display: flex;
     align-items: center;
     gap: 8px;
+    min-width: 0;
   }
-  summary {
-    cursor: pointer;
-  }
-  .frame {
-    width: 100%;
+  .subject,
+  .from {
     flex: 1;
-    min-height: 480px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: #ffffff;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .subject {
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .sub,
+  .when {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .when {
+    flex: none;
+  }
+  .none {
+    padding: 20px;
+    color: var(--muted);
+  }
+  .pane {
+    min-height: 0;
+    overflow: auto;
+    background: var(--surface);
+  }
+  .hint {
+    max-width: 360px;
+    margin: 30vh auto 0;
+    color: var(--muted);
+    text-align: center;
   }
   .dbody {
     padding: 20px;
