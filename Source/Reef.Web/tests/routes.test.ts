@@ -12,6 +12,7 @@ describe('canonicalUrl', () => {
     ['/templates', '?id=7', '/templates/7'],
     ['/jobs', '?id=2', '/jobs/2'],
     ['/executions', '?id=01ARZ3NDEKTSV4RRFFQ69G5FAV', '/executions/01ARZ3NDEKTSV4RRFFQ69G5FAV'],
+    ['/dashboard', '', '/workflows'],
     ['/profiles', '', '/workflows'],
     ['/profiles/export/01ARZ3NDEKTSV4RRFFQ69G5FAV', '', '/workflows'],
     ['/email-approvals', '', '/approvals'],
@@ -27,7 +28,6 @@ describe('canonicalUrl', () => {
   });
 
   it.each([
-    ['/dashboard', ''],
     ['/jobs/2', ''],
     ['/executions/01ARZ3NDEKTSV4RRFFQ69G5FAV', '?page=2'],
     ['/admin/users', ''],

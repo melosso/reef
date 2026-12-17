@@ -426,6 +426,7 @@
 <svelte:window {onkeydown} />
 
 <Page
+  bar
   crumbs={[
     { label: 'Workflows', href: '/workflows' },
     {

@@ -308,6 +308,21 @@ label.check {
   border-radius: var(--radius);
   overflow: auto;
 }
+.doc .page-body {
+  flex: none;
+  overflow: visible;
+  padding: 0;
+}
+.page-body > .table-wrap :is(th, td):first-child {
+  padding-left: 16px;
+}
+.page-body > .table-wrap :is(th, td):last-child {
+  padding-right: 16px;
+}
+.page-body > .table-wrap tr > :first-child:not(.sel),
+.page-body > .table-wrap tr > .sel + * {
+  width: 100%;
+}
 table.data {
   width: 100%;
   border-collapse: collapse;
@@ -315,8 +330,9 @@ table.data {
 table.data th,
 table.data td {
   text-align: left;
-  padding: 7px 12px;
+  padding: 12px;
   border-bottom: 1px solid var(--line);
+  white-space: nowrap;
   vertical-align: middle;
 }
 .panel > table.data :is(th, td):first-child {
@@ -341,6 +357,12 @@ table.data tbody tr:hover {
 table.data tbody tr:last-child td {
   border-bottom: 0;
 }
+table.data tbody tr.failed {
+  background: color-mix(in srgb, var(--err) 6%, var(--surface));
+}
+table.data tbody tr.failed:hover {
+  background: color-mix(in srgb, var(--err) 10%, var(--surface));
+}
 table.data tr.clickable {
   cursor: pointer;
 }
@@ -348,6 +370,11 @@ table.data td.actions {
   text-align: right;
   white-space: nowrap;
   width: 1%;
+}
+@media (hover: hover) {
+  table.data tbody tr:not(:hover, :focus-within) td.actions > * {
+    opacity: 0;
+  }
 }
 table.data td.empty {
   color: var(--muted);
@@ -386,7 +413,6 @@ table.data th button {
 .tabs [aria-selected='true'],
 .tabs [aria-current='page'] {
   color: var(--ink);
-  font-weight: 500;
   border-bottom-color: var(--accent);
 }
 

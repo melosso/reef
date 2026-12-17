@@ -112,7 +112,7 @@ public static class OidcEndpoints
         if (user == null) return Results.Redirect("/login?sso=" + problem);
 
         await AuthEndpoints.IssueToken(user, connection, jwtService, auditService, context);
-        return Results.Redirect("/dashboard");
+        return Results.Redirect("/workflows");
     }
 
     /// <summary>

@@ -1,10 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { Search } from '@lucide/svelte';
-  import { openCommandBar } from '../lib/command.svelte';
-  import AccountMenu from './AccountMenu.svelte';
   import { tooltip } from '../lib/tooltip';
   import { route } from '../lib/router.svelte';
+  import OverviewStats from './OverviewStats.svelte';
 
   interface Crumb {
     label: string;
@@ -17,12 +15,16 @@
   let {
     crumbs,
     tabs,
+    bar = false,
+    narrow = false,
     status,
     actions,
     children,
   }: {
     crumbs: Crumb[];
     tabs?: { href: string; label: string }[];
+    bar?: boolean;
+    narrow?: boolean;
     status?: Snippet;
     actions?: Snippet;
     children: Snippet;
@@ -49,26 +51,14 @@
   }
 
   $effect(() => {
-    document.title = `${crumbs
-      .map((c) => c.label)
-      .reverse()
-      .join(' · ')} · Reef`;
+    document.title = 'Reef';
   });
 </script>
 
-<div class="page">
-  <header class="head">
-    <div class="left" class:stretch={tabs}>
-      {#if tabs}
-        <h1 class="title"><span class="current">{crumbs[0].label}</span></h1>
-        <nav class="tabs" aria-label={crumbs[0].label}>
-          {#each tabs as tab (tab.href)}
-            <a href={tab.href} aria-current={route.path === tab.href || route.path.startsWith(`${tab.href}/`) ? 'page' : undefined}>
-              {tab.label}
-            </a>
-          {/each}
-        </nav>
-      {:else}
+{#if bar}
+  <div class="page">
+    <header class="head">
+      <div class="left">
         <nav aria-label="Breadcrumb" class="crumbs">
           {#each crumbs as crumb, i (i)}
             {#if i > 0}<span aria-hidden="true">/</span>{/if}
@@ -104,27 +94,34 @@
             {:else}<span class="current">{crumb.label}</span>{/if}
           {/each}
         </nav>
+        {#if status}<div class="status">{@render status()}</div>{/if}
+      </div>
+      {#if actions}<div class="actions">{@render actions()}</div>{/if}
+    </header>
+    {@render children()}
+  </div>
+{:else}
+  <div class="page doc">
+    <div class="column" class:narrow>
+      <header class="lead">
+        <h1>{tabs ? crumbs[0].label : crumbs[crumbs.length - 1].label}</h1>
+        {#if status}<div class="status">{@render status()}</div>{/if}
+        {#if actions}<div class="actions">{@render actions()}</div>{/if}
+      </header>
+      {#if tabs}
+        <OverviewStats />
+        <nav class="tabs" aria-label={crumbs[0].label}>
+          {#each tabs as tab (tab.href)}
+            <a href={tab.href} aria-current={route.path === tab.href || route.path.startsWith(`${tab.href}/`) ? 'page' : undefined}>
+              {tab.label}
+            </a>
+          {/each}
+        </nav>
       {/if}
-      {#if status}<div class="status">{@render status()}</div>{/if}
+      {@render children()}
     </div>
-    <div class="right">
-      {#if actions}<div class="actions">{@render actions()}</div>
-        <span class="sep" aria-hidden="true"></span>{/if}
-      <button
-        type="button"
-        class="btn ghost icon"
-        onclick={openCommandBar}
-        aria-keyshortcuts="Control+K"
-        aria-label="Search or run a command"
-        use:tooltip={'Search or run a command (Ctrl K)'}
-      >
-        <Search size={15} />
-      </button>
-      <AccountMenu />
-    </div>
-  </header>
-  {@render children()}
-</div>
+  </div>
+{/if}
 
 <style>
   .head {
@@ -175,41 +172,48 @@
     font-weight: 600;
     min-width: 240px;
   }
-  .stretch {
-    align-self: stretch;
-    gap: 24px;
-  }
-  .head .tabs {
-    align-self: stretch;
-    align-items: stretch;
-    border-bottom: 0;
-  }
-  .head .tabs a {
-    display: flex;
-    align-items: center;
-    padding: 0;
-    font-size: 14px;
-  }
   .status {
     flex: none;
     font-size: 13px;
     color: var(--muted);
     white-space: nowrap;
   }
-  .left,
-  .right {
+  .left {
     display: flex;
     align-items: center;
     gap: 14px;
     min-width: 0;
   }
-  .right {
-    justify-content: flex-end;
+  .doc {
+    overflow: auto;
+    background: var(--bg);
   }
-  .sep {
-    width: 1px;
-    height: 20px;
-    background: var(--line);
+  .column {
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 32px 32px 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .column.narrow {
+    max-width: 840px;
+  }
+  .lead {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 36px;
+  }
+  .lead h1 {
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    margin-right: auto;
+  }
+  .column > .tabs {
+    margin-top: 8px;
   }
   .actions {
     display: flex;

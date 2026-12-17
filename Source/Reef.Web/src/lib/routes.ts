@@ -29,7 +29,7 @@ export function canonicalUrl(path: string, search: string): string | null {
   } else if (next === '/executions') {
     const id = take('id');
     if (id) next = `/executions/${id}`;
-  } else if (next === '/profiles' || next.startsWith('/profiles/')) {
+  } else if (next === '/dashboard' || next === '/profiles' || next.startsWith('/profiles/')) {
     next = '/workflows';
   }
 

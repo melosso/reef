@@ -37,7 +37,6 @@
     { pattern: '/', load: login, public: true },
     { pattern: '/index', load: login, public: true },
     { pattern: '/logoff', load: () => import('./pages/Logout.svelte'), public: true },
-    { pattern: '/dashboard', load: () => import('./pages/Dashboard.svelte') },
     { pattern: '/workflows', load: () => import('./pages/Workflows.svelte') },
     { pattern: '/workflows/:id', load: () => import('./pages/WorkflowEditor.svelte') },
     { pattern: '/connections', load: connections, key: 'connections' },

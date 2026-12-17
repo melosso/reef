@@ -7,6 +7,6 @@
   <div class="empty-state">
     <h1>Page not found</h1>
     <p>No page exists at <strong>{route.path}</strong>.</p>
-    <a class="btn" href="/dashboard">Open dashboard</a>
+    <a class="btn" href="/workflows">Open overview</a>
   </div>
 </Page>

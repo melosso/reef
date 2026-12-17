@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { overviewTabs } from '../lib/nav';
   import { Pencil, Play, RefreshCw } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
   import Pager from '../components/Pager.svelte';
@@ -115,7 +116,7 @@
   }
 </script>
 
-<Page crumbs={[{ label: 'Executions' }]}>
+<Page crumbs={[{ label: 'Overview' }, { label: 'Executions' }]} tabs={overviewTabs}>
   {#snippet actions()}
     <button type="button" class="btn ghost icon" aria-label="Refresh" use:tooltip={'Refresh'} onclick={load}>
       <RefreshCw size={15} />
@@ -141,7 +142,11 @@
         </thead>
         <tbody>
           {#each runs as run (run.id)}
-            <tr class="clickable" onclick={() => navigate(`/executions/${run.id}${location.search}`)}>
+            <tr
+              class="clickable"
+              class:failed={run.status === 'Failed'}
+              onclick={() => navigate(`/executions/${run.id}${location.search}`)}
+            >
               <td><a class="strong" href="/executions/{run.id}{location.search}">{run.workflowName ?? 'Deleted workflow'}</a></td>
               <td>
                 {stepName(

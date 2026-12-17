@@ -12,6 +12,7 @@ const children = createRawSnippet(() => ({ render: () => '<div></div>' }));
 function renderPage(onrename: (name: string) => void) {
   render(Page, {
     props: {
+      bar: true,
       crumbs: [
         { label: 'Profiles', href: '/profiles' },
         { label: 'Orders', onrename },

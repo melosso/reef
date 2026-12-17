@@ -42,4 +42,24 @@ describe('sidebar', () => {
     render(Sidebar);
     await vi.waitFor(() => expect(screen.getByRole('link', { name: 'Approvals' })).toBeTruthy());
   });
+
+  it('lists jobs in the sidebar for users and under admin for admins', async () => {
+    const { session } = await import('../src/lib/session.svelte');
+    const { navigate } = await import('../src/lib/router.svelte');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{"count":0}', { headers: { 'Content-Type': 'application/json' } })),
+    );
+    await navigate('/jobs');
+    session.role = 'User';
+    const user = render(Sidebar);
+    expect(screen.getByRole('link', { name: 'Jobs' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.queryByRole('navigation', { name: 'Admin sections' })).toBeNull();
+    user.unmount();
+
+    session.role = 'Admin';
+    render(Sidebar);
+    expect(screen.getByRole('navigation', { name: 'Admin sections' })).toBeTruthy();
+    session.role = '';
+  });
 });

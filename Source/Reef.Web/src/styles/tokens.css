@@ -1,13 +1,14 @@
 :root {
   --inspector: 420px;
-  --bg: #f5f7fa;
-  --surface: #ffffff;
-  --line: #e1e6ee;
-  --line-strong: #d5dbe5;
+  --bg: #eef0f3;
+  --side: #e6e9ee;
+  --surface: #fbfbfc;
+  --line: #dce0e7;
+  --line-strong: #ccd2dc;
   --ink: #14213d;
   --soft: #3b4660;
   --muted: #5a6680;
-  --hover: #e9edf3;
+  --hover: #eceff3;
   --dot: #cdd4df;
   --edge: #9aa6ba;
   --accent: #0f766e;
@@ -27,6 +28,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --bg: #0f141b;
+    --side: #0b0f15;
     --surface: #161c25;
     --line: #252d3a;
     --line-strong: #2f3949;
@@ -50,6 +52,7 @@
 
 :root[data-theme='dark'] {
   --bg: #0f141b;
+  --side: #0b0f15;
   --surface: #161c25;
   --line: #252d3a;
   --line-strong: #2f3949;
