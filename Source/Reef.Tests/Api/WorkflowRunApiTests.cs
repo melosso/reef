@@ -348,12 +348,14 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
             [Edge("start", "api")]);
 
         var test = await client.PostAsJsonAsync($"/api/workflows/{id}/nodes/api/test", new JsonArray(), _ct);
+        var output = (await test.Content.ReadFromJsonAsync<JsonObject>(_ct))!["outputs"]!["main"]!;
 
-        var item = (await test.Content.ReadFromJsonAsync<JsonObject>(_ct))!["outputs"]!["main"]!["items"]!.AsArray().Should().ContainSingle().Subject!;
+        var item = output["items"]!.AsArray().Should().ContainSingle().Subject!;
         item["statusCode"]!.GetValue<int>().Should().Be(200);
         item["statusMessage"]!.GetValue<string>().Should().Be("OK");
         item["headers"]!["Content-Type"]!.GetValue<string>().Should().StartWith("application/json");
         item["body"]!.AsArray().Should().HaveCount(2);
+        output["files"]![0]!["name"]!.GetValue<string>().Should().Be("response.json");
     }
 
     [Fact]

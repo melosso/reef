@@ -19,7 +19,10 @@
 
   function cell(value: unknown): string {
     if (value === null || value === undefined) return '';
-    return typeof value === 'object' ? JSON.stringify(value) : String(value);
+    if (Array.isArray(value)) return `[${value.length}]`;
+    if (typeof value !== 'object') return String(value);
+    const values = Object.values(value);
+    return values.every((v) => v === null || typeof v !== 'object') ? values.join(' ') : `{${Object.keys(value).join(', ')}}`;
   }
 </script>
 
@@ -63,7 +66,9 @@
         <tbody>
           {#each sample.items as row, i (i)}
             <tr>
-              {#each columns as c (c)}<td>{cell(row[c])}</td>{/each}
+              {#each columns as c (c)}<td title={typeof row[c] === 'object' && row[c] !== null ? JSON.stringify(row[c]) : undefined}>
+                  {cell(row[c])}
+                </td>{/each}
             </tr>
           {/each}
         </tbody>
