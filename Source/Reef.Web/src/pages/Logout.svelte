@@ -12,7 +12,7 @@
   });
 </script>
 
-<svelte:head><title>Signed out · Reef</title></svelte:head>
+<svelte:head><title>Login</title></svelte:head>
 
 <div class="wrap">
   <Logo size={28} />

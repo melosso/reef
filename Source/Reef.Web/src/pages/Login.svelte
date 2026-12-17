@@ -109,7 +109,7 @@
   }
 </script>
 
-<svelte:head><title>Sign in · Reef</title></svelte:head>
+<svelte:head><title>Login</title></svelte:head>
 
 <div class="wrap">
   <div class="card">
