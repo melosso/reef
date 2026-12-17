@@ -71,6 +71,17 @@ def must(result, what):
     return body
 
 
+def get_list(path, token, key="data"):
+    status, body = call("GET", path, token=token)
+    if status not in (200, 201):
+        sys.exit(f"GET {path} failed: {status} {body}")
+    if isinstance(body, list):
+        return body
+    if isinstance(body, dict) and isinstance(body.get(key), list):
+        return body[key]
+    sys.exit(f"GET {path} returned unexpected payload ({status}): {body}")
+
+
 DEMO_TABLES = {"customers", "products", "orders", "order_lines", "price_list"}
 
 
@@ -150,13 +161,7 @@ if not login or "token" not in login:
     sys.exit(f"sign-in failed: {login}")
 token = login["token"]
 
-existing_groups = {g["name"]: g for g in call("GET", "/api/groups", token=token)[1]}
-if "Demo" in existing_groups:
-    print("skip group Demo exists")
-group = existing_groups.get("Demo") or must(call("POST", "/api/groups", {"name": "Demo", "description": "Demo profiles on the local SQLite shop database"}, token), "group Demo")
-group_id = group["id"] if "id" in group else call("GET", "/api/groups", token=token)[1][-1]["id"]
-
-existing_conns = {c["name"]: c for c in call("GET", "/api/connections", token=token)[1]}
+existing_conns = {c["name"]: c for c in get_list("/api/connections", token)}
 conn = existing_conns.get("Demo shop (SQLite)")
 if conn:
     # Stored connection strings are encrypted. The connection reports its own database file.
@@ -169,9 +174,9 @@ if conn:
 conn = conn or must(call("POST", "/api/connections", {
     "name": "Demo shop (SQLite)", "type": "Sqlite", "connectionString": f"Data Source={SHOP}", "tags": "demo", "isActive": True, "hash": ""}, token), "connection Demo shop (SQLite)")
 
-local = next(d for d in call("GET", "/api/destinations", token=token)[1] if d["type"] == "Local")
+local = next(d for d in get_list("/api/destinations", token) if d.get("type") == "Local")
 
-templates = {t["name"]: t for t in call("GET", "/api/templates", token=token)[1]}
+templates = {t["name"]: t for t in get_list("/api/templates", token)}
 xml_template = """<?xml version="1.0" encoding="utf-8"?>
 <Orders generated="{{ date.now | date.to_string '%Y-%m-%dT%H:%M:%S' }}">
 {{~ for row in rows ~}}
@@ -201,7 +206,7 @@ exports = [
                                     node("template", "template", {"TemplateId": template["id"]}, 300),
                                     node("destination", "destination", {"OutputDestinationId": local["id"], "OutputFormat": "XML", "FilenameTemplate": "demo/orders_{date}.{format}"}, 560)]),
 ]
-profiles = {p["name"]: p for p in call("GET", "/api/profiles", token=token)[1]}
+profiles = {p["name"]: p for p in get_list("/api/profiles", token)}
 export_ids = []
 created_exports = []
 for name, nodes in exports:
@@ -209,18 +214,18 @@ for name, nodes in exports:
         export_ids.append(profiles[name]["id"])
         print(f"skip {name} exists")
         continue
-    saved = must(call("POST", "/api/profile-documents/export", {"kind": "export", "settings": {"Name": name, "GroupId": group_id, "IsEnabled": True}, "nodes": nodes}, token), f"export profile {name}")
+    saved = must(call("POST", "/api/profile-documents/export", {"kind": "export", "settings": {"Name": name, "IsEnabled": True}, "nodes": nodes}, token), f"export profile {name}")
     export_ids.append(saved["id"])
     created_exports.append((name, saved["id"]))
 
-imports = {p["name"]: p for p in call("GET", "/api/profiles?type=import", token=token)[1]}
+imports = {p["name"]: p for p in get_list("/api/profiles?type=import", token)}
 import_name = "Demo price list import"
 import_created = import_name not in imports
 if not import_created:
     import_id = imports[import_name]["id"]
     print(f"skip {import_name} exists")
 else:
-    import_doc = {"kind": "import", "settings": {"Name": import_name, "GroupId": group_id, "IsEnabled": True}, "nodes": [
+    import_doc = {"kind": "import", "settings": {"Name": import_name, "IsEnabled": True}, "nodes": [
         node("source", "source", {"SourceType": "Local", "SourceFilePath": INBOX, "SourceFilePattern": "*.csv", "SourceFileSelection": "Latest"}, 40),
         node("parse", "parse", {"SourceFormat": "CSV"}, 260),
         node("mapping", "mapping", {"ColumnMappingsJson": [
@@ -229,7 +234,7 @@ else:
         node("target", "target", {"TargetType": "Database", "TargetConnectionId": conn["id"], "TargetTable": "price_list", "LoadStrategy": "Upsert", "UpsertKeyColumns": "sku"}, 700)]}
     import_id = must(call("POST", "/api/profile-documents/import", import_doc, token), f"import profile {import_name}")["id"]
 
-jobs = {j["name"]: j for j in (lambda r: r if isinstance(r, list) else r.get("data", []))(call("GET", "/api/jobs", token=token)[1])}
+jobs = {j["name"]: j for j in get_list("/api/jobs", token)}
 if "Demo daily orders export" in jobs:
     print("skip job Demo daily orders export exists")
 else:
