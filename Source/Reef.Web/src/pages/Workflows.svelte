@@ -54,8 +54,8 @@
       chosen.filter((w) => w.active).map((w) => api.put(`/api/workflows/${w.id}`, { ...w, active: false })),
     );
     const failed = results.filter((r) => r.status === 'rejected').length;
-    if (failed) notify.error(`${failed} ${failed === 1 ? 'workflow' : 'workflows'} could not be turned off`, { key: 'bulk' });
-    else notify.success('Workflows turned off', { key: 'bulk' });
+    if (failed) notify.error(`${failed} ${failed === 1 ? 'workflow' : 'workflows'} could not be unpublished`, { key: 'bulk' });
+    else notify.success('Workflows unpublished', { key: 'bulk' });
     selected = [];
     busy = null;
     await load();
@@ -132,7 +132,7 @@
         <option value="Never">Never run</option>
       </select>
       {#if chosen.length}
-        <button type="button" class="btn" disabled={busy === 'bulk'} onclick={turnOff}>Turn off</button>
+        <button type="button" class="btn" disabled={busy === 'bulk'} onclick={turnOff}>Unpublish</button>
         <button type="button" class="btn danger" disabled={busy === 'bulk'} onclick={removeChosen}>Delete</button>
         <span class="muted"><span class="num">{chosen.length}</span> selected</span>
       {/if}
@@ -187,7 +187,7 @@
               <td class="secondary"><span use:tooltip={formatDateTime(w.updatedAt)}>{formatRelative(w.updatedAt)}</span></td>
               <td>
                 <span use:tooltip={'Schedule and webhook triggers start the workflow only when it is on'}>
-                  <StatusMark kind={w.active ? 'on' : 'off'} label={w.active ? 'On' : 'Off'} />
+                  <StatusMark kind={w.active ? 'on' : 'off'} label={w.active ? 'Published' : 'Draft'} />
                 </span>
               </td>
               <td class="actions">

@@ -152,8 +152,9 @@ label.check {
 .btn {
   display: inline-flex;
   align-items: center;
+  min-height: 32px;
   gap: 6px;
-  padding: 7px 12px;
+  padding: 5px 12px;
   font-size: 13px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
@@ -188,6 +189,8 @@ label.check {
   color: var(--ink);
 }
 .btn.icon {
+  min-width: 32px;
+  justify-content: center;
   padding: 6px;
 }
 .btn[disabled],
@@ -525,6 +528,8 @@ pre.plain {
 }
 
 table.data td.actions .btn.icon {
+  min-height: 0;
+  min-width: 0;
   padding: 3px;
 }
 

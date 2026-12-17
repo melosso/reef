@@ -94,6 +94,8 @@
       {#if status}<div class="status">{@render status()}</div>{/if}
     </div>
     <div class="right">
+      {#if actions}<div class="actions">{@render actions()}</div>
+        <span class="sep" aria-hidden="true"></span>{/if}
       <button
         type="button"
         class="btn ghost icon"
@@ -104,7 +106,6 @@
       >
         <Search size={15} />
       </button>
-      {#if actions}<div class="actions">{@render actions()}</div>{/if}
       <AccountMenu />
     </div>
   </header>
@@ -175,6 +176,11 @@
   }
   .right {
     justify-content: flex-end;
+  }
+  .sep {
+    width: 1px;
+    height: 20px;
+    background: var(--line);
   }
   .actions {
     display: flex;
