@@ -101,7 +101,6 @@ public sealed class MockHttpServer : IDisposable
     public void Dispose()
     {
         _cts.Cancel();
-        _listener.Stop();
         _listener.Close();
         try { _acceptLoop.Wait(TimeSpan.FromSeconds(2)); } catch { /* best effort */ }
         _cts.Dispose();
