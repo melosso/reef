@@ -16,6 +16,19 @@ public class AuthApiTests(ReefApiFactory factory)
     private async Task<HttpResponseMessage> LoginAsync(string username, string password) =>
         await factory.CreateClient().PostAsJsonAsync("/api/auth/login", new { username, password }, _ct);
 
+    [Theory]
+    [InlineData("", HttpStatusCode.BadRequest)]
+    [InlineData("   ", HttpStatusCode.BadRequest)]
+    [InlineData("nobody@example.com", HttpStatusCode.NoContent)]
+    public async Task IdentifyRejectsABlankEmailWithoutRevealingAccounts(string username, HttpStatusCode expected)
+    {
+        var response = await factory.CreateClient().PostAsJsonAsync("/api/auth/identify", new { username }, _ct);
+
+        response.StatusCode.Should().Be(expected);
+        if (expected == HttpStatusCode.BadRequest)
+            (await response.Content.ReadFromJsonAsync<JsonObject>(_ct))!["errors"]![0]!["field"]!.GetValue<string>().Should().Be("Username");
+    }
+
     [Fact]
     public async Task SignInAcceptsTheAccountEmailAddress()
     {
@@ -32,6 +45,26 @@ public class AuthApiTests(ReefApiFactory factory)
 
         (await LoginAsync($"{name}@example.com", "Secret-Pass-123")).StatusCode.Should().Be(HttpStatusCode.OK);
         (await LoginAsync($"{name}@example.com", "wrong-password")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task UnknownEmailTakesAsLongAsAWrongPassword()
+    {
+        var admin = await factory.CreateAdminClientAsync();
+        var name = $"user{Guid.NewGuid():N}"[..16];
+        (await admin.PostAsJsonAsync("/api/admin/users", new { username = name, password = "Secret-Pass-123", role = "User" }, _ct)).EnsureSuccessStatusCode();
+
+        async Task<TimeSpan> TimeAsync(string username)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            (await LoginAsync(username, "wrong-password")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+            return watch.Elapsed;
+        }
+
+        var wrongPassword = await TimeAsync(name);
+        var unknownEmail = await TimeAsync($"nobody{Guid.NewGuid():N}@example.com");
+
+        unknownEmail.Should().BeGreaterThan(wrongPassword / 2);
     }
 
     [Fact]

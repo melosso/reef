@@ -1,14 +1,21 @@
 data/
-Deployment/
+exports/
+[dD]eployment/
 .*/
 .[a-zA-Z]*/
+!.identity/
 !.github/
+!.identity/
 .fake
 Source/Reef.Tests/bin/
 Source/Reef.Tests/obj/
 *.md
 !README.md
 !web.*.md
+!BUILD.md
 !release-v*.md
 Source/Reef/wwwroot/app/
 Source/Reef.Web/node_modules/
+
+# test output
+Source/Reef.Tests/exports/

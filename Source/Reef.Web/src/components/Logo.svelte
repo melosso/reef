@@ -2,26 +2,14 @@
   let { size = 22 }: { size?: number } = $props();
 </script>
 
-<svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
-  <rect width="24" height="24" rx="4" />
-  <path
-    d="M2 12c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1M2 17c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1"
-    transform="translate(12 12) scale(0.7) translate(-12 -13.4)"
-  />
+<svg viewBox="0 0 64 64" width={size} height={size} aria-hidden="true">
+  <path fill="#0F766E" fill-rule="evenodd" d="M7 8a5 5 0 0 1 5-5h28a17 17 0 0 1 10.2 30.6L57.3 54a5 5 0 0 1-4 7h-7.8a5 5 0 0 1-4.4-2.6L35 37H21v19a5 5 0 0 1-5 5h-4a5 5 0 0 1-5-5ZM21 14h19a6.5 6.5 0 0 1 0 13H21Z" />
+  <path fill="#5EEAD4" fill-rule="evenodd" d="M7 8a5 5 0 0 1 5-5h28a17 17 0 0 1 16.5 21L7 35ZM21 14h19a6.5 6.5 0 0 1 0 13H21Z" />
+  <path fill="#134E4A" d="M7 52V40l49.5-16a17 17 0 0 1-6.3 9.6L35 37H21v9Z" />
 </svg>
 
 <style>
   svg {
     flex: none;
-  }
-  rect {
-    fill: var(--accent-soft);
-  }
-  path {
-    fill: none;
-    stroke: var(--accent);
-    stroke-width: 2.6;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
 </style>

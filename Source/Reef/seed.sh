@@ -71,6 +71,17 @@ def must(result, what):
     return body
 
 
+def get_list(path, token, key="data"):
+    status, body = call("GET", path, token=token)
+    if status not in (200, 201):
+        sys.exit(f"GET {path} failed: {status} {body}")
+    if isinstance(body, list):
+        return body
+    if isinstance(body, dict) and isinstance(body.get(key), list):
+        return body[key]
+    sys.exit(f"GET {path} returned unexpected payload ({status}): {body}")
+
+
 DEMO_TABLES = {"customers", "products", "orders", "order_lines", "price_list"}
 
 
@@ -140,8 +151,19 @@ def write_price_list():
     print(f"ok  inbox file {path}")
 
 
-def node(node_id, kind, config, x):
-    return {"id": node_id, "type": kind, "x": x, "y": 120, "config": config}
+def node(node_id, kind, config=None, x=0, y=120, label=None):
+    n = {"id": node_id, "type": kind, "x": x, "y": y, "config": config or {}}
+    if label:
+        n["label"] = label
+    return n
+
+
+def edge(source, target, port="main", target_port="main"):
+    return {"from": source, "fromPort": port, "to": target, "toPort": target_port}
+
+
+def chain(*ids):
+    return [edge(a, b) for a, b in zip(ids, ids[1:])]
 
 
 build_shop()
@@ -150,28 +172,15 @@ if not login or "token" not in login:
     sys.exit(f"sign-in failed: {login}")
 token = login["token"]
 
-existing_groups = {g["name"]: g for g in call("GET", "/api/groups", token=token)[1]}
-if "Demo" in existing_groups:
-    print("skip group Demo exists")
-group = existing_groups.get("Demo") or must(call("POST", "/api/groups", {"name": "Demo", "description": "Demo profiles on the local SQLite shop database"}, token), "group Demo")
-group_id = group["id"] if "id" in group else call("GET", "/api/groups", token=token)[1][-1]["id"]
-
-existing_conns = {c["name"]: c for c in call("GET", "/api/connections", token=token)[1]}
-conn = existing_conns.get("Demo shop (SQLite)")
+conn = {c["name"]: c for c in get_list("/api/connections", token)}.get("Demo shop (SQLite)")
 if conn:
-    # Stored connection strings are encrypted. The connection reports its own database file.
-    _, probe = call("POST", "/api/profiles/test-query-preview",
-                    {"connectionId": conn["id"], "query": "SELECT file FROM pragma_database_list WHERE name = 'main'"}, token)
-    opened = (probe or {}).get("rows", [{}])[0].get("file") if isinstance(probe, dict) and probe.get("success") else None
-    if opened and os.path.realpath(opened) != os.path.realpath(SHOP):
-        print(f"WARN connection Demo shop (SQLite) opens {opened}. It was kept as is.")
     print("skip connection Demo shop (SQLite) exists")
 conn = conn or must(call("POST", "/api/connections", {
     "name": "Demo shop (SQLite)", "type": "Sqlite", "connectionString": f"Data Source={SHOP}", "tags": "demo", "isActive": True, "hash": ""}, token), "connection Demo shop (SQLite)")
 
-local = next(d for d in call("GET", "/api/destinations", token=token)[1] if d["type"] == "Local")
+local = next(d for d in get_list("/api/destinations", token) if d.get("type") == "Local")
 
-templates = {t["name"]: t for t in call("GET", "/api/templates", token=token)[1]}
+templates = {t["name"]: t for t in get_list("/api/templates", token)}
 xml_template = """<?xml version="1.0" encoding="utf-8"?>
 <Orders generated="{{ date.now | date.to_string '%Y-%m-%dT%H:%M:%S' }}">
 {{~ for row in rows ~}}
@@ -189,62 +198,110 @@ template = templates.get("Demo orders XML") or must(call("POST", "/api/templates
     "name": "Demo orders XML", "description": "Orders with customer and total", "type": "ScribanTemplate",
     "template": xml_template, "outputFormat": "XML", "isActive": True, "tags": "demo"}, token), "template Demo orders XML")
 
+db = {"ConnectionId": conn["id"]}
 orders_query = """SELECT o.id AS order_id, c.name AS customer, c.city, c.country, o.order_date, o.status, o.total
 FROM orders o JOIN customers c ON c.id = o.customer_id ORDER BY o.order_date DESC"""
-exports = [
-    ("Demo orders CSV", [node("source", "source", {"ConnectionId": conn["id"], "Query": orders_query}, 40),
-                         node("destination", "destination", {"OutputDestinationId": local["id"], "OutputFormat": "CSV", "FilenameTemplate": "demo/orders_{date}.{format}"}, 360)]),
-    ("Demo customers JSON (Smart Sync)", [node("source", "source", {"ConnectionId": conn["id"], "Query": "SELECT id, name, email, city, country, created_at FROM customers ORDER BY id"}, 40),
-                                          node("deltasync", "deltasync", {"DeltaSyncReefIdColumn": "id", "DeltaSyncHashAlgorithm": "SHA256", "DeltaSyncTrackDeletes": True}, 300),
-                                          node("destination", "destination", {"OutputDestinationId": local["id"], "OutputFormat": "JSON", "FilenameTemplate": "demo/customers_{timestamp}.{format}"}, 560)]),
-    ("Demo orders XML (template)", [node("source", "source", {"ConnectionId": conn["id"], "Query": orders_query}, 40),
-                                    node("template", "template", {"TemplateId": template["id"]}, 300),
-                                    node("destination", "destination", {"OutputDestinationId": local["id"], "OutputFormat": "XML", "FilenameTemplate": "demo/orders_{date}.{format}"}, 560)]),
+
+
+def save_to(fmt, name):
+    return {"DestinationId": local["id"], "Format": fmt, "FileName": f"demo/{name}"}
+
+
+with sqlite3.connect(SHOP) as shop:
+    shop.execute("CREATE TABLE IF NOT EXISTS webhook_orders (reference TEXT PRIMARY KEY, customer TEXT, amount REAL)")
+    shop.execute("CREATE TABLE IF NOT EXISTS batch_log (batch INTEGER, rows INTEGER, logged_at TEXT DEFAULT CURRENT_TIMESTAMP)")
+
+workflows = [
+    ("Demo orders CSV", True,
+     [node("daily", "schedule", {"Repeat": "Cron", "Cron": "0 6 * * *"}, 40, label="Every morning"),
+      node("orders", "query", {**db, "Query": orders_query}, 320, label="Orders"),
+      node("save", "destination", save_to("CSV", "orders_{date}.{format}"), 600, label="Orders CSV")],
+     chain("daily", "orders", "save")),
+    ("Demo customers JSON (Smart Sync)", False,
+     [node("start", "manual", x=40),
+      node("customers", "query", {**db, "Query": "SELECT id, name, email, city, country, created_at FROM customers ORDER BY id"}, 320, label="Customers"),
+      node("changes", "deltasync", {"IdColumn": "id", "HashAlgorithm": "SHA256", "TrackDeletes": True}, 600, label="Changed customers"),
+      node("save", "destination", save_to("JSON", "customers_{timestamp}.{format}"), 880, label="Customers JSON")],
+     chain("start", "customers", "changes", "save")),
+    ("Demo orders XML (template)", False,
+     [node("start", "manual", x=40),
+      node("orders", "query", {**db, "Query": orders_query}, 320, label="Orders"),
+      node("xml", "template", {"TemplateId": template["id"]}, 600, label="Orders XML"),
+      node("save", "destination", save_to("XML", "orders_{date}.{format}"), 880, label="Save XML")],
+     chain("start", "orders", "xml", "save")),
+    ("Demo price list import", False,
+     [node("start", "manual", x=40),
+      node("inbox", "fetch", {"From": "Local", "Path": INBOX, "Pattern": "*.csv", "Pick": "Latest"}, 320, label="Price list file"),
+      node("parse", "parse", {"Format": "CSV"}, 600, label="Read CSV"),
+      node("map", "mapping", {"Columns": [
+          {"sourceColumn": "sku", "targetColumn": "sku", "isKeyColumn": True}, {"sourceColumn": "price", "targetColumn": "price"},
+          {"sourceColumn": "currency", "targetColumn": "currency"}, {"sourceColumn": "valid_from", "targetColumn": "valid_from"}]}, 880, label="Price columns"),
+      node("write", "write", {"To": "Database", **db, "Table": "price_list", "Load": "Upsert", "KeyColumns": "sku"}, 1160, label="Update prices")],
+     chain("start", "inbox", "parse", "map", "write")),
+    ("Demo order routing", False,
+     [node("start", "manual", x=40),
+      node("orders", "query", {**db, "Query": orders_query}, 320, label="Orders"),
+      node("status", "switch", {"Column": "status", "Cases": [{"Value": "completed"}, {"Value": "processing"}, {"Value": "cancelled"}]}, 600, label="By status"),
+      node("large", "if", {"Column": "total", "Operator": "greaterThan", "Value": "150"}, 880, 40, label="Above 150"),
+      node("vip", "destination", save_to("CSV", "routing/large_completed_{date}.{format}"), 1160, 0, label="Large orders"),
+      node("done", "destination", save_to("CSV", "routing/completed_{date}.{format}"), 1160, 120, label="Other completed"),
+      node("open", "destination", save_to("JSON", "routing/processing_{date}.{format}"), 880, 200, label="Processing"),
+      node("void", "destination", save_to("CSV", "routing/cancelled_{date}.{format}"), 880, 320, label="Cancelled"),
+      node("rest", "destination", save_to("CSV", "routing/other_{date}.{format}"), 880, 440, label="Other status")],
+     chain("start", "orders", "status") + [
+         edge("status", "large", "completed"), edge("large", "vip", "true"), edge("large", "done", "false"),
+         edge("status", "open", "processing"), edge("status", "void", "cancelled"), edge("status", "rest", "fallback")]),
+    ("Demo orders per country", False,
+     [node("start", "manual", x=40),
+      node("orders", "query", {**db, "Query": orders_query}, 320, label="Orders"),
+      node("split", "split", {"Column": "country", "FileName": "demo/countries/orders_{splitkey}_{date}.{format}"}, 600, label="One file per country"),
+      node("save", "destination", save_to("CSV", "countries/orders_{date}.{format}"), 880, label="Country files")],
+     chain("start", "orders", "split", "save")),
+    ("Demo customer revenue (merge)", False,
+     [node("start", "manual", x=40),
+      node("customers", "query", {**db, "Query": "SELECT id AS customer_id, name, country FROM customers"}, 320, 40, label="Customers"),
+      node("revenue", "query", {**db, "Query": "SELECT customer_id, COUNT(*) AS orders, ROUND(SUM(total), 2) AS revenue FROM orders WHERE status = 'completed' GROUP BY customer_id"}, 320, 240, label="Revenue"),
+      node("join", "merge", {"Mode": "join", "JoinColumn": "customer_id"}, 600, 120, label="Join on customer"),
+      node("save", "destination", save_to("JSON", "customer_revenue_{date}.{format}"), 880, 120, label="Revenue JSON")],
+     [edge("start", "customers"), edge("start", "revenue"), edge("customers", "join", target_port="input1"),
+      edge("revenue", "join", target_port="input2"), edge("join", "save")]),
+    ("Demo batch loop", False,
+     [node("start", "manual", x=40),
+      node("lines", "query", {**db, "Query": "SELECT order_id, sku, quantity FROM order_lines"}, 320, label="Order lines"),
+      node("batch", "loop", {"BatchSize": 25}, 600, label="25 at a time"),
+      node("log", "command", {**db, "Runs": "Query", "Command": "INSERT INTO batch_log (batch, rows) VALUES ({{ run_index }}, {rowcount})"}, 880, 0, label="Log batch"),
+      node("save", "destination", save_to("CSV", "order_lines_{date}.{format}"), 880, 240, label="All lines")],
+     chain("start", "lines", "batch") + [edge("batch", "log", "loop"), edge("log", "batch"), edge("batch", "save", "done")]),
+    ("Demo webhook intake", True,
+     [node("hook", "webhook", x=40, label="Order webhook"),
+      node("map", "mapping", {"Columns": [
+          {"sourceColumn": "reference", "targetColumn": "reference", "isKeyColumn": True},
+          {"sourceColumn": "customer", "targetColumn": "customer"}, {"sourceColumn": "amount", "targetColumn": "amount"}]}, 320, label="Order fields"),
+      node("write", "write", {"To": "Database", **db, "Table": "webhook_orders", "Load": "Upsert", "KeyColumns": "reference"}, 600, label="Save order")],
+     chain("hook", "map", "write")),
 ]
-profiles = {p["name"]: p for p in call("GET", "/api/profiles", token=token)[1]}
-export_ids = []
-created_exports = []
-for name, nodes in exports:
-    if name in profiles:
-        export_ids.append(profiles[name]["id"])
+
+existing = {w["name"]: w for w in get_list("/api/workflows?pageSize=200", token)}
+created = []
+for name, active, nodes, edges in workflows:
+    if name in existing:
         print(f"skip {name} exists")
         continue
-    saved = must(call("POST", "/api/profile-documents/export", {"kind": "export", "settings": {"Name": name, "GroupId": group_id, "IsEnabled": True}, "nodes": nodes}, token), f"export profile {name}")
-    export_ids.append(saved["id"])
-    created_exports.append((name, saved["id"]))
+    saved = must(call("POST", "/api/workflows", {"name": name, "active": active, "nodes": nodes, "edges": edges}, token), f"workflow {name}")
+    created.append((name, saved["id"], nodes[0]))
 
-imports = {p["name"]: p for p in call("GET", "/api/profiles?type=import", token=token)[1]}
-import_name = "Demo price list import"
-import_created = import_name not in imports
-if not import_created:
-    import_id = imports[import_name]["id"]
-    print(f"skip {import_name} exists")
-else:
-    import_doc = {"kind": "import", "settings": {"Name": import_name, "GroupId": group_id, "IsEnabled": True}, "nodes": [
-        node("source", "source", {"SourceType": "Local", "SourceFilePath": INBOX, "SourceFilePattern": "*.csv", "SourceFileSelection": "Latest"}, 40),
-        node("parse", "parse", {"SourceFormat": "CSV"}, 260),
-        node("mapping", "mapping", {"ColumnMappingsJson": [
-            {"sourceColumn": "sku", "targetColumn": "sku", "isKeyColumn": True}, {"sourceColumn": "price", "targetColumn": "price"},
-            {"sourceColumn": "currency", "targetColumn": "currency"}, {"sourceColumn": "valid_from", "targetColumn": "valid_from"}]}, 480),
-        node("target", "target", {"TargetType": "Database", "TargetConnectionId": conn["id"], "TargetTable": "price_list", "LoadStrategy": "Upsert", "UpsertKeyColumns": "sku"}, 700)]}
-    import_id = must(call("POST", "/api/profile-documents/import", import_doc, token), f"import profile {import_name}")["id"]
-
-jobs = {j["name"]: j for j in (lambda r: r if isinstance(r, list) else r.get("data", []))(call("GET", "/api/jobs", token=token)[1])}
-if "Demo daily orders export" in jobs:
-    print("skip job Demo daily orders export exists")
-else:
-    must(call("POST", "/api/jobs", {"name": "Demo daily orders export", "description": "Runs the demo orders CSV export every morning",
-        "type": "ProfileExecution", "profileId": export_ids[0], "scheduleType": 3, "startTime": "06:00", "priority": 1, "maxRetries": 3,
-        "timeoutMinutes": 10, "allowConcurrent": False, "tags": "demo", "isEnabled": True, "autoPauseEnabled": True}, token), "job Demo daily orders export")
-
-# Only new profiles run. Reruns add no executions or output files.
-for name, pid in created_exports:
-    status, run = call("POST", f"/api/executions/execute/{pid}", {}, token)
-    print(f"{'ok ' if status == 200 else 'FAILED'} run {name}" + ("" if status == 200 else f": {status} {run}"))
-if import_created:
-    status, run = call("POST", f"/api/profiles/{import_id}/execute?type=import", {}, token)
-    print(f"{'ok ' if status == 200 else 'FAILED'} run {import_name}" + ("" if status == 200 else f": {status} {run}"))
-if not created_exports and not import_created:
-    print("skip runs, all demo profiles existed")
-print(f"\nDone. Output files are written under the Local destination folder in {APP_DIR}.")
+# Only new workflows run. Reruns add no runs or output files.
+for name, wid, trigger in created:
+    if trigger["type"] == "webhook":
+        hook = must(call("POST", f"/api/workflows/{wid}/webhooks/{trigger['id']}/token", {}, token), f"webhook token {name}")
+        status, run = call("POST", hook["url"], [{"reference": "WEB-1001", "customer": "Polder Fietsen", "amount": 129.5}])
+        ok = status == 200 and isinstance(run, dict) and run.get("status") == "Success"
+        print(f"{'ok ' if ok else 'FAILED'} run {name} through {BASE}{hook['url']}" + ("" if ok else f": {status} {run}"))
+        continue
+    status, run = call("POST", f"/api/workflows/{wid}/run?trigger={trigger['id']}", {}, token)
+    ok = status == 200 and isinstance(run, dict) and run.get("status") == "Success"
+    print(f"{'ok ' if ok else 'FAILED'} run {name}" + ("" if ok else f": {status} {run.get('errorMessage') if isinstance(run, dict) else run}"))
+if not created:
+    print("skip runs, all demo workflows existed")
+print("\nDone. Output files are written to the Local destination folder under demo/.")
 PY

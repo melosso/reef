@@ -46,6 +46,8 @@ public static class AdminEndpoints
         group.MapPost("/notification-templates/{templateType}/reset", ResetNotificationTemplate);
         group.MapGet("/logs", (Delegate)GetLogs);
         group.MapGet("/version", GetVersion);
+        group.MapGet("/interpreters", async ([FromServices] InterpreterService interpreters) => Results.Ok(await interpreters.CheckAllAsync()));
+        group.MapPost("/interpreters/{name}/test", async (string name, [FromServices] InterpreterService interpreters) => Results.Ok(await interpreters.CheckOneAsync(name)));
         group.MapGet("/danger/confirmation-string", GetConfirmationString);
         group.MapPost("/danger/reset-database", ResetDatabase);
         group.MapPost("/danger/clear-old-audits", ClearOldAudits);
@@ -77,24 +79,9 @@ public static class AdminEndpoints
             if (page < 1) page = 1;
             if (pageSize < 1 || pageSize > 500) pageSize = 100;
 
-            // Get the path to the log directory configured in Program.cs
-            string logDirectory;
-
-            var environment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
-                ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
-                ?? "Production";
-
-            if (environment == "Development")
-            {
-                var projectDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
-                logDirectory = Path.Combine(projectDir, "log");
-
-                Log.Debug("GetLogs: Development environment detected, using log directory: {LogDirectory}", logDirectory);
-            }
-            else
-            {
-                logDirectory = Path.Combine(AppContext.BaseDirectory, "log");
-            }
+            // appsettings resolves log/reef-.log against the working directory, the Program.cs fallback against the base directory
+            var logDirectory = new[] { Path.GetFullPath("log"), Path.Combine(AppContext.BaseDirectory, "log") }
+                .FirstOrDefault(Directory.Exists) ?? Path.GetFullPath("log");
 
             Log.Debug("GetLogs: Checking log directory: {LogDirectory}", logDirectory);
 

@@ -1,23 +1,27 @@
-# 〰️ Reef
+![Reef](.identity/banner.webp)
 
-[![License](https://img.shields.io/badge/license-EUPL%201.2-blue)](LICENSE)
-[![Latest Release](https://img.shields.io/github/v/release/melosso/reef)](https://github.com/melosso/reef/releases/latest)
-[![Last commit](https://img.shields.io/github/last-commit/melosso/reef)](https://github.com/melosso/reef/commits/main)
+<p align="center">
+  <a href="LICENSE"><img src="https://shieldcn.dev/badge/license-EUPL--1.2-003399.svg?logo=europeanunion&logoColor=fff&variant=branded" alt="License: EUPL-1.2"></a>
+  <img src="https://shieldcn.dev/badge/.NET-11-512BD4.svg?logo=dotnet&logoColor=fff&variant=branded&brand=dotnet" alt=".NET 11">
+  <img src="https://shieldcn.dev/badge/database-SQLite-003B57.svg?logo=sqlite&logoColor=fff&variant=branded&brand=sqlite" alt="SQLite">
+  <a href="https://github.com/melosso/reef/commits/main"><img src="https://shieldcn.dev/github/last-commit/melosso/reef.svg?label=last%20commit&variant=branded" alt="Last commit"></a>
+  <a href="https://github.com/melosso/reef/releases"><img src="https://shieldcn.dev/github/release/melosso/reef.svg?label=release&variant=branded" alt="Latest release"></a>
+  <a href="https://github.com/melosso/reef/stargazers"><img src="https://shieldcn.dev/github/stars/melosso/reef.svg?label=stars&variant=branded" alt="GitHub stars"></a>
+</p>
 
-**Reef** is a low-code web platform built to orchestrate your data workflows. Query databases, transform payloads, and deliver files to any destination from a single dashboard. Effortlessly manage connections, export profiles, and automated schedules with zero scripting required.
+# Reef
 
-![Reef profile canvas with a query, transform and destination step](.github/images/screenshot.webp)
-
-## What is Reef?
+Meet Reef: a low-code web platform built to orchestrate your data workflows. Query databases, transform payloads, and deliver files to any destination from a single dashboard. Build workflows on a canvas: triggers, queries, transforms, loops and deliveries, with schedules and webhooks and no scripting required.
 
 Reef automates data exports, integration pipelines, and background synchronizations all from an intuitive interface. Query databases using native SQL, transform outputs with optional Scriban templates, and generate raw data or formatted documents directly through your browser.
 
-> [!IMPORTANT]  
-> Reef has not reached a stable release, yet. While stable for production use, expect breaking changes during updates.
+> **Warning!** Reef has not reached a stable release, yet. While stable for production use, expect breaking changes during updates.
+
+![Reef workflow canvas with a query, transform and destination step](.github/images/screenshot.webp)
 
 **Key Capabilities**
 
-* **Database Connections**: Connect natively to PostgreSQL, MySQL, or SQL Server with reusable connection profiles.
+* **Database Connections**: Connect natively to PostgreSQL, MySQL, or SQL Server with reusable connections.
 * **Formats & Documents**: Export directly to JSON, XML, CSV, or YAML, or generate paginated PDF and DOCX files for invoices and reports.
 * **Destinations**: Deliver files to local storage, FTP/SFTP, AWS S3, Azure Blob, HTTP webhooks, SMB, or email.
 * **Automation**: Trigger jobs via cron expressions, fixed time intervals, or incoming webhooks.
@@ -100,14 +104,14 @@ Sign in with the admin account from the first-start log. Reef asks for a new pas
 
 ## How It Works
 
-You can centralize your database credentials easily; create one connection for many profiles. You can tag these profiles by assigning a `Group` to them. Then, create an export definition by creating a `Profile` that'll be assigned a destination and you'll be ready.
+Store database credentials once as a connection and reuse it in every workflow. A workflow starts from a manual, schedule or webhook trigger and runs its steps: query, fetch, parse, map, Smart Sync, split, template, if, switch, merge, loop, destination, email, write and command. Values in `{{ }}` read the current row and earlier steps, and in SQL they are sent as parameters.
 
 <summary>
 <details>Multiple destinations</details>
 
 We support various destinations:
 
-- **Local filesystem**: with date/profile variables
+- **Local filesystem**: with date and workflow variables
 - **FTP/SFTP**: with SSL and passive mode
 - **Cloud storage**: AWS S3, Azure Blob
 - **HTTP endpoints**: POST to REST APIs

@@ -14,9 +14,9 @@ namespace Reef.Core.Destinations;
 /// </summary>
 public class HttpDestination : IDestination
 {
-    private static readonly HttpClient _httpClient = new HttpClient
+    private static readonly HttpClient _httpClient = new HttpClient(Security.LinkLocalGuard.Handler())
     {
-        Timeout = TimeSpan.FromSeconds(300) // Default 5 minute timeout
+        Timeout = TimeSpan.FromSeconds(300)
     };
 
     /// <summary>

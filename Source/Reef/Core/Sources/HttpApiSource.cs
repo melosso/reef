@@ -12,46 +12,29 @@ namespace Reef.Core.Sources;
 /// </summary>
 public class HttpApiSource : IImportSource
 {
-    private static readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(300) };
+    private static readonly HttpClient _http = new(Security.LinkLocalGuard.Handler()) { Timeout = TimeSpan.FromSeconds(300) };
 
     public async Task<List<ImportSourceFile>> FetchAsync(
-        ImportProfile profile,
+        ImportSourceOptions options,
         CancellationToken ct = default)
     {
-        var config = ParseConfig(profile);
+        var config = ParseConfig(options);
         if (string.IsNullOrWhiteSpace(config.Url))
             throw new InvalidOperationException("HTTP source URL is not configured");
 
-        byte[] data;
-
-        if (profile.HttpPaginationEnabled && !string.IsNullOrWhiteSpace(profile.HttpPaginationConfig))
-        {
-            data = await FetchPaginatedAsync(config, profile, ct);
-        }
-        else
-        {
-            data = await FetchSingleAsync(config, profile.HttpDataRootPath, ct);
-        }
-
-        var stream = new MemoryStream(data);
-        return new List<ImportSourceFile>
-        {
-            new ImportSourceFile
-            {
-                Identifier = config.Url!,
-                Content = stream,
-                SizeBytes = data.Length,
-                ContentType = "application/json"
-            }
-        };
+        var response = options.HttpPaginationEnabled && !string.IsNullOrWhiteSpace(options.HttpPaginationConfig)
+            ? await FetchPaginatedAsync(config, options, ct)
+            : await FetchSingleAsync(config, options.HttpDataRootPath, ct);
+        response.Identifier = config.Url!;
+        return [response];
     }
 
     public Task<List<SourceFileInfo>> ListFilesAsync(
-        ImportProfile profile,
+        ImportSourceOptions options,
         CancellationToken ct = default)
     {
         // HTTP sources don't have directory browsing; return the endpoint as a single item
-        var config = ParseConfig(profile);
+        var config = ParseConfig(options);
         return Task.FromResult(new List<SourceFileInfo>
         {
             new SourceFileInfo
@@ -63,7 +46,7 @@ public class HttpApiSource : IImportSource
     }
 
     public Task<bool> ArchiveAsync(
-        ImportProfile profile,
+        ImportSourceOptions options,
         string fileIdentifier,
         CancellationToken ct = default)
     {
@@ -72,10 +55,10 @@ public class HttpApiSource : IImportSource
     }
 
     public async Task<(bool Success, string? Message)> TestAsync(
-        ImportProfile profile,
+        ImportSourceOptions options,
         CancellationToken ct = default)
     {
-        var config = ParseConfig(profile);
+        var config = ParseConfig(options);
         if (string.IsNullOrWhiteSpace(config.Url))
             return (false, "No URL configured");
 
@@ -102,7 +85,7 @@ public class HttpApiSource : IImportSource
 
     // Private
 
-    private async Task<byte[]> FetchSingleAsync(HttpConfig config, string? dataRootPath, CancellationToken ct)
+    private async Task<ImportSourceFile> FetchSingleAsync(HttpConfig config, string? dataRootPath, CancellationToken ct)
     {
         using var request = BuildRequest(config, config.Url!, config.Body);
         using var response = await _http.SendAsync(request, ct);
@@ -111,25 +94,36 @@ public class HttpApiSource : IImportSource
             throw new InvalidOperationException($"HTTP {(int)response.StatusCode}: {response.ReasonPhrase}");
 
         var bytes = await response.Content.ReadAsByteArrayAsync(ct);
+        var contentType = response.Content.Headers.ContentType?.ToString();
 
-        // If a data root path is configured, extract that sub-element and re-serialise
+        // Records path keeps only that sub element
         if (!string.IsNullOrWhiteSpace(dataRootPath))
         {
-            var json = Encoding.UTF8.GetString(bytes);
-            using var doc = JsonDocument.Parse(json);
-            var element = NavigatePath(doc.RootElement, dataRootPath);
-            return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(element));
+            using var doc = JsonDocument.Parse(bytes);
+            bytes = JsonSerializer.SerializeToUtf8Bytes(NavigatePath(doc.RootElement, dataRootPath));
+            contentType = "application/json";
         }
 
-        return bytes;
+        return Response(bytes, contentType, response);
     }
 
-    private async Task<byte[]> FetchPaginatedAsync(HttpConfig config, ImportProfile profile, CancellationToken ct)
+    private static ImportSourceFile Response(byte[] data, string? contentType, HttpResponseMessage? response) => new()
+    {
+        Identifier = "",
+        Content = new MemoryStream(data),
+        SizeBytes = data.Length,
+        ContentType = contentType,
+        StatusCode = response is null ? 200 : (int)response.StatusCode,
+        StatusMessage = response is null ? "OK" : response.ReasonPhrase,
+        Headers = response?.Headers.Concat(response.Content.Headers).ToDictionary(h => h.Key, h => string.Join(", ", h.Value), StringComparer.OrdinalIgnoreCase)
+    };
+
+    private async Task<ImportSourceFile> FetchPaginatedAsync(HttpConfig config, ImportSourceOptions options, CancellationToken ct)
     {
         ImportPaginationConfig? pagCfg;
         try
         {
-            pagCfg = JsonSerializer.Deserialize<ImportPaginationConfig>(profile.HttpPaginationConfig!, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            pagCfg = JsonSerializer.Deserialize<ImportPaginationConfig>(options.HttpPaginationConfig!, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
         }
         catch
         {
@@ -137,7 +131,7 @@ public class HttpApiSource : IImportSource
         }
 
         if (pagCfg == null || pagCfg.Type == "None")
-            return await FetchSingleAsync(config, profile.HttpDataRootPath, ct);
+            return await FetchSingleAsync(config, options.HttpDataRootPath, ct);
 
         var allRows = new List<object>();
         int page = 0;
@@ -157,12 +151,12 @@ public class HttpApiSource : IImportSource
             using var doc = JsonDocument.Parse(json);
 
             // Determine effective root path: prefer HttpDataRootPath, fall back to FormatConfig.DataRootPath
-            var effectiveRootPath = profile.HttpDataRootPath;
-            if (string.IsNullOrWhiteSpace(effectiveRootPath) && !string.IsNullOrWhiteSpace(profile.FormatConfig))
+            var effectiveRootPath = options.HttpDataRootPath;
+            if (string.IsNullOrWhiteSpace(effectiveRootPath) && !string.IsNullOrWhiteSpace(options.FormatConfig))
             {
                 try
                 {
-                    using var fDoc = JsonDocument.Parse(profile.FormatConfig);
+                    using var fDoc = JsonDocument.Parse(options.FormatConfig);
                     if (fDoc.RootElement.TryGetProperty("DataRootPath", out var drpEl)
                         && drpEl.ValueKind == JsonValueKind.String)
                     {
@@ -188,7 +182,7 @@ public class HttpApiSource : IImportSource
                     break;
                 }
 
-                allRows.AddRange(rows.Select(r => (object)Parsers.JsonImportParser.JsonToDict(r)));
+                allRows.AddRange(rows.Select(r => (object)r.Clone()));
             }
             else if (dataElement.ValueKind == JsonValueKind.Object && string.IsNullOrWhiteSpace(effectiveRootPath))
             {
@@ -208,7 +202,7 @@ public class HttpApiSource : IImportSource
                         Log.Debug("HttpApiSource: auto-detected array is empty at page {Page}, stopping", page);
                         break;
                     }
-                    allRows.AddRange(rows.Select(r => (object)Parsers.JsonImportParser.JsonToDict(r)));
+                    allRows.AddRange(rows.Select(r => (object)r.Clone()));
                 }
                 else if (arrayProps.Count > 1)
                 {
@@ -221,7 +215,7 @@ public class HttpApiSource : IImportSource
                 {
                     Log.Warning("HttpApiSource: paginated response page {Page} is a JSON object with no array " +
                         "properties. Treating entire object as a single row.", page);
-                    allRows.Add(Parsers.JsonImportParser.JsonToDict(dataElement));
+                    allRows.Add(dataElement.Clone());
                 }
             }
             else if (dataElement.ValueKind == JsonValueKind.Object)
@@ -229,7 +223,7 @@ public class HttpApiSource : IImportSource
                 // Root path was set but resolved to an object rather than an array, likely a wrong path
                 Log.Warning("HttpApiSource: HttpDataRootPath '{Path}' resolved to a JSON object, not an array. " +
                     "Check your HttpDataRootPath configuration.", effectiveRootPath);
-                allRows.Add(Parsers.JsonImportParser.JsonToDict(dataElement));
+                allRows.Add(dataElement.Clone());
             }
 
             // Handle cursor/link pagination
@@ -249,7 +243,8 @@ public class HttpApiSource : IImportSource
             page++;
         }
 
-        return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(allRows));
+        // shortcut: paged responses carry no single status or headers, read them per page when a caller needs them
+        return Response(JsonSerializer.SerializeToUtf8Bytes(allRows), "application/json", null);
     }
 
     private static string BuildPagedUrl(string baseUrl, ImportPaginationConfig cfg, int page)
@@ -347,21 +342,21 @@ public class HttpApiSource : IImportSource
         return req;
     }
 
-    private HttpConfig ParseConfig(ImportProfile profile)
+    private HttpConfig ParseConfig(ImportSourceOptions options)
     {
-        var json = profile.SourceConfig ?? "{}";
+        var json = options.SourceConfig ?? "{}";
         try
         {
             var cfg = JsonSerializer.Deserialize<HttpConfig>(json,
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new HttpConfig();
             // Profile-level overrides
-            if (!string.IsNullOrWhiteSpace(profile.HttpMethod)) cfg.Method = profile.HttpMethod;
-            if (!string.IsNullOrWhiteSpace(profile.HttpBodyTemplate)) cfg.Body = profile.HttpBodyTemplate;
+            if (!string.IsNullOrWhiteSpace(options.HttpMethod)) cfg.Method = options.HttpMethod;
+            if (!string.IsNullOrWhiteSpace(options.HttpBodyTemplate)) cfg.Body = options.HttpBodyTemplate;
             return cfg;
         }
         catch
         {
-            return new HttpConfig { Method = profile.HttpMethod ?? "GET" };
+            return new HttpConfig { Method = options.HttpMethod ?? "GET" };
         }
     }
 

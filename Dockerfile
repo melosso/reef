@@ -58,8 +58,10 @@ ENV ENCRYPTION_KEY=""
 # Copy published output
 COPY --from=build /app/publish .
 
+COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+
 # Ensure permissions
-RUN chmod -R 755 /app
+RUN chmod -R 755 /app && chown -R app:app /app/exports /app/log /app/.core /app/data
 
 # Healthcheck
 HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
@@ -67,4 +69,5 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
 
 EXPOSE 8085
 
-ENTRYPOINT ["dotnet", "Reef.dll"]
+ENTRYPOINT ["docker-entrypoint.sh"]
+CMD ["dotnet", "Reef.dll"]

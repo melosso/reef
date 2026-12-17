@@ -53,6 +53,54 @@ public class AccountsCliTests(ReefApiFactory factory)
     }
 
     [Fact]
+    public async Task RenamedAccountSignsInWithItsNewName()
+    {
+        factory.CreateClient();
+        var name = $"cli{Guid.NewGuid():N}"[..16];
+        var renamed = $"{name}@reef.local";
+        (await RunAsync("create", name, "Rename-Pass-123", "user")).Should().Be(0);
+
+        (await RunAsync("rename", name, "bad name")).Should().Be(1);
+        (await RunAsync("rename", name, renamed.ToUpperInvariant())).Should().Be(0);
+        (await RunAsync("rename", renamed, renamed)).Should().Be(1);
+
+        (await LoginAsync(renamed, "Rename-Pass-123")).Should().Be(HttpStatusCode.OK);
+        (await LoginAsync(name, "Rename-Pass-123")).Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task RenameRefusesANameAnotherAccountHolds()
+    {
+        factory.CreateClient();
+        var first = $"cli{Guid.NewGuid():N}"[..16];
+        var second = $"cli{Guid.NewGuid():N}"[..16];
+        (await RunAsync("create", first, "Rename-Pass-123", "user")).Should().Be(0);
+        (await RunAsync("create", second, "Rename-Pass-123", "user")).Should().Be(0);
+
+        (await RunAsync("rename", second, first)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task NamesTheUnknownCommandAndTheUsageOfAMisusedOne()
+    {
+        factory.CreateClient();
+        var error = new StringWriter();
+        var original = Console.Error;
+        Console.SetError(error);
+        try
+        {
+            (await RunAsync("frobnicate", "a@reef.local")).Should().Be(1);
+            (await RunAsync("promote")).Should().Be(1);
+        }
+        finally
+        {
+            Console.SetError(original);
+        }
+
+        error.ToString().Should().Contain("Unknown command \"frobnicate\"").And.Contain("accounts promote <username|email>");
+    }
+
+    [Fact]
     public async Task RefusesToCreateADatabaseThatDoesNotExist()
     {
         var path = Path.Combine(factory.DataFolder, "missing.db");

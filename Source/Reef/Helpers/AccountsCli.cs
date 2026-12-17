@@ -2,6 +2,7 @@ using Dapper;
 using Microsoft.Data.Sqlite;
 using Reef.Core.Models;
 using Reef.Core.Security;
+using Reef.Core.Services;
 
 namespace Reef.Helpers;
 
@@ -39,7 +40,7 @@ public static class AccountsCli
         if (!File.Exists(databasePath))
         {
             Console.Error.WriteLine($"No Reef database at \"{databasePath}\".");
-            Console.Error.WriteLine("Set Reef__DatabasePath or run this next to the Reef executable.");
+            Console.Error.WriteLine("Set DATABASE_PATH or run this next to the Reef executable.");
             return 1;
         }
 
@@ -67,7 +68,9 @@ public static class AccountsCli
             ["disable", var user] => await SetActiveAsync(conn, user, false),
             ["mfa-reset", var user] => await ResetMfaAsync(conn, user),
             ["delete", var user] => await DeleteAsync(conn, user),
-            _ => Usage(rest.Length == 0 ? 0 : 1),
+            ["rename", var user, var newName] => await RenameAsync(conn, user, newName),
+            [] => Usage(Console.Out, 0),
+            [var verb, ..] => Unknown(verb),
         };
     }
 
@@ -235,6 +238,46 @@ public static class AccountsCli
         return 0;
     }
 
+    private static async Task<int> RenameAsync(SqliteConnection conn, string username, string newName)
+    {
+        if (await FindAsync(conn, username) is not { } account) return 1;
+
+        try
+        {
+            AdminService.ValidateUsername(newName);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Console.Error.WriteLine($"{ex.Message}.");
+            return 1;
+        }
+
+        var name = newName.Trim().ToLowerInvariant();
+        if (string.Equals(account.Username, name, StringComparison.OrdinalIgnoreCase))
+        {
+            Console.Error.WriteLine($"{account.Username} already has that name.");
+            return 1;
+        }
+        if (await conn.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*) FROM Users WHERE (LOWER(Username) = @Name OR LOWER(Email) = @Name) AND Id <> @Id AND IsDeleted = 0",
+                new { Name = name, account.Id }) > 0)
+        {
+            Console.Error.WriteLine($"\"{name}\" is already taken.");
+            return 1;
+        }
+
+        await using var transaction = await conn.BeginTransactionAsync();
+        await conn.ExecuteAsync("UPDATE Users SET Username = @Name WHERE Id = @Id", new { Name = name, account.Id }, transaction);
+        await conn.ExecuteAsync(
+            @"INSERT INTO UsernameHistory (UserId, OldUsername, NewUsername, ChangedAt, ChangedBy)
+              VALUES (@Id, @Old, @Name, @ChangedAt, 'cli')",
+            new { account.Id, Old = account.Username, Name = name, ChangedAt = DateTime.UtcNow }, transaction);
+        await transaction.CommitAsync();
+
+        Console.WriteLine($"Renamed {account.Username} to {name}.");
+        return 0;
+    }
+
     private static async Task<bool> IsLastAdministratorAsync(SqliteConnection conn, User account)
     {
         if (account.Role != "Admin" || !account.IsActive) return false;
@@ -243,21 +286,41 @@ public static class AccountsCli
             new { account.Id }) == 0;
     }
 
-    private static int Usage(int exitCode)
+    private static readonly string[] Commands =
+    [
+        "list",
+        "create <username> <password> [admin|user]",
+        "password <username|email> <password>",
+        "promote <username|email>",
+        "demote <username|email>",
+        "enable <username|email>",
+        "disable <username|email>",
+        "mfa-reset <username|email>",
+        "delete <username|email>",
+        "rename <username|email> <new-username>",
+    ];
+
+    private static int Unknown(string verb)
+    {
+        if (Commands.FirstOrDefault(c => c.Split(' ')[0] == verb) is { } command)
+        {
+            Console.Error.WriteLine($"Usage: {Invocation()} accounts {command}");
+            return 1;
+        }
+
+        Console.Error.WriteLine($"Unknown command \"{verb}\".");
+        Console.Error.WriteLine();
+        return Usage(Console.Error, 1);
+    }
+
+    private static int Usage(TextWriter output, int exitCode)
     {
         var me = Invocation();
-        Console.WriteLine("accounts commands:");
-        Console.WriteLine($"  {me} accounts list");
-        Console.WriteLine($"  {me} accounts create <username> <password> [admin|user]");
-        Console.WriteLine($"  {me} accounts password <username|email> <password>");
-        Console.WriteLine($"  {me} accounts promote <username|email>");
-        Console.WriteLine($"  {me} accounts demote <username|email>");
-        Console.WriteLine($"  {me} accounts enable <username|email>");
-        Console.WriteLine($"  {me} accounts disable <username|email>");
-        Console.WriteLine($"  {me} accounts mfa-reset <username|email>");
-        Console.WriteLine($"  {me} accounts delete <username|email>");
-        Console.WriteLine();
-        Console.WriteLine("Reads Reef:DatabasePath from appsettings.json or Reef__DatabasePath.");
+        output.WriteLine("accounts commands:");
+        foreach (var command in Commands)
+            output.WriteLine($"  {me} accounts {command}");
+        output.WriteLine();
+        output.WriteLine("Reads DATABASE_PATH or Reef:DatabasePath from appsettings.json.");
         return exitCode;
     }
 }
