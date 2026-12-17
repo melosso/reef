@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { Background, BackgroundVariant, Panel, SvelteFlow, type Connection, type Edge, type Node, type XYPosition } from '@xyflow/svelte';
-  import { Play, Settings2, X } from '@lucide/svelte';
+  import { Play, Settings2 } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
   import { api, ApiError, type FieldError } from '../lib/api';
   import { confirm } from '../lib/confirm.svelte';
@@ -39,7 +39,8 @@
   let run = $state<WorkflowExecution | null>(null);
   let selected = $state<string | null>(null);
   let selectedEdge = $state<string | null>(null);
-  let panel = $state<'closed' | 'node' | 'settings'>('closed');
+  let panel = $state<'closed' | 'node'>('closed');
+  let settings = $state<HTMLElement>();
   let dirty = $state(false);
   let saving = $state(false);
   let running = $state(false);
@@ -107,7 +108,6 @@
       if (isNew) {
         savedJson = '';
         dirty = true;
-        panel = 'settings';
       } else {
         remember({ id: doc.id!, name: doc.name });
         await loadRun();
@@ -345,7 +345,7 @@
       notify.fail(e, 'workflow-save');
       const first = errors.find((x) => x.nodeId);
       if (first?.nodeId) select(first.nodeId);
-      else if (errors.length) panel = 'settings';
+      else if (errors.some((x) => x.field === 'MaxPasses')) settings?.showPopover();
       return false;
     } finally {
       saving = false;
@@ -431,6 +431,7 @@
     {
       label: name,
       value: doc?.name ?? '',
+      renaming: isNew,
       onrename: doc
         ? (value) => {
             doc!.name = value;
@@ -441,15 +442,47 @@
   ]}
 >
   {#snippet status()}
-    <span class="state">
-      <svg viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="3" class:dashed={dirty} /></svg>
-      {saving ? 'Saving' : dirty ? 'Unsaved changes' : 'Saved'}
-    </span>
+    {#if saving || dirty}<span>{saving ? 'Saving' : 'Unsaved'}</span>{/if}
   {/snippet}
   {#snippet actions()}
-    <button type="button" class="btn" aria-label="Workflow settings" use:tooltip={'Workflow settings'} onclick={() => (panel = 'settings')}>
-      <Settings2 size={15} /><span class="wide-label">Workflow settings</span>
-    </button>
+    {#if doc}
+      <label class="check" use:tooltip={'Schedule and webhook triggers start the workflow only when it is on'}>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={doc.active}
+          onchange={(e) => {
+            doc!.active = e.currentTarget.checked;
+            changed();
+          }}
+        />On
+      </label>
+      <button
+        type="button"
+        class="btn ghost icon"
+        popovertarget="wf-settings"
+        aria-label="Workflow settings"
+        use:tooltip={'Workflow settings'}
+      >
+        <Settings2 size={15} />
+      </button>
+      <div id="wf-settings" popover bind:this={settings} class="popover">
+        <label for="wf-passes" use:tooltip={'Stops a run when one step runs more often than this, to end loops without an exit'}>
+          Pass limit per step
+        </label>
+        <input
+          id="wf-passes"
+          type="number"
+          class="num"
+          value={doc.maxPasses}
+          aria-invalid={errors.some((e) => e.field === 'MaxPasses') ? 'true' : undefined}
+          oninput={(e) => {
+            doc!.maxPasses = Number(e.currentTarget.value);
+            changed('passes');
+          }}
+        />
+      </div>
+    {/if}
     <button
       type="button"
       class="btn"
@@ -589,54 +622,6 @@
             changed();
           }}
         />
-      {:else if panel === 'settings'}
-        <aside class="settings" aria-label="Workflow settings">
-          <div class="ihead">
-            <span class="iicon"><Settings2 size={16} /></span>
-            <h2>Workflow settings</h2>
-            <button type="button" class="btn ghost icon" aria-label="Close panel" onclick={close}><X size={15} /></button>
-          </div>
-          <div class="ibody fields">
-            <div class="field">
-              <label for="wf-name">Name</label>
-              <input
-                id="wf-name"
-                value={doc.name}
-                aria-invalid={errors.some((e) => e.field === 'Name') ? 'true' : undefined}
-                oninput={(e) => {
-                  doc!.name = e.currentTarget.value;
-                  changed('name');
-                }}
-              />
-            </div>
-            <label class="check" use:tooltip={'Schedule and webhook triggers start the workflow only when it is on'}>
-              <input
-                type="checkbox"
-                checked={doc.active}
-                onchange={(e) => {
-                  doc!.active = e.currentTarget.checked;
-                  changed();
-                }}
-              />On
-            </label>
-            <div class="field">
-              <label for="wf-passes" use:tooltip={'Stops a run when one step runs more often than this, to end loops without an exit'}>
-                Pass limit per step
-              </label>
-              <input
-                id="wf-passes"
-                type="number"
-                class="num"
-                value={doc.maxPasses}
-                aria-invalid={errors.some((e) => e.field === 'MaxPasses') ? 'true' : undefined}
-                oninput={(e) => {
-                  doc!.maxPasses = Number(e.currentTarget.value);
-                  changed('passes');
-                }}
-              />
-            </div>
-          </div>
-        </aside>
       {/if}
     {/if}
   </div>
@@ -655,55 +640,6 @@
   .canvas.inset {
     right: var(--inspector);
   }
-  .state {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .state svg {
-    width: 8px;
-    height: 8px;
-  }
-  .state circle {
-    fill: none;
-    stroke: var(--ok);
-    stroke-width: 1.5;
-  }
-  .state circle.dashed {
-    stroke: var(--muted);
-    stroke-dasharray: 2 1.5;
-  }
-  .settings {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: var(--inspector);
-    display: flex;
-    flex-direction: column;
-    background: var(--surface);
-    border-left: 1px solid var(--line-strong);
-    box-shadow: -8px 0 24px var(--shadow);
-    z-index: 5;
-  }
-  .ihead {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 16px 20px 12px;
-  }
-  .ihead h2 {
-    flex: 1;
-  }
-  .iicon {
-    display: inline-flex;
-    color: var(--accent);
-  }
-  .ibody {
-    flex: 1;
-    overflow: auto;
-    padding: 18px 20px 24px;
-  }
   .pinned {
     display: flex;
     white-space: nowrap;
@@ -718,7 +654,23 @@
   .check {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--soft);
+  }
+  .popover {
+    position: fixed;
+    inset: 52px 16px auto auto;
+    margin: 0;
+    width: 220px;
+    display: grid;
+    gap: 6px;
+    padding: 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 8px 24px var(--shadow);
   }
   .canvas :global(.svelte-flow) {
     --xy-edge-stroke: var(--edge);

@@ -9,6 +9,7 @@
     label: string;
     href?: string;
     value?: string;
+    renaming?: boolean;
     onrename?: (name: string) => void;
   }
 
@@ -25,6 +26,13 @@
   } = $props();
 
   let renaming = $state(false);
+  let asked = false;
+
+  $effect(() => {
+    if (asked || !crumbs.some((c) => c.renaming && c.onrename)) return;
+    asked = true;
+    renaming = true;
+  });
 
   function commit(crumb: Crumb, input: HTMLInputElement) {
     if (!renaming) return;
@@ -85,21 +93,17 @@
       </nav>
       {#if status}<div class="status">{@render status()}</div>{/if}
     </div>
-    <div class="center">
+    <div class="right">
       <button
         type="button"
-        class="command"
+        class="btn ghost icon"
         onclick={openCommandBar}
         aria-keyshortcuts="Control+K"
         aria-label="Search or run a command"
         use:tooltip={'Search or run a command (Ctrl K)'}
       >
         <Search size={15} />
-        <span>Search or run a command</span>
-        <kbd>Ctrl K</kbd>
       </button>
-    </div>
-    <div class="right">
       {#if actions}<div class="actions">{@render actions()}</div>{/if}
       <AccountMenu />
     </div>
@@ -112,7 +116,7 @@
     height: 56px;
     flex: none;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: 14px;
     padding: 0 20px;
@@ -172,49 +176,10 @@
   .right {
     justify-content: flex-end;
   }
-  .center {
-    display: flex;
-    justify-content: center;
-    min-width: 0;
-  }
-  .command {
-    width: 300px;
-    max-width: 100%;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 6px 10px;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius);
-    background: var(--bg);
-    color: var(--muted);
-    cursor: pointer;
-    text-align: left;
-  }
-  .command span {
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  kbd {
-    font-family: var(--font);
-    font-size: 12px;
-  }
   .actions {
     display: flex;
     align-items: center;
     gap: 8px;
-  }
-  @media (max-width: 1100px) {
-    .command span,
-    kbd {
-      display: none;
-    }
-    .command {
-      width: auto;
-      flex: none;
-    }
   }
   @media (max-width: 900px) {
     .crumbs a,

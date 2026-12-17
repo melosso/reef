@@ -37,7 +37,7 @@
     };
   });
   const canvas = $derived(/^\/workflows\/[^/]+$/.test(route.path));
-  const rail = $derived(width === 0 || (width === 1 && canvas));
+  const rail = $derived(width === 0 || canvas);
   const hint = (text: string) => (rail ? { text, placement: 'right' as const } : null);
 
   const active = (href: string) => route.path === href || route.path.startsWith(`${href}/`);
