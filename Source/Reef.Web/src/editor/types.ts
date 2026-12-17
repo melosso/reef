@@ -11,6 +11,7 @@ export interface CatalogField {
   placeholder?: string;
   required?: boolean;
   hidden?: boolean;
+  advanced?: boolean;
   format?: string;
   options?: FieldOption[];
   optionsSource?: string;

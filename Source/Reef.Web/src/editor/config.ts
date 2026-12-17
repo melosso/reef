@@ -32,6 +32,13 @@ export function visible(field: CatalogField, config: Config): boolean {
   return field.showWhen.values.some((v) => v.toLowerCase() === textOf(value).toLowerCase());
 }
 
+export function isSet(field: CatalogField, config: Config): boolean {
+  const value = getPath(config, field.key);
+  if (value === undefined || value === null || value === '' || value === false) return false;
+  if (Array.isArray(value) && !value.length) return false;
+  return field.default === undefined || field.default === null || textOf(value) !== textOf(field.default);
+}
+
 export function defaultsFor(fields: CatalogField[]): Config {
   const config: Config = {};
   for (const field of fields) {

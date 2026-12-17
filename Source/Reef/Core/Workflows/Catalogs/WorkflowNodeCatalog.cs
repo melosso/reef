@@ -80,33 +80,33 @@ public static class WorkflowNodeCatalog
             [
                 new() { Key = "IdColumn", Label = "Unique id column", Required = true, Format = NodeFieldFormats.Identifier,
                     Tooltip = "Column that identifies a row across runs, so Smart Sync can tell new and changed rows apart" },
-                new() { Key = "HashAlgorithm", Label = "Hash algorithm", Kind = NodeFieldKinds.Select, Default = "SHA256",
+                new() { Key = "HashAlgorithm", Advanced = true, Label = "Hash algorithm", Kind = NodeFieldKinds.Select, Default = "SHA256",
                     Options = [new("SHA256", "SHA256"), new("SHA512", "SHA512"), new("MD5", "MD5")] },
-                new() { Key = "DuplicateIds", Label = "Duplicate ids", Kind = NodeFieldKinds.Select, Default = "Strict",
+                new() { Key = "DuplicateIds", Advanced = true, Label = "Duplicate ids", Kind = NodeFieldKinds.Select, Default = "Strict",
                     Options = [new("Strict", "Fail the run"), new("CompositeHash", "Combine into one hash"), new("Skip", "Skip duplicates")] },
-                new() { Key = "EmptyIds", Label = "Empty ids", Kind = NodeFieldKinds.Select, Default = "Strict",
+                new() { Key = "EmptyIds", Advanced = true, Label = "Empty ids", Kind = NodeFieldKinds.Select, Default = "Strict",
                     Options = [new("Strict", "Fail the run"), new("GenerateHash", "Generate an id"), new("Skip", "Skip the row")] },
-                new() { Key = "DecimalPlaces", Label = "Decimal places compared", Kind = NodeFieldKinds.Number, Default = 6 },
-                new() { Key = "TrackDeletes", Label = "Pass deleted rows", Kind = NodeFieldKinds.Bool,
+                new() { Key = "DecimalPlaces", Advanced = true, Label = "Decimal places compared", Kind = NodeFieldKinds.Number, Default = 6 },
+                new() { Key = "TrackDeletes", Advanced = true, Label = "Pass deleted rows", Kind = NodeFieldKinds.Bool,
                     Tooltip = "Adds a row with _ReefDeleted for every id missing since the last run" },
-                new() { Key = "RetentionDays", Label = "Keep history for days", Kind = NodeFieldKinds.Number },
-                new() { Key = "ExcludeIdColumn", Label = "Leave the id column out", Kind = NodeFieldKinds.Bool },
-                new() { Key = "IdNormalization", Label = "Compare ids", Kind = NodeFieldKinds.Select, Default = "Trim",
+                new() { Key = "RetentionDays", Advanced = true, Label = "Keep history for days", Kind = NodeFieldKinds.Number },
+                new() { Key = "ExcludeIdColumn", Advanced = true, Label = "Leave the id column out", Kind = NodeFieldKinds.Bool },
+                new() { Key = "IdNormalization", Advanced = true, Label = "Compare ids", Kind = NodeFieldKinds.Select, Default = "Trim",
                     Options = [new("Trim", "Ignore leading and trailing spaces"), new("Trim,Lowercase", "Ignore spaces and case"), new("RemoveWhitespace", "Ignore all spaces")] },
-                new() { Key = "RemoveNonPrintable", Label = "Ignore hidden characters", Kind = NodeFieldKinds.Bool },
-                new() { Key = "ResetOnSchemaChange", Label = "Start over when columns change", Kind = NodeFieldKinds.Bool,
+                new() { Key = "RemoveNonPrintable", Advanced = true, Label = "Ignore hidden characters", Kind = NodeFieldKinds.Bool },
+                new() { Key = "ResetOnSchemaChange", Advanced = true, Label = "Start over when columns change", Kind = NodeFieldKinds.Bool,
                     Tooltip = "Clears the saved history when the query returns different columns" }
             ]),
             Node("split", "Split", "split", WorkflowNodeGroups.Transform, "Groups rows by a column so the next steps write one file per value",
             [
                 new() { Key = "Column", Label = "Split by column", Required = true, Tooltip = "Rows with the same value in this column go into one file, so each customer or region gets its own" },
-                new() { Key = "FileName", Label = "File name", Placeholder = "{workflow}_{splitkey}_{timestamp}.{format}" },
-                new() { Key = "ExcludeColumn", Label = "Leave the split column out", Kind = NodeFieldKinds.Bool }
+                new() { Key = "FileName", Advanced = true, Label = "File name", Placeholder = "{workflow}_{splitkey}_{timestamp}.{format}" },
+                new() { Key = "ExcludeColumn", Advanced = true, Label = "Leave the split column out", Kind = NodeFieldKinds.Bool }
             ]),
             Node("template", "Template", "file-code", WorkflowNodeGroups.Transform, "Renders the rows into a file with a template",
             [
                 new() { Key = "TemplateId", Label = "Template", Kind = NodeFieldKinds.Select, OptionsSource = "templates", Required = true },
-                new() { Key = "Options", Label = "Options", Kind = NodeFieldKinds.Json, Tooltip = "Options for SQL Server FOR XML and FOR JSON templates" }
+                new() { Key = "Options", Advanced = true, Label = "Options", Kind = NodeFieldKinds.Json, Tooltip = "Options for SQL Server FOR XML and FOR JSON templates" }
             ]),
 
             new()
@@ -166,8 +166,8 @@ public static class WorkflowNodeCatalog
                 new() { Key = "Format", Label = "Format", Kind = NodeFieldKinds.Select, Required = true, Default = "JSON",
                     Tooltip = "Files from input uploads the files the previous step made",
                     Options = [new("JSON", "JSON"), new("XML", "XML"), new("CSV", "CSV"), new("YAML", "YAML"), new(FilesFormat, "Files from input")] },
-                new() { Key = "FileName", Label = "File name", Placeholder = "{workflow}_{timestamp}.{format}" },
-                new() { Key = "RemoveOnFailure", Label = "Remove the files when the run fails", Kind = NodeFieldKinds.Bool,
+                new() { Key = "FileName", Advanced = true, Label = "File name", Placeholder = "{workflow}_{timestamp}.{format}" },
+                new() { Key = "RemoveOnFailure", Advanced = true, Label = "Remove the files when the run fails", Kind = NodeFieldKinds.Bool,
                     Tooltip = "Deletes the uploaded files if a later step fails, so no half finished output is left behind" },
                 ContinueOnError()
             ]),
@@ -179,18 +179,18 @@ public static class WorkflowNodeCatalog
                     Options = [new("Column", "A column"), new("Fixed", "A fixed address")] },
                 new() { Key = "RecipientsColumn", Label = "Recipient column", Required = true, ShowWhen = new("RecipientsFrom", FromColumn) },
                 new() { Key = "Recipients", Label = "Recipient", Required = true, Format = NodeFieldFormats.Email, ShowWhen = new("RecipientsFrom", Fixed) },
-                new() { Key = "CcColumn", Label = "CC column" },
-                new() { Key = "Cc", Label = "CC", Format = NodeFieldFormats.Email },
-                new() { Key = "SubjectColumn", Label = "Subject column", Tooltip = "Leave empty to use the subject below" },
+                new() { Key = "CcColumn", Advanced = true, Label = "CC column" },
+                new() { Key = "Cc", Advanced = true, Label = "CC", Format = NodeFieldFormats.Email },
+                new() { Key = "SubjectColumn", Advanced = true, Label = "Subject column", Tooltip = "Leave empty to use the subject below" },
                 new() { Key = "Subject", Label = "Subject" },
-                new() { Key = "GroupByColumn", Label = "One email per value of", Tooltip = "Leave empty to send one email per row" },
-                new() { Key = "SuccessPercent", Label = "Success threshold in percent", Kind = NodeFieldKinds.Number, Default = 100,
+                new() { Key = "GroupByColumn", Advanced = true, Label = "One email per value of", Tooltip = "Leave empty to send one email per row" },
+                new() { Key = "SuccessPercent", Advanced = true, Label = "Success threshold in percent", Kind = NodeFieldKinds.Number, Default = 100,
                     Tooltip = "The step succeeds when at least this share of emails is sent" },
                 new() { Key = "RequireApproval", Label = "Hold for approval", Kind = NodeFieldKinds.Bool,
                     Tooltip = "Emails wait on the Approvals page until someone approves them. Steps after this one run right away" },
                 new() { Key = "ApproverRoles", Label = "Approver roles", Kind = NodeFieldKinds.Json, Placeholder = "[\"Admin\"]", ShowWhen = new("RequireApproval", True),
                     Tooltip = "Roles allowed to approve these emails. Leave empty to let every signed in user approve" },
-                new() { Key = "EmailAttachmentConfig", Label = "Attachments", Kind = NodeFieldKinds.Json,
+                new() { Key = "EmailAttachmentConfig", Advanced = true, Label = "Attachments", Kind = NodeFieldKinds.Json,
                     Tooltip = "Attachment settings as JSON, leave empty to send without attachments" },
                 RunPerRow()
             ]) with { RawFields = ["Subject"] },
@@ -203,12 +203,12 @@ public static class WorkflowNodeCatalog
                 new() { Key = "Load", Label = "Load", Kind = NodeFieldKinds.Select, Default = "Upsert", ShowWhen = new("To", Database),
                     Options = [new("Upsert", "Insert or update"), new("Insert", "Insert new only"), new("Append", "Always insert"), new("FullReplace", "Replace all rows")] },
                 new() { Key = "KeyColumns", Label = "Key columns", Required = true, Placeholder = "OrderId", Tooltip = "Comma separated", ShowWhen = new("Load", ["Upsert"]) },
-                new() { Key = "BatchSize", Label = "Batch size", Kind = NodeFieldKinds.Number, Default = 500, ShowWhen = new("To", Database) },
-                new() { Key = "TimeoutSeconds", Label = "Timeout in seconds", Kind = NodeFieldKinds.Number, Default = 120, ShowWhen = new("To", Database) },
+                new() { Key = "BatchSize", Advanced = true, Label = "Batch size", Kind = NodeFieldKinds.Number, Default = 500, ShowWhen = new("To", Database) },
+                new() { Key = "TimeoutSeconds", Advanced = true, Label = "Timeout in seconds", Kind = NodeFieldKinds.Number, Default = 120, ShowWhen = new("To", Database) },
                 new() { Key = "FilePath", Label = "File path", Required = true, ShowWhen = new("To", LocalFile) },
                 new() { Key = "FileFormat", Label = "Format", Kind = NodeFieldKinds.Select, Default = "CSV", ShowWhen = new("To", LocalFile),
                     Options = [new("CSV", "CSV"), new("JSON", "JSON"), new("JSONL", "JSON Lines")] },
-                new() { Key = "ExistingFile", Label = "Existing file", Kind = NodeFieldKinds.Select, Default = "Overwrite", ShowWhen = new("To", LocalFile),
+                new() { Key = "ExistingFile", Advanced = true, Label = "Existing file", Kind = NodeFieldKinds.Select, Default = "Overwrite", ShowWhen = new("To", LocalFile),
                     Options = [new("Overwrite", "Overwrite"), new("Append", "Append")] }
             ]),
 
@@ -225,11 +225,11 @@ public static class WorkflowNodeCatalog
                 new() { Key = "InlineScript", Label = "Inline script", Kind = NodeFieldKinds.Bool, Default = true, ShowWhen = new("Runs", Script),
                     Tooltip = "Off runs the script file at the given path" },
                 new() { Key = "Script", Label = "Script", Kind = NodeFieldKinds.Code, Required = true, ShowWhen = new("Runs", Script) },
-                new() { Key = "EnvironmentVariables", Label = "Environment variables", Kind = NodeFieldKinds.List, ShowWhen = new("Runs", Script),
+                new() { Key = "EnvironmentVariables", Advanced = true, Label = "Environment variables", Kind = NodeFieldKinds.List, ShowWhen = new("Runs", Script),
                     Tooltip = "Names of the variables passed to the script" },
-                new() { Key = "TimeoutSeconds", Label = "Timeout in seconds", Kind = NodeFieldKinds.Number, Default = 30 },
+                new() { Key = "TimeoutSeconds", Advanced = true, Label = "Timeout in seconds", Kind = NodeFieldKinds.Number, Default = 30 },
                 ContinueOnError(),
-                new() { Key = "SkipWhenEmpty", Label = "Skip when no rows arrive", Kind = NodeFieldKinds.Bool,
+                new() { Key = "SkipWhenEmpty", Advanced = true, Label = "Skip when no rows arrive", Kind = NodeFieldKinds.Bool,
                     Tooltip = "Other steps skip on empty input by default, commands run unless this is on" },
                 RunPerRow()
             ]) with { SqlFields = ["Command"], RawFields = ["Script"] }
@@ -237,10 +237,10 @@ public static class WorkflowNodeCatalog
     };
 
     private static NodeField ContinueOnError() =>
-        new() { Key = "ContinueOnError", Label = "Continue on error", Kind = NodeFieldKinds.Bool, Tooltip = "A failure is recorded on the step and the run goes on" };
+        new() { Key = "ContinueOnError", Advanced = true, Label = "Continue on error", Kind = NodeFieldKinds.Bool, Tooltip = "A failure is recorded on the step and the run goes on" };
 
     private static NodeField RunPerRow() =>
-        new() { Key = "RunPerRow", Label = "Run once per row", Kind = NodeFieldKinds.Bool, Tooltip = "Runs the step for every incoming row, json is that row" };
+        new() { Key = "RunPerRow", Advanced = true, Label = "Run once per row", Kind = NodeFieldKinds.Bool, Tooltip = "Runs the step for every incoming row, json is that row" };
 
     private static NodeField Connection() =>
         new() { Key = "ConnectionId", Label = "Connection", Kind = NodeFieldKinds.Select, OptionsSource = "connections", Required = true };
@@ -269,31 +269,31 @@ public static class WorkflowNodeCatalog
             Options = [new("", "None"), new("Bearer", "Bearer token"), new("Basic", "Basic"), new("ApiKey", "API key")] },
         new() { Key = "Settings.authToken", Label = "Token or credentials", Kind = NodeFieldKinds.Password, ShowWhen = new("Settings.authType", ["Bearer", "Basic", "ApiKey"]) },
         new() { Key = "Settings.apiKeyHeader", Label = "API key header", Placeholder = "X-Api-Key", ShowWhen = new("Settings.authType", ["ApiKey"]) },
-        new() { Key = "Settings.headers", Label = "Headers", Kind = NodeFieldKinds.Json, ShowWhen = new("From", Http) },
+        new() { Key = "Settings.headers", Advanced = true, Label = "Headers", Kind = NodeFieldKinds.Json, ShowWhen = new("From", Http) },
         new() { Key = "Body", Label = "Body", Kind = NodeFieldKinds.Code, ShowWhen = new("Method", ["POST"]) },
         new() { Key = "RecordsPath", Label = "Records at path", Placeholder = "data.items", ShowWhen = new("From", Http) },
-        new() { Key = "Response", Label = "Response", Kind = NodeFieldKinds.Select, Default = "", ShowWhen = new("From", Http),
+        new() { Key = "Response", Advanced = true, Label = "Response", Kind = NodeFieldKinds.Select, Default = "", ShowWhen = new("From", Http),
             Tooltip = "Autodetect reads JSON into items and text into a data field, anything else moves on as a file",
             Options = [new("", "Autodetect"), new(ResponseItems.Json, "JSON"), new(ResponseItems.Text, "Text"), new(ResponseItems.File, "File")] },
-        new() { Key = "FullResponse", Label = "Include status and headers", Kind = NodeFieldKinds.Bool, ShowWhen = new("From", Http),
+        new() { Key = "FullResponse", Advanced = true, Label = "Include status and headers", Kind = NodeFieldKinds.Bool, ShowWhen = new("From", Http),
             Tooltip = "Returns one item with body, headers, statusCode and statusMessage" },
-        new() { Key = "Paginate", Label = "Paginate", Kind = NodeFieldKinds.Bool, ShowWhen = new("From", Http) },
+        new() { Key = "Paginate", Advanced = true, Label = "Paginate", Kind = NodeFieldKinds.Bool, ShowWhen = new("From", Http) },
         new() { Key = "Pagination", Label = "Pagination", Kind = NodeFieldKinds.Json, ShowWhen = new("Paginate", True) },
         new() { Key = "Settings.bucketName", Label = "Bucket", Required = true, ShowWhen = new("From", S3) },
         new() { Key = "Settings.region", Label = "Region", ShowWhen = new("From", S3) },
         new() { Key = "Settings.prefix", Label = "Prefix", ShowWhen = new("From", S3) },
-        new() { Key = "Settings.serviceUrl", Label = "Service URL", Tooltip = "For S3 compatible storage", ShowWhen = new("From", S3) },
+        new() { Key = "Settings.serviceUrl", Advanced = true, Label = "Service URL", Tooltip = "For S3 compatible storage", ShowWhen = new("From", S3) },
         new() { Key = "Settings.accessKey", Label = "Access key", ShowWhen = new("From", S3) },
         new() { Key = "Settings.secretKey", Label = "Secret key", Kind = NodeFieldKinds.Password, ShowWhen = new("From", S3) },
         new() { Key = "Settings.container", Label = "Container", Required = true, ShowWhen = new("From", Azure) },
         new() { Key = "Settings.connectionString", Label = "Connection string", Kind = NodeFieldKinds.Password, ShowWhen = new("From", Azure) },
         new() { Key = "Settings.uncPath", Label = "UNC path", Required = true, Placeholder = @"\\server\share", ShowWhen = new("From", Share) },
         new() { Key = "Settings.subFolder", Label = "Sub folder", ShowWhen = new("From", Share) },
-        new() { Key = "Settings.domain", Label = "Domain", ShowWhen = new("From", Share) },
+        new() { Key = "Settings.domain", Advanced = true, Label = "Domain", ShowWhen = new("From", Share) },
         new() { Key = "Pattern", Label = "File pattern", Placeholder = "*.csv", ShowWhen = new("From", Files) },
-        new() { Key = "Pick", Label = "Pick", Kind = NodeFieldKinds.Select, Default = "Latest", ShowWhen = new("From", Files),
+        new() { Key = "Pick", Advanced = true, Label = "Pick", Kind = NodeFieldKinds.Select, Default = "Latest", ShowWhen = new("From", Files),
             Options = [new("Latest", "Latest file"), new("Oldest", "Oldest file"), new("All", "All matching files"), new("Exact", "Exact path")] },
-        new() { Key = "Archive", Label = "Archive after the run", Kind = NodeFieldKinds.Bool, ShowWhen = new("From", Files),
+        new() { Key = "Archive", Advanced = true, Label = "Archive after the run", Kind = NodeFieldKinds.Bool, ShowWhen = new("From", Files),
             Tooltip = "Moves the fetched files once the steps after Fetch succeed" },
         new() { Key = "ArchiveFolder", Label = "Archive folder", ShowWhen = new("Archive", True) }
     ];
@@ -305,13 +305,13 @@ public static class WorkflowNodeCatalog
             new("CSV", "CSV"), new("TSV", "TSV"), new("JSON", "JSON"), new("JSONL", "JSON Lines"), new("XML", "XML"), new("YAML", "YAML")
         ] },
         new() { Key = "Options.delimiter", Label = "Delimiter", Placeholder = ",", ShowWhen = new("Format", ["CSV"]) },
-        new() { Key = "Options.quoteChar", Label = "Quote", Placeholder = "\"", ShowWhen = new("Format", Delimited) },
-        new() { Key = "Options.encoding", Label = "Encoding", Kind = NodeFieldKinds.Select, Default = "UTF-8", ShowWhen = new("Format", Delimited),
+        new() { Key = "Options.quoteChar", Advanced = true, Label = "Quote", Placeholder = "\"", ShowWhen = new("Format", Delimited) },
+        new() { Key = "Options.encoding", Advanced = true, Label = "Encoding", Kind = NodeFieldKinds.Select, Default = "UTF-8", ShowWhen = new("Format", Delimited),
             Options = [new("UTF-8", "UTF-8"), new("UTF-8-BOM", "UTF-8 with BOM"), new("Latin1", "Latin-1"), new("Windows1252", "Windows-1252")] },
-        new() { Key = "Options.hasHeader", Label = "First row is a header", Kind = NodeFieldKinds.Bool, Default = true, ShowWhen = new("Format", Delimited) },
-        new() { Key = "Options.trimWhitespace", Label = "Trim whitespace", Kind = NodeFieldKinds.Bool, ShowWhen = new("Format", Delimited) },
-        new() { Key = "Options.skipRows", Label = "Skip leading rows", Kind = NodeFieldKinds.Number, ShowWhen = new("Format", Delimited) },
-        new() { Key = "Options.nullValue", Label = "Treat as empty", Placeholder = "NULL", ShowWhen = new("Format", Delimited) },
+        new() { Key = "Options.hasHeader", Advanced = true, Label = "First row is a header", Kind = NodeFieldKinds.Bool, Default = true, ShowWhen = new("Format", Delimited) },
+        new() { Key = "Options.trimWhitespace", Advanced = true, Label = "Trim whitespace", Kind = NodeFieldKinds.Bool, ShowWhen = new("Format", Delimited) },
+        new() { Key = "Options.skipRows", Advanced = true, Label = "Skip leading rows", Kind = NodeFieldKinds.Number, ShowWhen = new("Format", Delimited) },
+        new() { Key = "Options.nullValue", Advanced = true, Label = "Treat as empty", Placeholder = "NULL", ShowWhen = new("Format", Delimited) },
         new() { Key = "Options.dataRootPath", Label = "Records at path", Placeholder = "data.items", ShowWhen = new("Format", JsonFormats) },
         new() { Key = "Options.recordElement", Label = "Record element", Required = true, Placeholder = "Order", ShowWhen = new("Format", ["XML"]) }
     ];
