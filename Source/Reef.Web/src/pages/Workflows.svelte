@@ -137,7 +137,9 @@
         <span class="muted"><span class="num">{chosen.length}</span> selected</span>
       {/if}
       <span class="spacer"></span>
-      <span class="muted"><span class="num">{visible.length}</span> of <span class="num">{workflows.length}</span></span>
+      {#if visible.length < workflows.length}<span class="muted">
+          <span class="num">{visible.length}</span> of <span class="num">{workflows.length}</span>
+        </span>{/if}
     </div>
     <div class="table-wrap">
       <table class="data">

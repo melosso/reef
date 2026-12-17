@@ -135,11 +135,8 @@
         {:else}
           <div class="panel-body calm">
             {#if attention.last24h.failed}
-              <StatusMark kind="ok" label="No workflow is failing now." />
-              <a class="failed" href="/executions?status=Failed">
-                {formatNumber(attention.last24h.failed)} earlier runs failed in the last 24 hours
-              </a>
-            {:else}<StatusMark kind="ok" label="Every workflow's latest run succeeded." />{/if}
+              <StatusMark kind="ok" label="Latest runs succeeded" />
+            {:else}<StatusMark kind="ok" label="Latest runs succeeded" />{/if}
           </div>
         {/if}
       </section>
@@ -165,7 +162,7 @@
             </tbody>
           </table>
         {:else}
-          <div class="panel-body muted">Nothing scheduled in the next 24 hours.</div>
+          <div class="panel-body muted">Nothing in the next 24 hours</div>
         {/if}
       </section>
       <section class="panel">
@@ -179,7 +176,9 @@
               {#each recentRuns as run (run.id)}
                 <tr class="clickable" onclick={() => navigate(`/executions/${run.id}`)}>
                   <td class="mark">
-                    <span use:tooltip={run.errorMessage}><StatusMark kind={statusKind(run.status)} label={statusLabel(run.status)} /></span>
+                    <span use:tooltip={run.errorMessage ?? statusLabel(run.status)} aria-label={statusLabel(run.status)}>
+                      <StatusMark kind={statusKind(run.status)} />
+                    </span>
                   </td>
                   <td><a class="strong" href="/executions/{run.id}">{run.workflowName ?? 'Deleted workflow'}</a></td>
                   <td class="when"><span use:tooltip={formatDateTime(run.startedAt)}>{formatRelative(run.startedAt)}</span></td>
@@ -188,7 +187,7 @@
             </tbody>
           </table>
         {:else}
-          <div class="panel-body muted">No runs yet.</div>
+          <div class="panel-body muted">No runs</div>
         {/if}
       </section>
     {/if}
