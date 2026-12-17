@@ -5,6 +5,7 @@
   import { canonicalUrl } from './lib/routes';
   import { refresh, restoreFromCookie, session } from './lib/session.svelte';
   import { theme } from './lib/theme.svelte';
+  import { loadPage } from './lib/pageModules';
   import Sidebar from './components/Sidebar.svelte';
   import CommandBar from './components/CommandBar.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
@@ -88,6 +89,12 @@
     return () => clearInterval(timer);
   });
 
+  $effect(() => {
+    if (!session.token) return;
+    const timer = setTimeout(() => new Set(routes.map((r) => r.load)).forEach(loadPage), 1000);
+    return () => clearTimeout(timer);
+  });
+
   const toasterTheme = $derived(theme.choice);
 </script>
 
@@ -103,7 +110,7 @@
         <Sidebar />
         <main class="main">
           {#key resolved.route.key ?? resolved.route.pattern + JSON.stringify(resolved.params)}
-            {#await resolved.route.load() then page}
+            {#await loadPage(resolved.route.load) then page}
               <page.default />
             {/await}
           {/key}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { peek } from '../lib/responseCache';
   import { overviewTabs } from '../lib/nav';
   import { Pencil, Plus, Trash2 } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
@@ -45,8 +46,8 @@
     keyPrefix?: string | null;
   }
 
-  let list = $state<Destination[]>([]);
-  let loaded = $state(false);
+  let list = $state<Destination[]>(peek('/api/destinations') ?? []);
+  let loaded = $state(peek('/api/destinations') !== undefined);
   let search = $state('');
   let typeFilter = $state('');
   let form = $state<Form | null>(null);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { peek } from '../lib/responseCache';
   import { overviewTabs } from '../lib/nav';
   import { ChevronDown, ChevronUp, Play, Plus } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
@@ -19,11 +20,15 @@
 
   const TRIGGERS: Record<string, string> = { manual: 'Manual', schedule: 'Schedule', webhook: 'Webhook' };
 
-  let workflows = $state<Workflow[]>([]);
-  let lastRuns = $state<Record<string, WorkflowExecution>>({});
-  let loaded = $state(false);
+  let workflows = $state<Workflow[]>(peek('/api/workflows') ?? []);
+  let lastRuns = $state<Record<string, WorkflowExecution>>(byWorkflow(peek('/api/workflow-executions/latest') ?? []));
+  let loaded = $state(peek('/api/workflows') !== undefined);
   let search = $state('');
   let busy = $state<string | null>(null);
+
+  function byWorkflow(runs: WorkflowExecution[]): Record<string, WorkflowExecution> {
+    return Object.fromEntries(runs.map((r) => [r.workflowId, r]));
+  }
 
   async function load() {
     const [list, latest] = await Promise.all([
@@ -34,7 +39,7 @@
       api.get<WorkflowExecution[]>('/api/workflow-executions/latest').catch(() => []),
     ]);
     workflows = list;
-    lastRuns = Object.fromEntries(latest.map((r) => [r.workflowId, r]));
+    lastRuns = byWorkflow(latest);
     loaded = true;
   }
 

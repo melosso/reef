@@ -1,6 +1,7 @@
 import { markOffline, markOnline } from './connectivity.svelte';
 import { navigate } from './router.svelte';
 import { clearSession, token } from './session.svelte';
+import { keep } from './responseCache';
 
 export interface FieldError {
   nodeId?: string;
@@ -101,7 +102,11 @@ export async function request<T = unknown>(method: Method, url: string, body?: u
 }
 
 export const api = {
-  get: <T = unknown>(url: string) => request<T>('GET', url),
+  get: <T = unknown>(url: string) =>
+    request<T>('GET', url).then((value) => {
+      keep(url, value);
+      return value;
+    }),
   post: <T = unknown>(url: string, body: unknown = {}) => request<T>('POST', url, body),
   put: <T = unknown>(url: string, body: unknown = {}) => request<T>('PUT', url, body),
   del: <T = unknown>(url: string) => request<T>('DELETE', url),

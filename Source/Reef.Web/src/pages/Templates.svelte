@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { peek } from '../lib/responseCache';
   import { overviewTabs } from '../lib/nav';
   import { Copy, Download, FileDown, LibraryBig, Pencil, Plus, Trash2 } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
@@ -84,8 +85,8 @@
     url: string;
   }
 
-  let templates = $state<QueryTemplate[]>([]);
-  let loaded = $state(false);
+  let templates = $state<QueryTemplate[]>(peek('/api/templates') ?? []);
+  let loaded = $state(peek('/api/templates') !== undefined);
   let search = $state('');
   let typeFilter = $state('');
   let form = $state<Form | null>(null);

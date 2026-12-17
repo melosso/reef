@@ -1,3 +1,5 @@
+import { forget } from './responseCache';
+
 export interface SessionData {
   token: string;
   username: string;
@@ -51,6 +53,7 @@ export function storeSession(data: SessionData): void {
 }
 
 export function clearSession(): void {
+  forget();
   session.token = null;
   session.username = '';
   session.role = '';

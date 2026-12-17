@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { peek } from '../lib/responseCache';
   import { overviewTabs } from '../lib/nav';
   import { Pencil, Plus, Trash2 } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
@@ -30,8 +31,8 @@
     isActive: boolean;
   }
 
-  let connections = $state<Connection[]>([]);
-  let loaded = $state(false);
+  let connections = $state<Connection[]>(peek('/api/connections') ?? []);
+  let loaded = $state(peek('/api/connections') !== undefined);
   let search = $state('');
   let tag = $state('');
   let form = $state<Form | null>(null);
