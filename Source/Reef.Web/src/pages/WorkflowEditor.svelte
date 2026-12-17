@@ -608,7 +608,6 @@
           }}
           onremove={() => removeNode(selectedNode!.id)}
           onclose={close}
-          onrun={runNow}
           labelOf={(id) => {
             const n = doc!.nodes.find((x) => x.id === id);
             return n ? titleOf(n) : id;
@@ -658,12 +657,14 @@
     font-size: 13px;
     color: var(--soft);
   }
+  .popover:popover-open {
+    display: grid;
+  }
   .popover {
     position: fixed;
     inset: 52px 16px auto auto;
     margin: 0;
     width: 220px;
-    display: grid;
     gap: 6px;
     padding: 12px;
     border: 1px solid var(--line-strong);
