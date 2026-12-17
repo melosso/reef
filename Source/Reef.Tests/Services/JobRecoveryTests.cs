@@ -43,7 +43,7 @@ public class JobRecoveryTests : IDisposable
         await new Reef.Core.Database.WorkflowsMigration(ConnectionString).ApplyAsync();
         await using (var db = new SqliteConnection(ConnectionString))
         {
-            await db.OpenAsync();
+            await db.OpenAsync(TestContext.Current.CancellationToken);
             await db.ExecuteAsync("PRAGMA foreign_keys = OFF;");
             await db.ExecuteAsync("""
                 INSERT INTO WorkflowExecutions (WorkflowId, WorkflowVersion, TriggerNodeId, Status, StartedAt) VALUES (1, 1, 'start', 'Running', @Now);

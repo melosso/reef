@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
+    <StartupObject>Reef.Program</StartupObject>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <RootNamespace>Reef</RootNamespace>
     <MinVerTagPrefix>v</MinVerTagPrefix>
