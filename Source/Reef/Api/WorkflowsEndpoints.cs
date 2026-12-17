@@ -75,7 +75,7 @@ public static class WorkflowsEndpoints
         {
             return Results.NotFound(new { message = ex.Message });
         }
-        catch (Exception ex) when (ex is InvalidOperationException or NodeExecutionException or System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is InvalidOperationException or NodeExecutionException or System.Text.Json.JsonException or HttpRequestException)
         {
             return Results.BadRequest(new { message = ex.Message });
         }

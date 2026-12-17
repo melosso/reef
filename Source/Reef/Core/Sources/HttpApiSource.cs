@@ -12,7 +12,7 @@ namespace Reef.Core.Sources;
 /// </summary>
 public class HttpApiSource : IImportSource
 {
-    private static readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(300) };
+    private static readonly HttpClient _http = new(Security.LinkLocalGuard.Handler()) { Timeout = TimeSpan.FromSeconds(300) };
 
     public async Task<List<ImportSourceFile>> FetchAsync(
         ImportSourceOptions options,

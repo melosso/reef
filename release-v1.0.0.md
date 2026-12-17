@@ -31,6 +31,7 @@ Check each item. Skip the items that do not apply to your instance.
 
 ### Fixes
 
+- Security: HTTP fetch steps and HTTP destinations refuse link-local addresses such as the cloud metadata endpoint `169.254.169.254`. Reef checks the resolved address before it connects.
 - Security: Sign-in with an unknown email takes as long as a wrong password.
 - Security: Workflow step secrets are encrypted and masked in responses. A stored secret must be entered again when its target changes.
 - SendGrid and Resend sends retry on 408, 429, 5xx and timeouts, and honor `Retry-After`.
