@@ -48,6 +48,27 @@ public class AuthApiTests(ReefApiFactory factory)
     }
 
     [Fact]
+    public async Task UnknownEmailTakesAsLongAsAWrongPassword()
+    {
+        var admin = await factory.CreateAdminClientAsync();
+        var name = $"user{Guid.NewGuid():N}"[..16];
+        (await admin.PostAsJsonAsync("/api/admin/users", new { username = name, password = "Secret-Pass-123", role = "User" }, _ct)).EnsureSuccessStatusCode();
+
+        async Task<TimeSpan> TimeAsync(string username)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            (await LoginAsync(username, "wrong-password")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+            return watch.Elapsed;
+        }
+
+        await TimeAsync($"warmup{Guid.NewGuid():N}");
+        var wrongPassword = (await TimeAsync(name)) + (await TimeAsync(name));
+        var unknownEmail = (await TimeAsync($"nobody{Guid.NewGuid():N}@example.com")) + (await TimeAsync($"nobody{Guid.NewGuid():N}@example.com"));
+
+        unknownEmail.Should().BeGreaterThan(wrongPassword / 2);
+    }
+
+    [Fact]
     public async Task FirstAdminGetsARandomAccountFromTheLogAndMustChangeThePassword()
     {
         var (username, changeRequired) = await factory.SeededAdminAsync();

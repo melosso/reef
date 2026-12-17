@@ -266,6 +266,7 @@ public static class AuthEndpoints
 
             if (user == null)
             {
+                passwordHasher.VerifyWithoutAccount(request.Password);
                 loginThrottle.RecordFailure(clientIp, request.Username);
                 Log.Warning("Login attempt failed for user {Username}. Reason: user not found", request.Username);
                 return Results.Json(new { message = "Email or password is incorrect." }, statusCode: 401);

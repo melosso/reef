@@ -11,7 +11,12 @@ public sealed class UserPasswordHasher(string encryptionKey)
     private readonly byte[] _pepper = HKDF.DeriveKey(HashAlgorithmName.SHA256, Encoding.UTF8.GetBytes(encryptionKey), 32,
         info: "reef-user-password-pepper"u8.ToArray());
 
+    private static readonly Lazy<string> NoAccountHash = new(() => BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString(), workFactor: 12));
+
     public string HashPassword(string password) => BCrypt.Net.BCrypt.HashPassword(Pepper(password), workFactor: 12);
+
+    // Equal timing for unknown accounts
+    public void VerifyWithoutAccount(string password) => VerifyPassword(password, NoAccountHash.Value, out _);
 
     public bool VerifyPassword(string password, string hash) => VerifyPassword(password, hash, out _);
 
