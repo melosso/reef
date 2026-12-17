@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { peek } from '../lib/responseCache';
   import { overviewTabs } from '../lib/nav';
   import { Pencil, Play, RefreshCw } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
@@ -25,12 +26,16 @@
   const workflowFilter = $derived(route.query.get('workflow') ?? '');
   const statusFilter = $derived(route.query.get('status') ?? '');
 
-  let workflows = $state<Workflow[]>([]);
+  const runsUrl = () =>
+    `/api/workflow-executions?${queryString({ page: paging.page, pageSize: paging.size, workflowId: workflowFilter, status: statusFilter })}`;
+  const seed = peek<PagedResult<WorkflowExecution>>(runsUrl());
+
+  let workflows = $state<Workflow[]>(peek('/api/workflows') ?? []);
   let labels = $state<Record<string, string>>({});
-  let runs = $state<WorkflowExecution[]>([]);
-  let total = $state(0);
-  let pages = $state(1);
-  let loaded = $state(false);
+  let runs = $state<WorkflowExecution[]>(seed?.data ?? []);
+  let total = $state(seed?.totalCount ?? 0);
+  let pages = $state(Math.max(1, seed?.totalPages ?? 1));
+  let loaded = $state(seed !== undefined);
   let detail = $state<WorkflowExecution | null>(null);
   let rerunning = $state(false);
 
@@ -38,8 +43,7 @@
 
   async function load() {
     try {
-      const q = queryString({ page: paging.page, pageSize: paging.size, workflowId: workflowFilter, status: statusFilter });
-      const result = await api.get<PagedResult<WorkflowExecution>>(`/api/workflow-executions?${q}`);
+      const result = await api.get<PagedResult<WorkflowExecution>>(runsUrl());
       runs = result.data;
       total = result.totalCount;
       pages = Math.max(1, result.totalPages);

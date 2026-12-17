@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { peek } from '../lib/responseCache';
   import { Activity, CircleCheck, Copy, History, Pencil, Play, Plus, RotateCcw, Trash2, TriangleAlert, X } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
   import Sheet from '../components/Sheet.svelte';
@@ -72,9 +73,10 @@
     }
   }
 
-  let jobs = $state<Job[]>([]);
-  let metrics = $state<QueueMetrics | null>(null);
-  let loaded = $state(false);
+  const seed = peek<Job[] | PagedResult<Job>>('/api/jobs');
+  let jobs = $state<Job[]>(Array.isArray(seed) ? seed : (seed?.data ?? []));
+  let metrics = $state<QueueMetrics | null>(peek('/api/jobs/queue/metrics') ?? null);
+  let loaded = $state(seed !== undefined);
   let filters = $state(stored());
   let form = $state<Form | null>(null);
   let tab = $state<'settings' | 'webhooks'>('settings');
