@@ -37,7 +37,7 @@ public class FetchNodeExecutor(DestinationSourceAdapter sourceAdapter) : INodeEx
         foreach (var fetched in await source.FetchAsync(profile, ct))
         {
             await using var content = fetched.Content;
-            var name = Path.GetFileName(fetched.Identifier.TrimEnd('/', '\\')) is { Length: > 0 } file ? file : $"{Guid.NewGuid():N}.dat";
+            var name = FileName(fetched);
             var path = SafePath.Combine(folder, $"{files.Count}_{name}");
             await using (var target = File.Create(path))
                 await content.CopyToAsync(target, ct);
@@ -54,6 +54,16 @@ public class FetchNodeExecutor(DestinationSourceAdapter sourceAdapter) : INodeEx
             Outputs = { [WorkflowPorts.Main] = output },
             OnRunSuccess = profile.ArchiveAfterImport ? () => ArchiveAsync(source, profile, fetchedIds) : null
         };
+    }
+
+    // File name is the last url path segment
+    private static string FileName(ImportSourceFile fetched)
+    {
+        var web = Uri.TryCreate(fetched.Identifier, UriKind.Absolute, out var uri) && uri.Scheme.StartsWith("http");
+        var name = Path.GetFileName((web ? uri!.AbsolutePath : fetched.Identifier).TrimEnd('/', '\\'));
+        if (name.Length == 0)
+            name = web ? "response" : $"{Guid.NewGuid():N}.dat";
+        return Path.HasExtension(name) || fetched.ContentType?.Contains("json", StringComparison.OrdinalIgnoreCase) != true ? name : $"{name}.json";
     }
 
     private static async Task ArchiveAsync(IImportSource source, ImportSourceOptions profile, List<string> identifiers)

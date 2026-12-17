@@ -11,6 +11,19 @@ describe('items table', () => {
     expect(screen.getByRole('columnheader', { name: 'nat' })).toBeTruthy();
   });
 
+  it('shortens nested values', () => {
+    const nested: ItemsSample = {
+      columns: [],
+      items: [{ name: { title: 'Mr', first: 'Alex' }, tags: ['a', 'b'], deep: { a: { b: 1 } } }],
+      files: [],
+      total: 1,
+    };
+    render(ItemsTable, { outputs: { main: nested }, empty: '' });
+    expect(screen.getByText('Mr Alex')).toBeTruthy();
+    expect(screen.getByText('[2]')).toBeTruthy();
+    expect(screen.getByText('{a}')).toBeTruthy();
+  });
+
   it('switches to json', async () => {
     const { container } = render(ItemsTable, { outputs: { main: sample }, empty: '' });
     await fireEvent.click(screen.getByRole('button', { name: 'JSON' }));

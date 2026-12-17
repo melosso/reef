@@ -143,7 +143,7 @@
   }
 
   function summary(node: WorkflowNode, def: WorkflowNodeDefinition): string {
-    if (node.type === 'manual') return 'Run, API or Ctrl K';
+    if (node.type === 'manual') return '';
     if (node.type === 'webhook') return node.config.TokenHash ? 'Webhook URL is set' : 'No webhook URL yet';
     if (node.type === 'schedule')
       return textOf(node.config.Repeat) === 'Interval'
@@ -157,6 +157,7 @@
     const choices = first.optionsSource ? options[first.optionsSource] : first.options;
     const picked = choices?.find((o) => textOf(o.value) === textOf(value));
     if (picked) return picked.label;
+    if (Array.isArray(value)) return value.length ? `${value.length} ${first.label.toLowerCase()}` : '';
     if (value === undefined || value === null || value === '' || first.optionsSource) return '';
     const text = textOf(value).split('\n')[0];
     return first.kind === 'code' ? text : `${first.label} ${text}`;
@@ -199,7 +200,7 @@
             ? pass.status === 'Failed'
               ? (pass.errorMessage ?? 'Failed').split('\n')[0]
               : def?.group === 'Triggers'
-                ? 'Started the run'
+                ? ''
                 : pass.status === 'Skipped'
                   ? 'Skipped'
                   : `${pass.rowCount} ${pass.rowCount === 1 ? 'row' : 'rows'}${count > 1 ? `, ${count} passes` : ''}`
@@ -459,7 +460,14 @@
     >
       <Play size={14} />Run
     </button>
-    <button type="button" class="btn primary" aria-busy={saving} disabled={!dirty || saving} use:tooltip={connection.state === 'offline' ? 'Reef API unreachable. Changes stay here until it is back.' : 'Ctrl S'} onclick={save}>
+    <button
+      type="button"
+      class="btn primary"
+      aria-busy={saving}
+      disabled={!dirty || saving}
+      use:tooltip={connection.state === 'offline' ? 'Reef API unreachable. Changes stay here until it is back.' : 'Ctrl S'}
+      onclick={save}
+    >
       Save
     </button>
   {/snippet}
