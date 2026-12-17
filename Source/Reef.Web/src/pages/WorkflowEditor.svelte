@@ -458,13 +458,7 @@
           }}
         />Published
       </label>
-      <button
-        type="button"
-        class="btn icon"
-        popovertarget="wf-settings"
-        aria-label="Workflow settings"
-        use:tooltip={'Workflow settings'}
-      >
+      <button type="button" class="btn icon" popovertarget="wf-settings" aria-label="Workflow settings" use:tooltip={'Workflow settings'}>
         <Settings2 size={15} />
       </button>
       <div id="wf-settings" popover bind:this={settings} class="popover">

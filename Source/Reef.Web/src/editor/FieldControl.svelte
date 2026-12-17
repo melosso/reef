@@ -144,9 +144,9 @@
         <table>
           <thead>
             <tr>
-              {#each field.columns ?? [] as column (column.key)}<th class:bool={column.kind === 'bool'} use:tooltip={column.tooltip}
-                  >{column.label}</th
-                >{/each}
+              {#each field.columns ?? [] as column (column.key)}<th class:bool={column.kind === 'bool'} use:tooltip={column.tooltip}>
+                  {column.label}
+                </th>{/each}
               <th class="act"><span class="sr">Actions</span></th>
             </tr>
           </thead>
@@ -193,8 +193,8 @@
                     {/if}
                   </td>
                 {/each}
-                <td class="act"
-                  ><button
+                <td class="act">
+                  <button
                     type="button"
                     class="btn ghost icon"
                     aria-label="Remove row"
@@ -202,16 +202,18 @@
                       const next = rows().slice();
                       next.splice(index, 1);
                       updateRows(next, true);
-                    }}><X size={14} /></button
-                  ></td
-                >
+                    }}
+                  >
+                    <X size={14} />
+                  </button>
+                </td>
               </tr>
             {/each}
           </tbody>
         </table>
-        <button type="button" class="btn ghost add" onclick={() => updateRows([...rows(), defaultsFor(field.columns ?? [])], true)}
-          ><Plus size={14} />Add row</button
-        >
+        <button type="button" class="btn ghost add" onclick={() => updateRows([...rows(), defaultsFor(field.columns ?? [])], true)}>
+          <Plus size={14} />Add row
+        </button>
       </div>
     {:else}
       <input

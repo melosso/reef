@@ -16,7 +16,13 @@
   }
 </script>
 
-<div class="bar" class:restored={connection.state === 'restored'} class:hidden={connection.state === 'online' || dismissed} role="status" aria-live="polite">
+<div
+  class="bar"
+  class:restored={connection.state === 'restored'}
+  class:hidden={connection.state === 'online' || dismissed}
+  role="status"
+  aria-live="polite"
+>
   {#if !dismissed && connection.state !== 'online'}
     {#if connection.state === 'offline'}
       <span>Reef API unreachable</span>
