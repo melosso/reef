@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { SlidersHorizontal } from '@lucide/svelte';
+  import { PanelLeftClose, PanelLeftOpen, SlidersHorizontal } from '@lucide/svelte';
   import { navItems } from '../lib/nav';
   import { route } from '../lib/router.svelte';
   import { recent } from '../lib/recent.svelte';
@@ -37,7 +37,14 @@
     };
   });
   const canvas = $derived(/^\/workflows\/[^/]+$/.test(route.path));
-  const rail = $derived(width === 0 || canvas);
+  const saved = localStorage.getItem('reef_sidebar');
+  let choice = $state(saved === 'rail' || saved === 'full' ? saved : null);
+  const rail = $derived(width === 0 || (choice ? choice === 'rail' : canvas));
+
+  function toggle() {
+    choice = rail ? 'full' : 'rail';
+    localStorage.setItem('reef_sidebar', choice);
+  }
   const hint = (text: string) => (rail ? { text, placement: 'right' as const } : null);
 
   const active = (href: string) => route.path === href || route.path.startsWith(`${href}/`);
@@ -66,6 +73,19 @@
     </div>
   {/if}
   <div class="grow"></div>
+  {#if width > 0}
+    <button
+      type="button"
+      class="item"
+      aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'}
+      use:tooltip={hint('Expand sidebar')}
+      onclick={toggle}
+    >
+      {#if rail}<PanelLeftOpen size={16} strokeWidth={1.75} />{:else}<PanelLeftClose size={16} strokeWidth={1.75} /><span class="label">
+          Collapse
+        </span>{/if}
+    </button>
+  {/if}
   {#if isAdmin()}
     <a href="/admin" aria-current={active('/admin') ? 'page' : undefined} aria-label="Admin" use:tooltip={hint('Admin')}>
       <SlidersHorizontal size={16} strokeWidth={1.75} /><span class="label">Admin</span>
@@ -101,7 +121,8 @@
     flex-direction: column;
     gap: 2px;
   }
-  a:not(.brand) {
+  a:not(.brand),
+  .item {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -111,7 +132,16 @@
     text-decoration: none;
     font-size: 14px;
   }
-  a:not(.brand):hover {
+  .item {
+    width: 100%;
+    text-align: left;
+    border: 0;
+    background: none;
+    font: inherit;
+    cursor: pointer;
+  }
+  a:not(.brand):hover,
+  .item:hover {
     background: var(--hover);
     color: var(--ink);
   }
@@ -157,7 +187,8 @@
   .rail .label {
     display: none;
   }
-  .rail a:not(.brand) {
+  .rail a:not(.brand),
+  .rail .item {
     justify-content: center;
     padding: 9px 0;
     position: relative;
