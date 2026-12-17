@@ -499,7 +499,7 @@ public class AdminService
     /// <summary>
     /// Validate username format and requirements
     /// </summary>
-    private void ValidateUsername(string username)
+    public static void ValidateUsername(string username)
     {
         if (string.IsNullOrWhiteSpace(username))
         {
