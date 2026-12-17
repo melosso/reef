@@ -133,5 +133,8 @@ public class WorkflowApiTests(ReefApiFactory factory)
         condition["outputs"]!.AsArray().Select(p => p!.GetValue<string>()).Should().Equal("true", "false");
         nodes.Single(n => n!["type"]!.GetValue<string>() == "manual")!["inputs"]!.AsArray().Should().BeEmpty();
         nodes.Select(n => n!["group"]!.GetValue<string>()).Distinct().Should().BeEquivalentTo("Triggers", "Sources", "Transform", "Flow", "Deliver", "Hooks");
+        var fetch = nodes.Single(n => n!["type"]!.GetValue<string>() == "fetch")!["fields"]!.AsArray();
+        fetch.Single(f => f!["key"]!.GetValue<string>() == "Settings.headers")!["advanced"]!.GetValue<bool>().Should().BeTrue();
+        fetch.Should().NotContain(f => f!["required"]!.GetValue<bool>() && f["advanced"]!.GetValue<bool>());
     }
 }
