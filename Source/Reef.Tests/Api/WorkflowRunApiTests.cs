@@ -375,6 +375,22 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
     }
 
     [Theory]
+    [InlineData("http://169.254.169.254/latest/meta-data/")]
+    [InlineData("http://[fe80::1]/")]
+    public async Task FetchRefusesLinkLocalAddresses(string url)
+    {
+        var client = await factory.CreateAdminClientAsync();
+        var id = await CreateAsync(client,
+            [Node("start", "manual"), Node("api", "fetch", new JsonObject { ["From"] = "Http", ["Settings"] = new JsonObject { ["url"] = url } })],
+            [Edge("start", "api")]);
+
+        var test = await client.PostAsJsonAsync($"/api/workflows/{id}/nodes/api/test", new JsonArray(), _ct);
+
+        test.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await test.Content.ReadAsStringAsync(_ct)).Should().Contain("link-local");
+    }
+
+    [Theory]
     [InlineData(100, "Failed")]
     [InlineData(50, "Success")]
     public async Task EmailNodeSendsOneMailPerRowAndAppliesTheThreshold(int threshold, string status)
