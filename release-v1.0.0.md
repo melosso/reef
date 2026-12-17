@@ -11,7 +11,8 @@ Check each item. Skip the items that do not apply to your instance.
 2. **Conversion.** The first start converts export and import profiles, their schedules and their webhooks into workflows. The startup log names each converted workflow and lists conversion notes as warnings. A profile that fails to convert is logged as an error and stays in the backup.
 3. **Schema.** The first start rebuilds `Workflows`, `WorkflowExecutions`, `NodeRuns` and `DeltaSyncState`. The database uses SQLite WAL mode.
 4. **API clients.** `/api/profiles`, `/api/import-profiles`, `/api/profile-documents` and `/api/executions` are removed. Use `/api/workflows`, `/api/workflows/{id}/run` and `/api/workflow-executions`. Workflow webhook triggers use `/webhooks/workflows/{token}`.
-5. **Scripts and local paths.** Command steps, local write paths and network share fetch steps require the `Admin` role.
+5. **Docker.** Reef runs as the non-root user `app` (uid 1654). On start the container hands the data, `.core`, log and exports folders to that user, including a bind mounted `./exports`. Run CLI commands with `docker compose exec -u app reef dotnet Reef.dll accounts list`.
+6. **Scripts and local paths.** Command steps, local write paths and network share fetch steps require the `Admin` role.
 
 ### New
 

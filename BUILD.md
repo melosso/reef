@@ -30,4 +30,4 @@ Reef.exe accounts create <username> <password> [admin|user]
 Reef.exe accounts promote|demote|enable|disable|mfa-reset|delete <username|email>
 ```
 
-In Docker: `docker compose exec reef dotnet Reef.dll accounts list`.
+In Docker: `docker compose exec -u app reef dotnet Reef.dll accounts list`.
