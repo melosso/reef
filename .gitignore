@@ -1,8 +1,11 @@
 data/
-Deployment/
+exports/
+[dD]eployment/
 .*/
 .[a-zA-Z]*/
+!.identity/
 !.github/
+!.identity/
 .fake
 Source/Reef.Tests/bin/
 Source/Reef.Tests/obj/
