@@ -132,9 +132,9 @@ public class ScriptTemplateExamplesTests
             var result = await RunTemplate("Script_-_Slack_Teams_Notify.ScriptTemplate.py", "python",
                 SampleStdinJson(rowCount: 250), new List<string> { "SLACK_WEBHOOK_URL" });
 
-            result.Success.Should().BeTrue();
+            result.Success.Should().BeTrue($"{result.ErrorMessage} {result.Stderr}");
             result.ExitCode.Should().Be(0);
-            mock.LastMethod.Should().Be("POST");
+            mock.LastMethod.Should().Be("POST", $"requests {mock.RequestCount}, stdout {result.Stdout}");
             mock.LastRequestBody.Should().Contain("\"text\"");
             mock.LastRequestBody.Should().Contain("250 rows");
         }
