@@ -1,8 +1,13 @@
 <script lang="ts">
-  import { CircleCheck, Unplug } from '@lucide/svelte';
   import { checkNow, connection } from '../lib/connectivity.svelte';
+  import { tooltip } from '../lib/tooltip';
 
   let checking = $state(false);
+  let dismissed = $state(false);
+
+  $effect(() => {
+    if (connection.state === 'online') dismissed = false;
+  });
 
   async function retry() {
     checking = true;
@@ -11,14 +16,21 @@
   }
 </script>
 
-<div class="bar" class:restored={connection.state === 'restored'} class:hidden={connection.state === 'online'} role="status" aria-live="polite">
-  {#if connection.state === 'offline'}
-    <Unplug size={14} aria-hidden="true" />
+<div class="bar" class:hidden={connection.state === 'online' || dismissed} role="status" aria-live="polite">
+  {#if !dismissed && connection.state === 'offline'}
+    <strong class="offline">Offline</strong>
     <span>Reef API unreachable. Retrying every 5 seconds. Unsaved changes stay in this tab.</span>
-    <button type="button" onclick={retry} disabled={checking}>{checking ? 'Checking' : 'Retry now'}</button>
-  {:else if connection.state === 'restored'}
-    <CircleCheck size={14} aria-hidden="true" />
-    <span>Back online</span>
+    <button type="button" class="retry" onclick={retry} disabled={checking}>{checking ? 'Checking' : 'Retry now'}</button>
+  {:else if !dismissed && connection.state === 'restored'}
+    <strong class="online">Online</strong>
+    <span>Connection restored.</span>
+  {/if}
+  {#if !dismissed && connection.state !== 'online'}
+    <button type="button" class="close" onclick={() => (dismissed = true)} aria-label="Dismiss" use:tooltip={'Dismiss'}>
+      <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+        <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
+      </svg>
+    </button>
   {/if}
 </div>
 
@@ -27,44 +39,68 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 28px;
-    padding: 4px 12px;
+    min-height: 32px;
+    padding: 0 8px 0 16px;
     flex-shrink: 0;
-    font-size: 12px;
-    color: var(--ink);
-    background: color-mix(in srgb, var(--warn) 14%, var(--surface));
-    border-bottom: 1px solid color-mix(in srgb, var(--warn) 40%, var(--surface));
-  }
-  .bar :global(svg) {
-    color: var(--warn);
-    flex-shrink: 0;
-  }
-  .restored {
-    background: var(--accent-soft);
-    border-bottom-color: color-mix(in srgb, var(--ok) 40%, var(--surface));
-  }
-  .restored :global(svg) {
-    color: var(--ok);
+    font-size: 13px;
+    color: var(--soft);
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
   }
   .hidden {
     min-height: 0;
     padding: 0;
     border: 0;
   }
+  strong {
+    font-weight: 600;
+  }
+  .offline {
+    color: var(--warn);
+  }
+  .online {
+    color: var(--ok);
+  }
   button {
-    margin-left: auto;
     padding: 0;
     border: 0;
     background: none;
     font: inherit;
-    font-weight: 500;
-    color: var(--ink);
-    text-decoration: underline;
-    text-underline-offset: 2px;
     cursor: pointer;
   }
-  button:disabled {
+  .retry {
+    margin-left: auto;
+    font-weight: 500;
+    color: var(--accent-ink);
+  }
+  .retry:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .retry:disabled {
     color: var(--muted);
     cursor: default;
+    text-decoration: none;
+  }
+  .close {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius);
+    color: var(--muted);
+  }
+  .online ~ .close {
+    margin-left: auto;
+  }
+  .close:hover {
+    color: var(--ink);
+    background: var(--hover);
+  }
+  .close path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
   }
 </style>
