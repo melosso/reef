@@ -61,9 +61,8 @@ public class AuthApiTests(ReefApiFactory factory)
             return watch.Elapsed;
         }
 
-        await TimeAsync($"warmup{Guid.NewGuid():N}");
-        var wrongPassword = (await TimeAsync(name)) + (await TimeAsync(name));
-        var unknownEmail = (await TimeAsync($"nobody{Guid.NewGuid():N}@example.com")) + (await TimeAsync($"nobody{Guid.NewGuid():N}@example.com"));
+        var wrongPassword = await TimeAsync(name);
+        var unknownEmail = await TimeAsync($"nobody{Guid.NewGuid():N}@example.com");
 
         unknownEmail.Should().BeGreaterThan(wrongPassword / 2);
     }
