@@ -7,7 +7,8 @@ using Serilog;
 
 namespace Reef.Core.Workflows.Engine;
 
-public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, NodeInvoker invoker, Reef.Core.Services.NotificationService notifications)
+public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, NodeInvoker invoker, Reef.Core.Services.NotificationService notifications,
+    WorkflowHoldStore holds, WorkflowCheckpointCodec checkpoints)
 {
     private const int SampleCount = 20;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -23,16 +24,65 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         var run = new WorkflowExecution { WorkflowId = workflowId, WorkflowVersion = workflow.Version, TriggerNodeId = trigger.Id, StartedAt = DateTime.UtcNow };
         run.Id = await runs.StartAsync(run, ct);
 
-        var graph = new WorkflowGraph(workflow, trigger.Id);
-        var pending = new LinkedList<PendingNode>([new PendingNode(trigger, new() { [WorkflowPorts.Main] = triggerItems ?? new WorkflowItems() })]);
-        var waiting = new List<PendingNode>();
-        var latest = new Dictionary<string, Dictionary<string, WorkflowItems>>();
-        var states = new Dictionary<string, Dictionary<string, object>>();
-        var passes = new Dictionary<string, int>();
+        var state = new WorkflowRunState { Workflow = workflow, Run = run, Graph = new WorkflowGraph(workflow, trigger.Id), TriggerNodeId = trigger.Id };
+        state.Pending.AddFirst(new PendingNode(trigger, new() { [WorkflowPorts.Main] = triggerItems ?? new WorkflowItems() }));
+        return await ContinueAsync(state, ct);
+    }
+
+    // Approved rows leave on approved, rejected rows on rejected, then the run goes on where it paused
+    public async Task<WorkflowExecution> ResumeAsync(WorkflowHold hold, bool approved, CancellationToken ct = default)
+    {
+        var run = await runs.GetAsync(hold.WorkflowExecutionId, ct) ?? throw new KeyNotFoundException("Run not found");
+        WorkflowRunState state;
+        try
+        {
+            var saved = checkpoints.Read(hold.Payload);
+            WorkflowCheckpointCodec.WriteFiles(saved, WorkFolder(run.Id));
+            var graph = new WorkflowGraph(saved.Workflow, saved.TriggerNodeId);
+            PendingNode Node(CheckpointStep step) => new(graph.Nodes[step.NodeId], step.Inputs);
+            state = new WorkflowRunState
+            {
+                Workflow = saved.Workflow, Run = run, Graph = graph, TriggerNodeId = saved.TriggerNodeId,
+                Pending = new(saved.Pending.Select(Node)), Waiting = [.. saved.Waiting.Select(Node)],
+                Latest = saved.Latest, States = saved.States, Passes = saved.Passes
+            };
+            var outputs = new Dictionary<string, WorkflowItems> { [approved ? WorkflowNodeCatalog.Approved : WorkflowNodeCatalog.Rejected] = saved.Paused.Inputs.Values.First() };
+            state.Latest[hold.NodeId] = outputs;
+            if (run.Nodes.LastOrDefault(n => n.NodeId == hold.NodeId && n.Status == WorkflowRunStatus.Waiting) is { } record)
+            {
+                record.Status = WorkflowRunStatus.Success;
+                record.CompletedAt = DateTime.UtcNow;
+                record.ErrorMessage = $"{(approved ? "Approved" : "Rejected")} by {hold.DecidedBy}";
+                record.OutputSampleJson = Sample(outputs);
+                await runs.UpdateNodeAsync(record);
+            }
+            Push(state.Pending, Deliver(graph, hold.NodeId, outputs, state.Waiting));
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Workflow run {RunId} could not resume", run.Id);
+            run.Status = WorkflowRunStatus.Failed;
+            run.ErrorMessage = $"Could not resume after the approval: {ex.Message}";
+            run.CompletedAt = DateTime.UtcNow;
+            await runs.CompleteAsync(run);
+            return run;
+        }
+        run.Status = WorkflowRunStatus.Running;
+        run.ErrorMessage = null;
+        await runs.CompleteAsync(run);
+        return await ContinueAsync(state, ct);
+    }
+
+    private async Task<WorkflowExecution> ContinueAsync(WorkflowRunState state, CancellationToken ct)
+    {
+        var (workflow, run, graph, pending, waiting, latest, states, passes) = (state.Workflow, state.Run, state.Graph, state.Pending, state.Waiting, state.Latest, state.States, state.Passes);
+        var workflowId = workflow.Id ?? run.WorkflowId;
         var commits = new List<(string NodeId, Func<Task> Commit)>();
         string? failedNode = null;
         var undos = new List<Func<Task>>();
-        var workFolder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Reef.Helpers.TempPaths.WorkflowRoot, run.Id.ToString())).FullName;
+        PendingNode? paused = null;
+        string? checkpoint = null;
+        var workFolder = Directory.CreateDirectory(WorkFolder(run.Id)).FullName;
         try
         {
             while (Next(pending, waiting) is { } step)
@@ -49,7 +99,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 passes[node.Id] = pass + 1;
 
                 var record = new NodeRun { WorkflowExecutionId = run.Id, NodeId = node.Id, Iteration = pass, StartedAt = DateTime.UtcNow };
-                if (node.Id != trigger.Id && inputs.Values.All(i => i.IsEmpty) && SkipsWhenEmpty(node))
+                if (node.Id != state.TriggerNodeId && inputs.Values.All(i => i.IsEmpty) && SkipsWhenEmpty(node))
                 {
                     await SkipAsync(run, record);
                     var empty = inputs.Values.First();
@@ -62,27 +112,30 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 {
                     Workflow = workflow, Node = node, ExecutionId = run.Id, Inputs = inputs, WorkFolder = workFolder, Config = node.Config ?? new JsonObject(),
                     Scope = new ExpressionScope(workflow, run.Id, latest, pass),
-                    State = states.TryGetValue(node.Id, out var state) ? state : states[node.Id] = new()
+                    State = states.TryGetValue(node.Id, out var kept) ? kept : states[node.Id] = new()
                 };
                 Dictionary<string, WorkflowItems> outputs;
                 try
                 {
                     var result = await invoker.InvokeAsync(context, ct);
                     outputs = result.Outputs;
-                    record.Status = WorkflowRunStatus.Success;
-                    record.ErrorMessage = result.Warning;
-                    if (result.OnRunSuccess is { } commit)
-                        commits.Add((node.Id, commit));
-                    if (result.OnRunFailure is { } undo)
-                        undos.Insert(0, undo);
-                    record.RowCount = outputs.Values.Sum(o => o.Items.Count);
-                    record.OutputSampleJson = JsonSerializer.Serialize(outputs.ToDictionary(o => o.Key, o => new
+                    if (result.Hold)
                     {
-                        o.Value.Columns,
-                        Items = SampleRows.Take(o.Value.Items, SampleCount),
-                        o.Value.Files,
-                        Total = o.Value.Items.Count
-                    }), Json);
+                        record.Status = WorkflowRunStatus.Waiting;
+                        record.RowCount = inputs.Values.Sum(i => i.Items.Count);
+                        paused = step;
+                    }
+                    else
+                    {
+                        record.Status = WorkflowRunStatus.Success;
+                        record.ErrorMessage = result.Warning;
+                        if (result.OnRunSuccess is { } commit)
+                            commits.Add((node.Id, commit));
+                        if (result.OnRunFailure is { } undo)
+                            undos.Insert(0, undo);
+                        record.RowCount = outputs.Values.Sum(o => o.Items.Count);
+                        record.OutputSampleJson = Sample(outputs);
+                    }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
@@ -105,18 +158,20 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                     run.Nodes.Add(record);
                     await runs.SaveNodeAsync(record);
                 }
-                if (run.Status == WorkflowRunStatus.Failed)
+                if (run.Status == WorkflowRunStatus.Failed || paused is not null)
                     break;
                 latest[node.Id] = outputs;
                 Push(pending, Deliver(graph, node.Id, outputs, waiting));
             }
+            if (paused is not null)
+                checkpoint = checkpoints.Pack(state, paused, workFolder);
         }
         finally
         {
             Directory.Delete(workFolder, recursive: true);
         }
 
-        if (run.Status != WorkflowRunStatus.Failed)
+        if (paused is null && run.Status != WorkflowRunStatus.Failed)
         {
             foreach (var node in workflow.Nodes.Where(n => graph.Reachable.Contains(n.Id) && !passes.ContainsKey(n.Id)))
                 await SkipAsync(run, new NodeRun { WorkflowExecutionId = run.Id, NodeId = node.Id, StartedAt = DateTime.UtcNow });
@@ -150,11 +205,36 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 }
             }
         }
+        // shortcut: steps before a pause are committed and cannot be undone when a later step fails, keep undos in the checkpoint when a step needs that
+        if (paused is not null && checkpoint is not null && run.Status != WorkflowRunStatus.Failed)
+        {
+            await holds.CreateAsync(new WorkflowHold
+            {
+                WorkflowExecutionId = run.Id, NodeId = paused.Node.Id,
+                StepName = paused.Node.Name ?? WorkflowNodeCatalog.Catalog.Find(paused.Node.Type)?.Label ?? paused.Node.Id,
+                RowCount = paused.Inputs.Values.Sum(i => i.Items.Count),
+                ApproverRoles = NodeConfig.Text(paused.Node.Config ?? new JsonObject(), "ApproverRoles") is { Length: > 0 } roles ? roles : null,
+                Payload = checkpoint, CreatedAt = DateTime.UtcNow
+            });
+            run.Status = WorkflowRunStatus.Waiting;
+            await runs.CompleteAsync(run);
+            return run;
+        }
         run.CompletedAt = DateTime.UtcNow;
         await runs.CompleteAsync(run);
         await notifications.SendWorkflowRunAsync(run, workflow.Name, CancellationToken.None);
         return run;
     }
+
+    private static string WorkFolder(int runId) => Path.Combine(Path.GetTempPath(), Reef.Helpers.TempPaths.WorkflowRoot, runId.ToString());
+
+    private static string Sample(Dictionary<string, WorkflowItems> outputs) => JsonSerializer.Serialize(outputs.ToDictionary(o => o.Key, o => new
+    {
+        o.Value.Columns,
+        Items = SampleRows.Take(o.Value.Items, SampleCount),
+        o.Value.Files,
+        Total = o.Value.Items.Count
+    }), Json);
 
     // Partial inputs run when idle
     private static PendingNode? Next(LinkedList<PendingNode> pending, List<PendingNode> waiting)

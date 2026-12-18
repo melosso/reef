@@ -30,6 +30,12 @@ public class WorkflowRunStore(DatabaseConfig config)
             """, node);
     }
 
+    public async Task UpdateNodeAsync(NodeRun node)
+    {
+        await using var db = new SqliteConnection(config.ConnectionString);
+        await db.ExecuteAsync("UPDATE NodeRuns SET Status = @Status, CompletedAt = @CompletedAt, OutputSampleJson = @OutputSampleJson, ErrorMessage = @ErrorMessage WHERE Id = @Id", node);
+    }
+
     public async Task<DateTime?> LastStartedAsync(int workflowId, string triggerNodeId, CancellationToken ct)
     {
         await using var db = new SqliteConnection(config.ConnectionString);

@@ -26,6 +26,7 @@ public class NodeInvoker(IEnumerable<INodeExecutor> executors, WorkflowSecrets s
         return new NodeResult
         {
             Outputs = results.SelectMany(r => r.Outputs).GroupBy(o => o.Key).ToDictionary(g => g.Key, g => WorkflowItems.Combine(g.Select(o => o.Value))),
+            Hold = results.Any(r => r.Hold),
             Warning = string.Join(" ", results.Select(r => r.Warning).OfType<string>()) is { Length: > 0 } warning ? warning : null,
             OnRunSuccess = Chain(results.Select(r => r.OnRunSuccess)),
             OnRunFailure = Chain(results.Select(r => r.OnRunFailure).Reverse())

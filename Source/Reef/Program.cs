@@ -343,6 +343,8 @@ public partial class Program
         services.AddSingleton<Reef.Core.Workflows.WorkflowIds>();
         services.AddSingleton<Reef.Core.Workflows.WorkflowSecrets>();
         services.AddSingleton<Reef.Core.Workflows.Engine.WorkflowRunStore>();
+        services.AddSingleton<Reef.Core.Workflows.Engine.WorkflowHoldStore>();
+        services.AddSingleton<Reef.Core.Workflows.Engine.WorkflowCheckpointCodec>();
         services.AddScoped<Reef.Core.Workflows.Engine.WorkflowEngine>();
         services.AddScoped<Reef.Core.Workflows.Engine.NodeInvoker>();
         services.AddScoped<Reef.Core.Workflows.Engine.NodeTester>();
@@ -588,6 +590,7 @@ public partial class Program
         AccountEndpoints.Map(app);
         ConnectionsEndpoints.Map(app);
         EmailApprovalsEndpoints.Map(app);
+        WorkflowHoldsEndpoints.Map(app);
         WebhooksEndpoints.Map(app);
         SystemInfoEndpoints.Map(app);
         AdminEndpoints.Map(app);

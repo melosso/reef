@@ -823,8 +823,8 @@ public class AdminService
 
             var cutoffDate = DateTime.UtcNow.AddDays(-retentionDays);
             var old = new { CutoffDate = cutoffDate.ToString("O") };
-            await conn.ExecuteAsync("DELETE FROM NodeRuns WHERE WorkflowExecutionId IN (SELECT Id FROM WorkflowExecutions WHERE StartedAt < @CutoffDate AND Status <> 'Running')", old);
-            var deletedCount = await conn.ExecuteAsync("DELETE FROM WorkflowExecutions WHERE StartedAt < @CutoffDate AND Status <> 'Running' AND Id NOT IN (SELECT WorkflowExecutionId FROM PendingEmailApprovals WHERE WorkflowExecutionId IS NOT NULL)", old);
+            await conn.ExecuteAsync("DELETE FROM NodeRuns WHERE WorkflowExecutionId IN (SELECT Id FROM WorkflowExecutions WHERE StartedAt < @CutoffDate AND Status NOT IN ('Running', 'Waiting'))", old);
+            var deletedCount = await conn.ExecuteAsync("DELETE FROM WorkflowExecutions WHERE StartedAt < @CutoffDate AND Status NOT IN ('Running', 'Waiting') AND Id NOT IN (SELECT WorkflowExecutionId FROM PendingEmailApprovals WHERE WorkflowExecutionId IS NOT NULL)", old);
 
             Log.Information("Deleted {Count} execution log entries older than {Days} days", deletedCount, retentionDays);
             return deletedCount;

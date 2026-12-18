@@ -48,6 +48,22 @@ public class WorkflowsMigration(string connectionString)
                 FOREIGN KEY (WorkflowExecutionId) REFERENCES WorkflowExecutions(Id) ON DELETE CASCADE
             );
             CREATE INDEX IF NOT EXISTS IX_NodeRuns_Execution ON NodeRuns (WorkflowExecutionId);
+            CREATE TABLE IF NOT EXISTS WorkflowHolds (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                Guid TEXT NOT NULL UNIQUE,
+                WorkflowExecutionId INTEGER NOT NULL,
+                NodeId TEXT NOT NULL,
+                StepName TEXT NOT NULL,
+                RowCount INTEGER NOT NULL DEFAULT 0,
+                ApproverRoles TEXT NULL,
+                Payload TEXT NOT NULL,
+                Status TEXT NOT NULL,
+                CreatedAt TEXT NOT NULL,
+                DecidedBy TEXT NULL,
+                DecidedAt TEXT NULL,
+                FOREIGN KEY (WorkflowExecutionId) REFERENCES WorkflowExecutions(Id) ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS IX_WorkflowHolds_Status ON WorkflowHolds (Status, Id);
             """);
         var nodeRunColumns = (await conn.QueryAsync("PRAGMA table_info(NodeRuns)")).Select(r => (string)r.name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (!nodeRunColumns.Contains("Iteration"))

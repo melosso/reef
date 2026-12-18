@@ -16,6 +16,9 @@ public static class WorkflowNodeCatalog
     public const string TokenHash = "TokenHash";
     public const string LoopBatch = "loop";
     public const string LoopDone = "done";
+    public const string Approval = "approval";
+    public const string Approved = "approved";
+    public const string Rejected = "rejected";
 
     private static readonly string[] True = ["true"];
     private static readonly string[] Cron = ["Cron"];
@@ -144,6 +147,17 @@ public static class WorkflowNodeCatalog
                 Tooltip = "Sends the rows to loop in batches. Connect the last step back to Loop. Done returns every row after the last batch",
                 Outputs = [LoopBatch, LoopDone],
                 Fields = [new() { Key = "BatchSize", Label = "Batch size", Kind = NodeFieldKinds.Number, Required = true, Default = 10 }]
+            },
+            new()
+            {
+                Type = Approval, Label = "Approval", Icon = "user-check", Group = WorkflowNodeGroups.Flow,
+                Tooltip = "Pauses the run until someone approves or rejects it in the Inbox. The rows go on to the matching output",
+                Outputs = [Approved, Rejected],
+                Fields =
+                [
+                    new() { Key = "ApproverRoles", Label = "Approver roles", Kind = NodeFieldKinds.Json, Placeholder = "[\"Admin\"]",
+                        Tooltip = "Roles allowed to decide. Leave empty to let every signed in user decide" }
+                ]
             },
             new()
             {
