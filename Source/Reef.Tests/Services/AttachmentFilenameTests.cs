@@ -1,6 +1,5 @@
 using FluentAssertions;
 using Reef.Core.Services;
-using Xunit;
 
 namespace Reef.Tests.Services;
 

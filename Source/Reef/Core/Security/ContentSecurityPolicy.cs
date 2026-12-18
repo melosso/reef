@@ -26,6 +26,7 @@ public static partial class ContentSecurityPolicy
             "font-src 'self' data:",
             "connect-src 'self' https://api.github.com https://raw.githubusercontent.com",
             "frame-src 'self'",
+            "worker-src 'self' blob:",
             "object-src 'none'",
             "base-uri 'self'",
             "form-action 'self'",

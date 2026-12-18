@@ -18,12 +18,36 @@ export function formatDateTime(value: string | null | undefined): string {
   return date ? dateTime.format(date) : '';
 }
 
+const moment = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+const momentYear = new Intl.DateTimeFormat('en-US', {
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+
+export function formatMoment(value: string | null | undefined): string {
+  const date = parseDate(value);
+  if (!date) return '';
+  return (date.getFullYear() === new Date().getFullYear() ? moment : momentYear).format(date);
+}
+
 export function formatRelative(value: string | null | undefined): string {
   const date = parseDate(value);
   if (!date) return '';
   const seconds = Math.round((date.getTime() - Date.now()) / 1000);
   const abs = Math.abs(seconds);
-  if (abs < 45) return seconds < 0 ? 'just now' : 'in a moment';
+  if (abs < 45) return seconds <= 0 ? 'just now' : 'in a moment';
   if (abs < 3600) return relative.format(Math.round(seconds / 60), 'minute');
   if (abs < 86400) return relative.format(Math.round(seconds / 3600), 'hour');
   if (abs < 86400 * 30) return relative.format(Math.round(seconds / 86400), 'day');

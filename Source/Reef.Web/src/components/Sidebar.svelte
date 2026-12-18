@@ -46,45 +46,56 @@
   let choice = $state(saved === 'rail' || saved === 'full' ? saved : null);
   const active = (href: string) => route.path === href || route.path.startsWith(`${href}/`);
   const settings = $derived(isAdmin() && ['/admin', '/jobs'].some(active));
-  const rail = $derived(!settings && (width === 0 || (choice ? choice === 'rail' : canvas)));
+  let peek = $state(false);
+  let aside: HTMLElement;
+  const overlay = $derived(width === 0 && peek && !settings);
+  const rail = $derived(!settings && (width === 0 ? !peek : choice ? choice === 'rail' : canvas));
+
+  $effect(() => {
+    void route.path;
+    peek = false;
+  });
 
   function toggle() {
+    if (width === 0) {
+      peek = !peek;
+      return;
+    }
     choice = rail ? 'full' : 'rail';
     localStorage.setItem('reef_sidebar', choice);
+  }
+
+  function onkeydown(e: KeyboardEvent) {
+    if (overlay && e.key === 'Escape') peek = false;
+    if (settings || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'b' || e.shiftKey || e.altKey) return;
+    const target = e.target as HTMLElement;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable) return;
+    e.preventDefault();
+    toggle();
   }
   const hint = (text: string) => (rail ? { text, placement: 'right' as const } : null);
 </script>
 
-<aside class="side" class:rail>
+<svelte:window {onkeydown} onpointerdown={(e) => overlay && !aside.contains(e.target as Node) && (peek = false)} />
+
+<aside bind:this={aside} class="side" class:rail class:overlay class:still={canvas}>
   {#if settings}
     <a class="back" href="/workflows"><ArrowLeft size={16} strokeWidth={1.75} /><span>Admin</span></a>
   {:else}
-    <div class="top">
-      <a class="brand" href="/workflows"><Logo /><span>Reef</span></a>
-      <button type="button" class="tool" aria-label="New workflow" use:tooltip={'New workflow'} onclick={() => navigate('/workflows/new')}>
-        <Plus size={16} strokeWidth={1.75} />
+    <a class="brand" href="/workflows"><Logo /><span class="label">Reef</span></a>
+    <div class="actions">
+      <button type="button" aria-label="New workflow" use:tooltip={hint('New workflow')} onclick={() => navigate('/workflows/new')}>
+        <Plus size={16} strokeWidth={1.75} /><span class="label">New workflow</span>
       </button>
       <button
         type="button"
-        class="tool"
         aria-label="Search or run a command"
         aria-keyshortcuts="Control+K"
-        use:tooltip={'Search or run a command (Ctrl K)'}
+        use:tooltip={hint('Search (Ctrl K)')}
         onclick={openCommandBar}
       >
-        <Search size={16} strokeWidth={1.75} />
+        <Search size={16} strokeWidth={1.75} /><span class="label">Search</span><kbd class="label">Ctrl K</kbd>
       </button>
-      {#if width > 0}
-        <button
-          type="button"
-          class="tool"
-          aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'}
-          use:tooltip={rail ? 'Expand sidebar' : 'Collapse sidebar'}
-          onclick={toggle}
-        >
-          {#if rail}<PanelLeftOpen size={16} strokeWidth={1.75} />{:else}<PanelLeftClose size={16} strokeWidth={1.75} />{/if}
-        </button>
-      {/if}
     </div>
   {/if}
   {#if settings}
@@ -119,12 +130,17 @@
         </a>
       {/each}
     </nav>
-    {#if recent.items.length && !rail}
+    {#if recent.items.length}
       <div class="recent">
         <h2>Recent</h2>
         {#each recent.items as item (item.id)}
-          <a href="/workflows/{item.id}" aria-current={route.path === `/workflows/${item.id}` ? 'page' : undefined}>
-            <StatusMark kind={item.status ?? 'idle'} />
+          <a
+            href="/workflows/{item.id}"
+            aria-current={route.path === `/workflows/${item.id}` ? 'page' : undefined}
+            aria-label={item.name}
+            use:tooltip={hint(item.name)}
+          >
+            <span class="mark"><StatusMark kind={item.status ?? 'idle'} /></span>
             <span class="label">{item.name}</span>
           </a>
         {/each}
@@ -134,8 +150,21 @@
   <div class="grow"></div>
   {#if isAdmin() && !settings}
     <a href="/admin" aria-current={active('/admin') ? 'page' : undefined} aria-label="Admin" use:tooltip={hint('Admin')}>
-      <SlidersHorizontal size={16} strokeWidth={1.75} /><span class="label">Admin</span>
+      <SlidersHorizontal size={16} strokeWidth={1.75} /><span class="label">Preferences</span>
     </a>
+  {/if}
+  {#if !settings}
+    <button
+      type="button"
+      aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'}
+      aria-expanded={!rail}
+      aria-keyshortcuts="Control+B"
+      use:tooltip={rail ? hint('Expand sidebar (Ctrl B)') : 'Collapse sidebar (Ctrl B)'}
+      onclick={toggle}
+    >
+      {#if rail}<PanelLeftOpen size={16} strokeWidth={1.75} />{:else}<PanelLeftClose size={16} strokeWidth={1.75} />{/if}
+      <span class="label">Collapse</span>
+    </button>
   {/if}
   <AccountMenu {rail} />
 </aside>
@@ -150,59 +179,74 @@
     padding: 12px;
     background: var(--side);
     border-right: 1px solid var(--line);
-    overflow-y: auto;
+    overflow: hidden auto;
+    transition:
+      width 180ms cubic-bezier(0.2, 0, 0, 1),
+      margin-right 180ms cubic-bezier(0.2, 0, 0, 1);
   }
-  .top {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    margin-bottom: 14px;
+  .side.rail {
+    width: 64px;
+  }
+  .side.still {
+    transition: none;
+  }
+  .side.overlay {
+    position: relative;
+    z-index: 20;
+    margin-right: -184px;
+    box-shadow: 0 8px 24px var(--shadow);
   }
   .brand {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 6px 8px;
-    margin-right: auto;
+    padding: 6px 9px;
+    margin-bottom: 10px;
     font-size: 16px;
     font-weight: 600;
     color: var(--ink);
     text-decoration: none;
-  }
-  .tool {
-    width: 30px;
-    height: 30px;
-    display: grid;
-    place-items: center;
-    border: 0;
-    border-radius: var(--radius);
-    background: none;
-    color: var(--soft);
-    cursor: pointer;
-  }
-  .tool:hover {
-    background: color-mix(in srgb, var(--ink) 6%, transparent);
-    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
   }
   nav,
+  .actions,
   .recent {
     display: flex;
     flex-direction: column;
     gap: 2px;
   }
-  a:not(.brand) {
+  .actions {
+    margin-bottom: 12px;
+  }
+  a:not(.brand),
+  .side > button,
+  .actions button {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 12px;
+    width: 100%;
     padding: 8px 12px;
+    border: 0;
     border-radius: var(--radius);
+    background: none;
     color: var(--soft);
     text-decoration: none;
+    font: inherit;
     font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+    overflow: hidden;
   }
-  a:not(.brand):hover {
+  a:not(.brand):hover,
+  .side > button:hover,
+  .actions button:hover {
     background: color-mix(in srgb, var(--ink) 6%, transparent);
     color: var(--ink);
+  }
+  :global(.side svg) {
+    flex: none;
   }
   a[aria-current='page'] {
     background: color-mix(in srgb, var(--ink) 10%, transparent);
@@ -229,6 +273,17 @@
     font-weight: 500;
     color: var(--muted);
     padding: 0 12px 6px;
+    white-space: nowrap;
+    transition: opacity 120ms;
+  }
+  .rail .recent h2 {
+    opacity: 0;
+  }
+  .mark {
+    width: 16px;
+    flex: none;
+    display: grid;
+    place-items: center;
   }
   .recent a {
     font-size: 13px;
@@ -239,38 +294,34 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    transition: opacity 120ms;
+  }
+  kbd.label {
+    flex: none;
+    font: inherit;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .rail .label {
+    opacity: 0;
   }
   .count {
+    position: absolute;
+    top: 2px;
+    left: 26px;
+    font-size: 11px;
+    line-height: 1;
     color: var(--accent-ink);
   }
   .grow {
     flex: 1;
     min-height: 16px;
   }
-  .side.rail {
-    width: 60px;
-    padding: 12px 8px;
-  }
-  .rail .top {
-    flex-direction: column;
-    gap: 4px;
-  }
-  .rail .brand {
-    margin: 0 0 6px;
-  }
-  .rail .brand span,
-  .rail .label {
-    display: none;
-  }
-  .rail a:not(.brand) {
-    justify-content: center;
-    padding: 9px 0;
-    position: relative;
-  }
-  .rail .count {
-    position: absolute;
-    top: 2px;
-    right: 4px;
-    font-size: 11px;
+  @media (prefers-reduced-motion: reduce) {
+    .side,
+    .label,
+    .recent h2 {
+      transition: none;
+    }
   }
 </style>

@@ -100,6 +100,8 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 passes[node.Id] = pass + 1;
 
                 var record = new NodeRun { WorkflowExecutionId = run.Id, NodeId = node.Id, Iteration = pass, StartedAt = DateTime.UtcNow };
+                if (node.Id != state.TriggerNodeId)
+                    record.InputSampleJson = Sample(inputs);
                 if (node.Id != state.TriggerNodeId && inputs.Values.All(i => i.IsEmpty) && SkipsWhenEmpty(node))
                 {
                     await SkipAsync(run, record);

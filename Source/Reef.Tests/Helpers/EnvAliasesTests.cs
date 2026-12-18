@@ -1,7 +1,6 @@
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Reef.Helpers;
-using Xunit;
 
 namespace Reef.Tests.Helpers;
 

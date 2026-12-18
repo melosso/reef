@@ -75,7 +75,7 @@ public class ImportPaginationConfig
     public string? CursorPath { get; set; }
     public string? CursorParam { get; set; }
 
-    // Link-header / next-URL pagination
+    // Link pagination reads this body path, or the Link header when empty
     public string? NextLinkPath { get; set; }
 
     /// <summary>JSONPath to total count in response for progress logging</summary>

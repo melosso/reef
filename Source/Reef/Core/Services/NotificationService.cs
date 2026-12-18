@@ -6,6 +6,7 @@ using Microsoft.Data.Sqlite;
 using Reef.Core.Destinations;
 using Reef.Core.PublicIds;
 using Reef.Core.Models;
+using Reef.Core.Notifications;
 using Reef.Core.TemplateEngines;
 using Scriban;
 using Scriban.Runtime;
@@ -165,10 +166,7 @@ public class NotificationService
                 return;
             }
 
-            // Load template from database or use fallback
-            var fallbackSubject = $"[Reef] Profile '{profile.Name}' executed successfully";
-            var fallbackBody = BuildSuccessEmailBodyTemplate();
-            var (subject, body, ctaButtonText, ctaUrlOverride) = await LoadTemplateAsync("ProfileSuccess", fallbackSubject, fallbackBody);
+            var (subject, body, ctaButtonText, ctaUrlOverride) = await LoadTemplateAsync("ProfileSuccess");
 
             // Build context with per-template CTA settings
             var context = BuildSuccessEmailContext(execution, profile, settings, ctaButtonText, ctaUrlOverride);
@@ -208,10 +206,7 @@ public class NotificationService
                 return;
             }
 
-            // Load template from database or use fallback
-            var fallbackSubject = $"[Reef] Profile '{profile.Name}' execution failed";
-            var fallbackBody = BuildFailureEmailBodyTemplate();
-            var (subject, body, ctaButtonText, ctaUrlOverride) = await LoadTemplateAsync("ProfileFailure", fallbackSubject, fallbackBody);
+            var (subject, body, ctaButtonText, ctaUrlOverride) = await LoadTemplateAsync("ProfileFailure");
 
             // Build context with per-template CTA settings
             var context = BuildFailureEmailContext(execution, profile, settings, ctaButtonText, ctaUrlOverride);
@@ -253,10 +248,7 @@ public class NotificationService
                 return;
             }
 
-            // Load template from database or use fallback
-            var fallbackSubject = $"[Reef] Job '{jobName}' completed successfully";
-            var fallbackBody = BuildJobSuccessEmailBody(jobName, jobDetails);
-            var (subject, body, ctaButtonText, ctaUrlOverride) = await LoadTemplateAsync("JobSuccess", fallbackSubject, fallbackBody);
+            var (subject, body, ctaButtonText, ctaUrlOverride) = await LoadTemplateAsync("JobSuccess");
 
             // Build context with per-template CTA settings
             var context = BuildJobSuccessContext(jobId, jobName, jobDetails, settings, ctaButtonText, ctaUrlOverride);
@@ -295,10 +287,7 @@ public class NotificationService
                 return;
             }
 
-            // Load template from database or use fallback
-            var fallbackSubject = $"[Reef] Job '{jobName}' failed";
-            var fallbackBody = BuildJobFailureEmailBody(jobName, errorMessage ?? "Unknown error");
-            var (subject, body, ctaButtonText, ctaUrlOverride) = await LoadTemplateAsync("JobFailure", fallbackSubject, fallbackBody);
+            var (subject, body, ctaButtonText, ctaUrlOverride) = await LoadTemplateAsync("JobFailure");
 
             // Build context with per-template CTA settings
             var context = BuildJobFailureContext(jobId, jobName, errorMessage ?? "Unknown error", settings, ctaButtonText, ctaUrlOverride);
@@ -329,10 +318,7 @@ public class NotificationService
                 return;
             }
 
-            // Load template from database or use fallback
-            var fallbackSubject = $"[Reef] New user created: {username}";
-            var fallbackBody = BuildNewUserEmailBody(username, email ?? "N/A");
-            var (subject, body, ctaButtonText, ctaUrlOverride) = await LoadTemplateAsync("NewUser", fallbackSubject, fallbackBody);
+            var (subject, body, ctaButtonText, ctaUrlOverride) = await LoadTemplateAsync("NewUser");
 
             // Build context with per-template CTA settings
             var context = BuildNewUserContext(username, email ?? "N/A", settings, ctaButtonText, ctaUrlOverride);
@@ -363,10 +349,7 @@ public class NotificationService
                 return;
             }
 
-            // Load template from database or use fallback
-            var fallbackSubject = $"[Reef] New API key created: {keyName}";
-            var fallbackBody = BuildNewApiKeyEmailBody(keyName);
-            var (subject, body, ctaButtonText, ctaUrlOverride) = await LoadTemplateAsync("NewApiKey", fallbackSubject, fallbackBody);
+            var (subject, body, ctaButtonText, ctaUrlOverride) = await LoadTemplateAsync("NewApiKey");
 
             // Build context with per-template CTA settings
             var context = BuildNewApiKeyContext(keyName, settings, ctaButtonText, ctaUrlOverride);
@@ -397,10 +380,7 @@ public class NotificationService
                 return;
             }
 
-            // Load template from database or use fallback
-            var fallbackSubject = $"[Reef] New webhook created: {webhookName}";
-            var fallbackBody = BuildNewWebhookEmailBody(webhookName);
-            var (subject, body, ctaButtonText, ctaUrlOverride) = await LoadTemplateAsync("NewWebhook", fallbackSubject, fallbackBody);
+            var (subject, body, ctaButtonText, ctaUrlOverride) = await LoadTemplateAsync("NewWebhook");
 
             // Build context with per-template CTA settings
             var context = BuildNewWebhookContext(webhookName, settings, ctaButtonText, ctaUrlOverride);
@@ -517,10 +497,7 @@ public class NotificationService
             Log.Information("Sending email approval notification for {Count} pending approval(s) (cooldown check passed)",
                 pendingCount);
 
-            // Load template from database or use fallback
-            var fallbackSubject = $"[Reef] {pendingCount} email{(pendingCount != 1 ? "s" : "")} pending approval";
-            var fallbackBody = BuildNewEmailApprovalEmailBody(pendingCount);
-            var (subject, body, ctaButtonText, ctaUrlOverride) = await LoadTemplateAsync("NewEmailApproval", fallbackSubject, fallbackBody);
+            var (subject, body, ctaButtonText, ctaUrlOverride) = await LoadTemplateAsync("NewEmailApproval");
 
             // Build context with per-template CTA settings
             var context = BuildEmailApprovalContext(pendingCount, settings, ctaButtonText, ctaUrlOverride);
@@ -573,10 +550,7 @@ public class NotificationService
             var currentMb = currentSizeBytes / (1024 * 1024);
             var excessMb = currentMb - thresholdMb;
 
-            // Load template from database or use fallback
-            var fallbackSubject = $"[Reef] Database size critical: {currentMb}MB (threshold: {thresholdMb}MB)";
-            var fallbackBody = BuildDatabaseSizeEmailBody(thresholdMb, currentMb, excessMb);
-            var (subject, body, ctaButtonText, ctaUrlOverride) = await LoadTemplateAsync("DatabaseSizeThreshold", fallbackSubject, fallbackBody);
+            var (subject, body, ctaButtonText, ctaUrlOverride) = await LoadTemplateAsync("DatabaseSizeThreshold");
 
             // Build context with per-template CTA settings
             var context = BuildDatabaseSizeContext(thresholdMb, currentMb, excessMb, settings, ctaButtonText, ctaUrlOverride);
@@ -633,17 +607,7 @@ public class NotificationService
             message.Subject = "[Reef] Your sign-in code";
             message.Body = new MimeKit.BodyBuilder
             {
-                HtmlBody = $@"<!DOCTYPE html><html><body style=""font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f8fafc;margin:0;padding:40px 20px"">
-<div style=""max-width:480px;margin:0 auto;background:#fff;border-radius:12px;padding:40px;box-shadow:0 2px 8px rgba(0,0,0,.08)"">
-  <p style=""margin:0 0 8px;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:#64748b"">Reef · Sign-in verification</p>
-  <h1 style=""margin:0 0 24px;font-size:22px;font-weight:700;color:#0f172a"">Your one-time code</h1>
-  <div style=""background:#f1f5f9;border-radius:8px;padding:24px;text-align:center;margin-bottom:24px"">
-    <span style=""font-size:38px;font-weight:700;letter-spacing:14px;font-family:'Courier New',monospace;color:#0f172a"">{otp}</span>
-  </div>
-  <p style=""margin:0 0 8px;font-size:14px;color:#475569"">Enter this code in the sign-in prompt. It expires in <strong>5 minutes</strong>.</p>
-  <p style=""margin:0;font-size:13px;color:#94a3b8"">If you did not attempt to sign in, you can ignore this email.</p>
-</div>
-</body></html>"
+                HtmlBody = await RenderEmailTemplateAsync(DefaultNotificationTemplates.MfaCode, new ScriptObject { ["Code"] = otp, ["EnableCTA"] = false })
             }.ToMessageBody();
 
             string providerType = emailConfig.EmailProvider?.ToLower() ?? "";
@@ -800,631 +764,6 @@ public class NotificationService
         }
     }
 
-    private Dictionary<string, string> BuildSuccessEmailPlaceholders(ProfileExecution execution, Profile profile)
-    {
-        var executionTime = execution.ExecutionTimeMs.HasValue
-            ? $"{execution.ExecutionTimeMs / 1000.0:F2} seconds"
-            : "Unknown";
-
-        var fileSize = execution.FileSizeBytes.HasValue
-            ? FormatFileSize(execution.FileSizeBytes.Value)
-            : "Unknown";
-
-        return new Dictionary<string, string>
-        {
-            { "ProfileName", profile.Name },
-            { "ExecutionId", execution.Id.ToString() },
-            { "StartedAt", execution.StartedAt.ToString("o") }, // ISO 8601 format for DateTime parsing
-            { "CompletedAt", execution.CompletedAt?.ToString("o") ?? DateTime.UtcNow.ToString("o") },
-            { "ExecutionTime", executionTime },
-            { "RowCount", execution.RowCount?.ToString("N0") ?? "0" },
-            { "FileSize", fileSize },
-            { "OutputPath", execution.OutputPath ?? "N/A" }
-        };
-    }
-
-    private string BuildSuccessEmailBodyTemplate()
-    {
-        return @"
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset='utf-8'>
-    <meta name='viewport' content='width=device-width, initial-scale=1.0'>
-    <style>
-        * { margin: 0; padding: 0; }
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; background-color: #f5f5f5; }
-        .container { max-width: 600px; margin: 0 auto; padding: 10px; }
-        .card { background-color: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
-        .header { background-color: #10b981; color: white; padding: 30px 20px; text-align: center; }
-        .header h2 { font-size: 24px; margin: 0; font-weight: 600; }
-        .content { padding: 20px; }
-        .section { margin: 20px 0; }
-        .detail-row { display: flex; padding: 12px 0; border-bottom: 1px solid #f0f0f0; word-break: break-word; }
-        .detail-row:last-child { border-bottom: none; }
-        .label { font-weight: 600; color: #10b981; min-width: 140px; padding-right: 15px; }
-        .value { color: #555; flex: 1; word-break: break-all; }
-        @media (max-width: 600px) {
-            .container { padding: 5px; }
-            .content { padding: 15px; }
-            .detail-row { flex-direction: column; }
-            .label { min-width: 100%; margin-bottom: 5px; }
-            .header h2 { font-size: 20px; }
-        }
-    </style>
-</head>
-<body>
-    <div class='container'>
-        <div class='card'>
-            <div class='header'>
-                <h2>✓ Profile Executed Successfully</h2>
-            </div>
-            <div class='content'>
-                <div class='section'>
-                    <div class='detail-row'>
-                        <span class='label'>Profile:</span>
-                        <span class='value'>{ProfileName}</span>
-                    </div>
-                    <div class='detail-row'>
-                        <span class='label'>Execution ID:</span>
-                        <span class='value'>{ExecutionId}</span>
-                    </div>
-                    <div class='detail-row'>
-                        <span class='label'>Started At:</span>
-                        <span class='value'>{StartedAt.GMT+1}</span>
-                    </div>
-                    <div class='detail-row'>
-                        <span class='label'>Completed At:</span>
-                        <span class='value'>{CompletedAt.GMT+1}</span>
-                    </div>
-                    <div class='detail-row'>
-                        <span class='label'>Execution Time:</span>
-                        <span class='value'>{ExecutionTime}</span>
-                    </div>
-                    <div class='detail-row'>
-                        <span class='label'>Rows Exported:</span>
-                        <span class='value'>{RowCount}</span>
-                    </div>
-                    <div class='detail-row'>
-                        <span class='label'>File Size:</span>
-                        <span class='value'>{FileSize}</span>
-                    </div>
-                    <div class='detail-row'>
-                        <span class='label'>Output Path:</span>
-                        <span class='value'>{OutputPath}</span>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</body>
-</html>";
-    }
-
-    private Dictionary<string, string> BuildFailureEmailPlaceholders(ProfileExecution execution, Profile profile)
-    {
-        return new Dictionary<string, string>
-        {
-            { "ProfileName", profile.Name },
-            { "ExecutionId", execution.Id.ToString() },
-            { "StartedAt", execution.StartedAt.ToString("o") },
-            { "CompletedAt", execution.CompletedAt?.ToString("o") ?? DateTime.UtcNow.ToString("o") },
-            { "ErrorMessage", execution.ErrorMessage ?? "No error message available" }
-        };
-    }
-
-    private string BuildFailureEmailBodyTemplate()
-    {
-        return @"
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset='utf-8'>
-    <meta name='viewport' content='width=device-width, initial-scale=1.0'>
-    <style>
-        * { margin: 0; padding: 0; }
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; background-color: #f5f5f5; }
-        .container { max-width: 600px; margin: 0 auto; padding: 10px; }
-        .card { background-color: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
-        .header { background-color: #ef4444; color: white; padding: 30px 20px; text-align: center; }
-        .header h2 { font-size: 24px; margin: 0; font-weight: 600; }
-        .content { padding: 20px; }
-        .section { margin: 20px 0; }
-        .detail-row { display: flex; padding: 12px 0; border-bottom: 1px solid #f0f0f0; word-break: break-word; }
-        .detail-row:last-child { border-bottom: none; }
-        .label { font-weight: 600; color: #ef4444; min-width: 140px; padding-right: 15px; }
-        .value { color: #555; flex: 1; word-break: break-all; }
-        .error-box { background-color: #fee2e2; border-left: 5px solid #ef4444; padding: 15px; margin: 20px 0; border-radius: 4px; }
-        .error-box strong { color: #991b1b; display: block; margin-bottom: 8px; }
-        .error-message { color: #7f1d1d; word-break: break-word; font-family: 'Courier New', monospace; font-size: 13px; line-height: 1.5; }
-        @media (max-width: 600px) {
-            .container { padding: 5px; }
-            .content { padding: 15px; }
-            .detail-row { flex-direction: column; }
-            .label { min-width: 100%; margin-bottom: 5px; }
-            .header h2 { font-size: 20px; }
-            .error-box { padding: 12px; }
-        }
-    </style>
-</head>
-<body>
-    <div class='container'>
-        <div class='card'>
-            <div class='header'>
-                <h2>Profile Execution Failed</h2>
-            </div>
-            <div class='content'>
-                <div class='section'>
-                    <div class='detail-row'>
-                        <span class='label'>Profile:</span>
-                        <span class='value'>{ProfileName}</span>
-                    </div>
-                    <div class='detail-row'>
-                        <span class='label'>Execution ID:</span>
-                        <span class='value'>{ExecutionId}</span>
-                    </div>
-                    <div class='detail-row'>
-                        <span class='label'>Started At:</span>
-                        <span class='value'>{StartedAt.GMT+1}</span>
-                    </div>
-                    <div class='detail-row'>
-                        <span class='label'>Failed At:</span>
-                        <span class='value'>{CompletedAt.GMT+1}</span>
-                    </div>
-                </div>
-                <div class='error-box'>
-                    <strong>Error Details:</strong>
-                    <div class='error-message'>{ErrorMessage}</div>
-                </div>
-                <p style='color: #666; font-size: 13px;'>Please check the Reef dashboard execution logs for additional diagnostic information.</p>
-            </div>
-        </div>
-    </div>
-</body>
-</html>";
-    }
-
-    private static string BuildImportSuccessEmailBodyTemplate() =>
-        "<p>Import profile <strong>{{ ProfileName }}</strong> completed successfully. " +
-        "Execution ID: {{ ExecutionId }}. Rows imported: {{ RowsImported }}. Rows failed: {{ RowsFailed }}.</p>";
-
-    private static string BuildImportFailureEmailBodyTemplate() =>
-        "<p>Import profile <strong>{{ ProfileName }}</strong> failed. " +
-        "Execution ID: {{ ExecutionId }}. Error: {{ ErrorMessage }}</p>";
-
-    private string BuildJobSuccessEmailBody(string jobName, Dictionary<string, object> jobDetails)
-    {
-        var detailsHtml = string.Join("",
-            jobDetails.Select(kvp => $@"
-                    <div class='detail-row'>
-                        <span class='label'>{kvp.Key}:</span>
-                        <span class='value'>{kvp.Value}</span>
-                    </div>"));
-
-        return $@"
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset='utf-8'>
-    <meta name='viewport' content='width=device-width, initial-scale=1.0'>
-    <style>
-        * {{ margin: 0; padding: 0; }}
-        body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; background-color: #f5f5f5; }}
-        .container {{ max-width: 600px; margin: 0 auto; padding: 10px; }}
-        .card {{ background-color: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }}
-        .header {{ background-color: #10b981; color: white; padding: 30px 20px; text-align: center; }}
-        .header h2 {{ font-size: 24px; margin: 0; font-weight: 600; }}
-        .content {{ padding: 20px; }}
-        .section {{ margin: 20px 0; }}
-        .detail-row {{ display: flex; padding: 12px 0; border-bottom: 1px solid #f0f0f0; word-break: break-word; }}
-        .detail-row:last-child {{ border-bottom: none; }}
-        .label {{ font-weight: 600; color: #10b981; min-width: 140px; padding-right: 15px; }}
-        .value {{ color: #555; flex: 1; word-break: break-all; }}
-{GetCtaStyles()}
-        @media (max-width: 600px) {{
-            .container {{ padding: 5px; }}
-            .content {{ padding: 15px; }}
-            .detail-row {{ flex-direction: column; }}
-            .label {{ min-width: 100%; margin-bottom: 5px; }}
-            .header h2 {{ font-size: 20px; }}
-        }}
-    </style>
-</head>
-<body>
-    <div class='container'>
-        <div class='card'>
-            <div class='header'>
-                <h2>✓ Job Completed Successfully</h2>
-            </div>
-            <div class='content'>
-                <div class='section'>
-                    <div class='detail-row'>
-                        <span class='label'>Job:</span>
-                        <span class='value'>{jobName}</span>
-                    </div>
-                    {detailsHtml}
-                    <div class='detail-row'>
-                        <span class='label'>Completed At:</span>
-                        <span class='value'>{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC</span>
-                    </div>
-                </div>
-{GetCtaFooterHtml()}
-            </div>
-        </div>
-    </div>
-</body>
-</html>";
-    }
-
-    private string BuildJobFailureEmailBody(string jobName, string errorMessage)
-    {
-        return $@"
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset='utf-8'>
-    <meta name='viewport' content='width=device-width, initial-scale=1.0'>
-    <style>
-        * {{ margin: 0; padding: 0; }}
-        body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; background-color: #f5f5f5; }}
-        .container {{ max-width: 600px; margin: 0 auto; padding: 10px; }}
-        .card {{ background-color: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }}
-        .header {{ background-color: #ef4444; color: white; padding: 30px 20px; text-align: center; }}
-        .header h2 {{ font-size: 24px; margin: 0; font-weight: 600; }}
-        .content {{ padding: 20px; }}
-        .section {{ margin: 20px 0; }}
-        .detail-row {{ display: flex; padding: 12px 0; border-bottom: 1px solid #f0f0f0; word-break: break-word; }}
-        .detail-row:last-child {{ border-bottom: none; }}
-        .label {{ font-weight: 600; color: #ef4444; min-width: 140px; padding-right: 15px; }}
-        .value {{ color: #555; flex: 1; word-break: break-all; }}
-        .error-box {{ background-color: #fee2e2; border-left: 5px solid #ef4444; padding: 15px; margin: 20px 0; border-radius: 4px; }}
-        .error-box strong {{ color: #991b1b; display: block; margin-bottom: 8px; }}
-        .error-message {{ color: #7f1d1d; word-break: break-word; font-family: 'Courier New', monospace; font-size: 13px; line-height: 1.5; }}
-{GetCtaStyles()}
-        @media (max-width: 600px) {{
-            .container {{ padding: 5px; }}
-            .content {{ padding: 15px; }}
-            .detail-row {{ flex-direction: column; }}
-            .label {{ min-width: 100%; margin-bottom: 5px; }}
-            .header h2 {{ font-size: 20px; }}
-            .error-box {{ padding: 12px; }}
-        }}
-    </style>
-</head>
-<body>
-    <div class='container'>
-        <div class='card'>
-            <div class='header'>
-                <h2>Job Failed</h2>
-            </div>
-            <div class='content'>
-                <div class='section'>
-                    <div class='detail-row'>
-                        <span class='label'>Job:</span>
-                        <span class='value'>{jobName}</span>
-                    </div>
-                    <div class='detail-row'>
-                        <span class='label'>Failed At:</span>
-                        <span class='value'>{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC</span>
-                    </div>
-                </div>
-                <div class='error-box'>
-                    <strong>Error Details:</strong>
-                    <div class='error-message'>{errorMessage}</div>
-                </div>
-                <p style='color: #666; font-size: 13px;'>Please check the Reef dashboard job logs for additional diagnostic information.</p>
-{GetCtaFooterHtml()}
-            </div>
-        </div>
-    </div>
-</body>
-</html>";
-    }
-
-    private string BuildNewUserEmailBody(string username, string email)
-    {
-        return $@"
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset='utf-8'>
-    <meta name='viewport' content='width=device-width, initial-scale=1.0'>
-    <style>
-        * {{ margin: 0; padding: 0; }}
-        body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; background-color: #f5f5f5; }}
-        .container {{ max-width: 600px; margin: 0 auto; padding: 10px; }}
-        .card {{ background-color: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }}
-        .header {{ background-color: #3b82f6; color: white; padding: 30px 20px; text-align: center; }}
-        .header h2 {{ font-size: 24px; margin: 0; font-weight: 600; }}
-        .content {{ padding: 20px; }}
-        .section {{ margin: 20px 0; }}
-        .detail-row {{ display: flex; padding: 12px 0; border-bottom: 1px solid #f0f0f0; word-break: break-word; }}
-        .detail-row:last-child {{ border-bottom: none; }}
-        .label {{ font-weight: 600; color: #3b82f6; min-width: 140px; padding-right: 15px; }}
-        .value {{ color: #555; flex: 1; word-break: break-all; }}
-{GetCtaStyles()}
-        @media (max-width: 600px) {{
-            .container {{ padding: 5px; }}
-            .content {{ padding: 15px; }}
-            .detail-row {{ flex-direction: column; }}
-            .label {{ min-width: 100%; margin-bottom: 5px; }}
-            .header h2 {{ font-size: 20px; }}
-        }}
-    </style>
-</head>
-<body>
-    <div class='container'>
-        <div class='card'>
-            <div class='header'>
-                <h2>👤 New User Created</h2>
-            </div>
-            <div class='content'>
-                <div class='section'>
-                    <div class='detail-row'>
-                        <span class='label'>Username:</span>
-                        <span class='value'>{username}</span>
-                    </div>
-                    <div class='detail-row'>
-                        <span class='label'>Email:</span>
-                        <span class='value'>{email}</span>
-                    </div>
-                    <div class='detail-row'>
-                        <span class='label'>Created At:</span>
-                        <span class='value'>{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC</span>
-                    </div>
-                </div>
-{GetCtaFooterHtml()}
-            </div>
-        </div>
-    </div>
-</body>
-</html>";
-    }
-
-    private string BuildNewApiKeyEmailBody(string keyName)
-    {
-        return $@"
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset='utf-8'>
-    <meta name='viewport' content='width=device-width, initial-scale=1.0'>
-    <style>
-        * {{ margin: 0; padding: 0; }}
-        body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; background-color: #f5f5f5; }}
-        .container {{ max-width: 600px; margin: 0 auto; padding: 10px; }}
-        .card {{ background-color: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }}
-        .header {{ background-color: #8b5cf6; color: white; padding: 30px 20px; text-align: center; }}
-        .header h2 {{ font-size: 24px; margin: 0; font-weight: 600; }}
-        .content {{ padding: 20px; }}
-        .section {{ margin: 20px 0; }}
-        .detail-row {{ display: flex; padding: 12px 0; border-bottom: 1px solid #f0f0f0; word-break: break-word; }}
-        .detail-row:last-child {{ border-bottom: none; }}
-        .label {{ font-weight: 600; color: #8b5cf6; min-width: 140px; padding-right: 15px; }}
-        .value {{ color: #555; flex: 1; word-break: break-all; }}
-{GetCtaStyles()}
-        @media (max-width: 600px) {{
-            .container {{ padding: 5px; }}
-            .content {{ padding: 15px; }}
-            .detail-row {{ flex-direction: column; }}
-            .label {{ min-width: 100%; margin-bottom: 5px; }}
-            .header h2 {{ font-size: 20px; }}
-        }}
-    </style>
-</head>
-<body>
-    <div class='container'>
-        <div class='card'>
-            <div class='header'>
-                <h2>New API Key Created</h2>
-            </div>
-            <div class='content'>
-                <div class='section'>
-                    <div class='detail-row'>
-                        <span class='label'>Key Name:</span>
-                        <span class='value'>{keyName}</span>
-                    </div>
-                    <div class='detail-row'>
-                        <span class='label'>Created At:</span>
-                        <span class='value'>{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC</span>
-                    </div>
-                </div>
-{GetCtaFooterHtml()}
-            </div>
-        </div>
-    </div>
-</body>
-</html>";
-    }
-
-    private string BuildNewWebhookEmailBody(string webhookName)
-    {
-        return $@"
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset='utf-8'>
-    <meta name='viewport' content='width=device-width, initial-scale=1.0'>
-    <style>
-        * {{ margin: 0; padding: 0; }}
-        body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; background-color: #f5f5f5; }}
-        .container {{ max-width: 600px; margin: 0 auto; padding: 10px; }}
-        .card {{ background-color: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }}
-        .header {{ background-color: #06b6d4; color: white; padding: 30px 20px; text-align: center; }}
-        .header h2 {{ font-size: 24px; margin: 0; font-weight: 600; }}
-        .content {{ padding: 20px; }}
-        .section {{ margin: 20px 0; }}
-        .detail-row {{ display: flex; padding: 12px 0; border-bottom: 1px solid #f0f0f0; word-break: break-word; }}
-        .detail-row:last-child {{ border-bottom: none; }}
-        .label {{ font-weight: 600; color: #06b6d4; min-width: 140px; padding-right: 15px; }}
-        .value {{ color: #555; flex: 1; word-break: break-all; }}
-{GetCtaStyles()}
-        @media (max-width: 600px) {{
-            .container {{ padding: 5px; }}
-            .content {{ padding: 15px; }}
-            .detail-row {{ flex-direction: column; }}
-            .label {{ min-width: 100%; margin-bottom: 5px; }}
-            .header h2 {{ font-size: 20px; }}
-        }}
-    </style>
-</head>
-<body>
-    <div class='container'>
-        <div class='card'>
-            <div class='header'>
-                <h2>🪝 New Webhook Created</h2>
-            </div>
-            <div class='content'>
-                <div class='section'>
-                    <div class='detail-row'>
-                        <span class='label'>Webhook:</span>
-                        <span class='value'>{webhookName}</span>
-                    </div>
-                    <div class='detail-row'>
-                        <span class='label'>Created At:</span>
-                        <span class='value'>{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC</span>
-                    </div>
-                </div>
-{GetCtaFooterHtml()}
-            </div>
-        </div>
-    </div>
-</body>
-</html>";
-    }
-
-    private string BuildNewEmailApprovalEmailBody(int pendingCount)
-    {
-        return $@"
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset='utf-8'>
-    <meta name='viewport' content='width=device-width, initial-scale=1.0'>
-    <style>
-        * {{ margin: 0; padding: 0; }}
-        body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; background-color: #f5f5f5; }}
-        .container {{ max-width: 600px; margin: 0 auto; padding: 10px; }}
-        .card {{ background-color: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }}
-        .header {{ background-color: #f59e0b; color: white; padding: 30px 20px; text-align: center; }}
-        .header h2 {{ font-size: 24px; margin: 0; font-weight: 600; }}
-        .content {{ padding: 20px; }}
-        .section {{ margin: 20px 0; }}
-        .detail-row {{ display: flex; padding: 12px 0; border-bottom: 1px solid #f0f0f0; word-break: break-word; }}
-        .detail-row:last-child {{ border-bottom: none; }}
-        .label {{ font-weight: 600; color: #f59e0b; min-width: 140px; padding-right: 15px; }}
-        .value {{ color: #555; flex: 1; word-break: break-all; }}
-        .info-box {{ background-color: #fef3c7; border-left: 5px solid #f59e0b; padding: 15px; margin: 20px 0; border-radius: 4px; }}
-        .info-box p {{ color: #92400e; margin: 0; }}
-{GetCtaStyles()}
-        @media (max-width: 600px) {{
-            .container {{ padding: 5px; }}
-            .content {{ padding: 15px; }}
-            .detail-row {{ flex-direction: column; }}
-            .label {{ min-width: 100%; margin-bottom: 5px; }}
-            .header h2 {{ font-size: 20px; }}
-            .info-box {{ padding: 12px; }}
-        }}
-    </style>
-</head>
-<body>
-    <div class='container'>
-        <div class='card'>
-            <div class='header'>
-                <h2>✉️ Email{(pendingCount != 1 ? "s" : "")} Pending Approval</h2>
-            </div>
-            <div class='content'>
-                <div class='section'>
-                    <div class='detail-row'>
-                        <span class='label'>Pending Items:</span>
-                        <span class='value'>{pendingCount}</span>
-                    </div>
-                    <div class='detail-row'>
-                        <span class='label'>Notification Time:</span>
-                        <span class='value'>{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC</span>
-                    </div>
-                </div>
-                <div class='info-box'>
-                    <p>There {(pendingCount != 1 ? "are" : "is")} {pendingCount} email{(pendingCount != 1 ? "s" : "")} waiting for approval in the workflow. Please review and approve or reject {(pendingCount != 1 ? "them" : "it")} in the Reef dashboard.</p>
-                </div>
-{GetCtaFooterHtml()}
-            </div>
-        </div>
-    </div>
-</body>
-</html>";
-    }
-
-    private string BuildDatabaseSizeEmailBody(long thresholdMb, long currentMb, long excessMb)
-    {
-        return $@"
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset='utf-8'>
-    <meta name='viewport' content='width=device-width, initial-scale=1.0'>
-    <style>
-        * {{ margin: 0; padding: 0; }}
-        body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; background-color: #f5f5f5; }}
-        .container {{ max-width: 600px; margin: 0 auto; padding: 10px; }}
-        .card {{ background-color: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }}
-        .header {{ background-color: #f59e0b; color: white; padding: 30px 20px; text-align: center; }}
-        .header h2 {{ font-size: 24px; margin: 0; font-weight: 600; }}
-        .content {{ padding: 20px; }}
-        .section {{ margin: 20px 0; }}
-        .detail-row {{ display: flex; padding: 12px 0; border-bottom: 1px solid #f0f0f0; word-break: break-word; }}
-        .detail-row:last-child {{ border-bottom: none; }}
-        .label {{ font-weight: 600; color: #f59e0b; min-width: 140px; padding-right: 15px; }}
-        .value {{ color: #555; flex: 1; word-break: break-all; }}
-        .warning {{ background-color: #fef3c7; border-left: 5px solid #f59e0b; padding: 15px; margin: 20px 0; border-radius: 4px; }}
-        .warning p {{ color: #92400e; margin: 0; }}
-{GetCtaStyles()}
-        @media (max-width: 600px) {{
-            .container {{ padding: 5px; }}
-            .content {{ padding: 15px; }}
-            .detail-row {{ flex-direction: column; }}
-            .label {{ min-width: 100%; margin-bottom: 5px; }}
-            .header h2 {{ font-size: 20px; }}
-            .warning {{ padding: 12px; }}
-        }}
-    </style>
-</head>
-<body>
-    <div class='container'>
-        <div class='card'>
-            <div class='header'>
-                <h2>⚠️ Database Size Alert</h2>
-            </div>
-            <div class='content'>
-                <div class='section'>
-                    <div class='detail-row'>
-                        <span class='label'>Threshold:</span>
-                        <span class='value'>{thresholdMb} MB</span>
-                    </div>
-                    <div class='detail-row'>
-                        <span class='label'>Current Size:</span>
-                        <span class='value'>{currentMb} MB</span>
-                    </div>
-                    <div class='detail-row'>
-                        <span class='label'>Over Threshold:</span>
-                        <span class='value'>{excessMb} MB (+{((double)excessMb / thresholdMb * 100):F1}%)</span>
-                    </div>
-                    <div class='detail-row'>
-                        <span class='label'>Checked At:</span>
-                        <span class='value'>{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC</span>
-                    </div>
-                </div>
-                <div class='warning'>
-                    <p>Please review your retention policies and consider archiving or cleaning old execution records to reclaim database storage space.</p>
-                </div>
-{GetCtaFooterHtml()}
-            </div>
-        </div>
-    </div>
-</body>
-</html>";
-    }
-
     private string FormatFileSize(long bytes)
     {
         string[] sizes = { "B", "KB", "MB", "GB", "TB" };
@@ -1437,36 +776,6 @@ public class NotificationService
         }
         return $"{len:0.##} {sizes[order]}";
     }
-
-    /// <summary>
-    /// Get CTA footer HTML with Scriban templating for conditional rendering
-    /// </summary>
-    private string GetCtaFooterHtml()
-    {
-        return @"
-                {{~ if EnableCTA && CTAUrl != """" ~}}
-                <div class='cta-section'>
-                    <a href='{{ CTAUrl }}' class='cta-button'>{{ CTAButtonText }}</a>
-                </div>
-                {{~ end ~}}";
-    }
-
-    /// <summary>
-    /// Get CTA CSS styles for email templates
-    /// </summary>
-    private string GetCtaStyles()
-    {
-        return @"
-        .cta-section { text-align: center; padding: 25px 20px; border-top: 1px solid #e5e7eb; margin-top: 20px; }
-        .cta-button { display: inline-block; padding: 12px 30px; background-color: #3b82f6; color: white; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 14px; transition: background-color 0.2s; }
-        .cta-button:hover { background-color: #2563eb; }
-        @media (max-width: 600px) {
-            .cta-section { padding: 20px 15px; }
-            .cta-button { display: block; width: 100%; }
-        }";
-    }
-
-
 
     /// <summary>
     /// Render email template using Scriban template engine
@@ -1522,10 +831,7 @@ public class NotificationService
     /// Load template from database or fall back to hardcoded template
     /// Returns (subject, body, ctaButtonText, ctaUrlOverride)
     /// </summary>
-    private async Task<(string subject, string body, string? ctaButtonText, string? ctaUrlOverride)> LoadTemplateAsync(
-        string templateType,
-        string fallbackSubject,
-        string fallbackBody)
+    private async Task<(string subject, string body, string? ctaButtonText, string? ctaUrlOverride)> LoadTemplateAsync(string templateType)
     {
         try
         {
@@ -1540,7 +846,8 @@ public class NotificationService
             Log.Warning("Error loading template {TemplateType} from database, using fallback: {Error}", templateType, ex.Message);
         }
 
-        return (fallbackSubject, fallbackBody, null, null);
+        var fallback = DefaultNotificationTemplates.Get(templateType)!;
+        return (fallback.Subject, fallback.HtmlBody, null, null);
     }
 
     // Context builders for each notification type

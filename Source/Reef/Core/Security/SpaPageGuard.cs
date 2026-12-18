@@ -6,7 +6,7 @@ namespace Reef.Core.Security;
 public sealed class SpaPageGuard(JwtTokenService tokens, TokenUserValidator users)
 {
     // Legacy paths stay public. The SPA rewrites them to /login and /logout.
-    private static readonly string[] PublicPages = ["/", "/login", "/logout", "/index", "/logoff"];
+    private static readonly string[] PublicPages = ["/", "/login", "/logout", "/index", "/logoff", "/forgot-password"];
 
     public static bool IsPublic(PathString path) =>
         PublicPages.Contains(path.Value?.TrimEnd('/') is { Length: > 0 } trimmed ? trimmed : "/", StringComparer.OrdinalIgnoreCase);

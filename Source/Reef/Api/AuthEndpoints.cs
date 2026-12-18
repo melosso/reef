@@ -212,7 +212,7 @@ public static class AuthEndpoints
     {
         var authGroup = app.MapGroup("/api/auth");
 
-        authGroup.MapPost("/identify", Identify).AddEndpointFilter(new OriginValidationFilter());
+        authGroup.MapGet("/altcha", Altcha);
         authGroup.MapPost("/login", Login).AddEndpointFilter(new OriginValidationFilter());
         authGroup.MapPost("/mfa", VerifyMfa).AddEndpointFilter(new OriginValidationFilter());
         authGroup.MapPost("/verify-otp", VerifyMfa).AddEndpointFilter(new OriginValidationFilter());
@@ -223,11 +223,11 @@ public static class AuthEndpoints
         authGroup.MapPost("/resend-otp", ResendOtp).AddEndpointFilter(new OriginValidationFilter());
     }
 
-    // Sign in step one check
-    private static IResult Identify([FromBody] IdentifyRequest request) =>
-        string.IsNullOrWhiteSpace(request.Username)
-            ? Results.BadRequest(new { error = "Enter your email address", errors = new[] { new { field = "Username", message = "Enter your email address" } } })
-            : Results.NoContent();
+    private static IResult Altcha([FromServices] AltchaService altcha, HttpContext httpContext)
+    {
+        httpContext.Response.Headers.CacheControl = "no-store";
+        return Results.Ok(altcha.CreateChallenge());
+    }
 
     /// <summary>
     /// Login endpoint - validates credentials and returns JWT token
@@ -241,6 +241,7 @@ public static class AuthEndpoints
         [FromServices] AuditService auditService,
         [FromServices] NotificationService notificationService,
         [FromServices] LoginThrottle loginThrottle,
+        [FromServices] AltchaService altcha,
         HttpContext httpContext)
     {
         try
@@ -253,6 +254,9 @@ public static class AuthEndpoints
                 Log.Warning("Login rate limit exceeded for IP {IP}", clientIp);
                 return Results.Json(new { message = "Too many login attempts. Please try again later." }, statusCode: 429);
             }
+
+            if (!altcha.Verify(request.Altcha))
+                return Results.BadRequest(new { message = "Verification failed. Try again.", errors = new[] { new { field = "Altcha", message = "Verification failed. Try again." } } });
 
             await using var connection = new SqliteConnection(dbConfig.ConnectionString);
             await connection.OpenAsync();

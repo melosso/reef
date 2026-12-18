@@ -176,6 +176,10 @@ public class EmailDestination : IDestination
                 {
                     return (false, null, "Resend API key is required");
                 }
+                if (ResendEmailProvider.EndpointError(config) is { } endpointError)
+                {
+                    return (false, null, endpointError);
+                }
             }
             else if (provider == "sendgrid")
             {
@@ -318,6 +322,7 @@ public class EmailDestinationConfiguration
 
     // Resend configuration
     public string? ResendApiKey { get; set; }
+    public string? ResendApiUrl { get; set; }
 
     // SendGrid configuration
     public string? SendGridApiKey { get; set; }

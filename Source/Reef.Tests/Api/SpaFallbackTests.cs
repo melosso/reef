@@ -1,8 +1,6 @@
 using Microsoft.AspNetCore.Mvc.Testing;
-using System.Net.Http.Json;
 using System.Net;
 using FluentAssertions;
-using Xunit;
 
 namespace Reef.Tests.Api;
 
@@ -24,6 +22,7 @@ public class SpaFallbackTests(ReefApiFactory factory)
     [InlineData("/login")]
     [InlineData("/logout")]
     [InlineData("/index")]
+    [InlineData("/forgot-password")]
     public async Task PublicPagesServeTheShellWithoutSignIn(string path) =>
         await ShouldBeTheShell(await NoRedirects().GetAsync(path, _ct));
 

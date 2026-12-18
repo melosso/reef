@@ -1,9 +1,7 @@
 using System.Net;
-using System.Net.Http.Json;
 using Dapper;
 using FluentAssertions;
 using Microsoft.Data.Sqlite;
-using Xunit;
 
 namespace Reef.Tests.Api;
 

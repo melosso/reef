@@ -6,7 +6,6 @@ using Reef.Core.Data;
 using Reef.Core.Database;
 using Reef.Core.Models;
 using Reef.Core.Security;
-using Xunit;
 
 namespace Reef.Tests.Security;
 

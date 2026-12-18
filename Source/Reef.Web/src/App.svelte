@@ -37,6 +37,7 @@
     { pattern: '/', load: login, public: true },
     { pattern: '/index', load: login, public: true },
     { pattern: '/logoff', load: () => import('./pages/Logout.svelte'), public: true },
+    { pattern: '/forgot-password', load: () => import('./pages/ForgotPassword.svelte'), public: true },
     { pattern: '/workflows', load: () => import('./pages/Workflows.svelte') },
     { pattern: '/workflows/:id', load: () => import('./pages/WorkflowEditor.svelte') },
     { pattern: '/connections', load: connections, key: 'connections' },
@@ -92,6 +93,11 @@
     if (!session.token) return;
     const timer = setTimeout(() => new Set(routes.map((r) => r.load)).forEach(loadPage), 1000);
     return () => clearTimeout(timer);
+  });
+
+  $effect(() => {
+    const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (icon) icon.href = `${import.meta.env.BASE_URL}${session.token ? 'favicon.svg' : 'icon.svg'}`;
   });
 
   const toasterTheme = $derived(theme.choice);

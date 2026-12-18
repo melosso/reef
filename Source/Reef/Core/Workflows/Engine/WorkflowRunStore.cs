@@ -25,8 +25,8 @@ public class WorkflowRunStore(DatabaseConfig config)
     {
         await using var db = new SqliteConnection(config.ConnectionString);
         node.Id = await db.ExecuteScalarAsync<int>("""
-            INSERT INTO NodeRuns (WorkflowExecutionId, NodeId, Iteration, Status, StartedAt, CompletedAt, RowCount, OutputSampleJson, ErrorMessage)
-            VALUES (@WorkflowExecutionId, @NodeId, @Iteration, @Status, @StartedAt, @CompletedAt, @RowCount, @OutputSampleJson, @ErrorMessage) RETURNING Id
+            INSERT INTO NodeRuns (WorkflowExecutionId, NodeId, Iteration, Status, StartedAt, CompletedAt, RowCount, InputSampleJson, OutputSampleJson, ErrorMessage)
+            VALUES (@WorkflowExecutionId, @NodeId, @Iteration, @Status, @StartedAt, @CompletedAt, @RowCount, @InputSampleJson, @OutputSampleJson, @ErrorMessage) RETURNING Id
             """, node);
     }
 
@@ -75,6 +75,15 @@ public class WorkflowRunStore(DatabaseConfig config)
         await using var db = new SqliteConnection(config.ConnectionString);
         return [.. await db.QueryAsync<WorkflowExecution>(new CommandDefinition(
             "SELECT * FROM WorkflowExecutions WHERE Id IN (SELECT MAX(Id) FROM WorkflowExecutions GROUP BY WorkflowId)", cancellationToken: ct))];
+    }
+
+    public async Task DeleteAsync(int id)
+    {
+        await using var db = new SqliteConnection(config.ConnectionString);
+        await db.OpenAsync();
+        await using var tx = await db.BeginTransactionAsync();
+        await db.ExecuteAsync("DELETE FROM NodeRuns WHERE WorkflowExecutionId = @id; DELETE FROM WorkflowHolds WHERE WorkflowExecutionId = @id; DELETE FROM WorkflowExecutions WHERE Id = @id", new { id }, tx);
+        await tx.CommitAsync();
     }
 
     public async Task<List<WorkflowExecution>> ListAsync(int workflowId, int limit, CancellationToken ct = default)

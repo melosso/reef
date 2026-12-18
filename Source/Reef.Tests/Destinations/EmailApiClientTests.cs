@@ -2,7 +2,6 @@ using System.Net;
 using FluentAssertions;
 using Reef.Core.Destinations;
 using Reef.Tests.Templates;
-using Xunit;
 
 namespace Reef.Tests.Destinations;
 

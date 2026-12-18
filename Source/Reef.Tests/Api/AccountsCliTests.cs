@@ -1,9 +1,7 @@
 using System.Net;
-using System.Net.Http.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Reef.Helpers;
-using Xunit;
 
 namespace Reef.Tests.Api;
 

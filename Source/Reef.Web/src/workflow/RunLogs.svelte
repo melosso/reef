@@ -1,61 +1,161 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { ChevronDown, ChevronUp } from '@lucide/svelte';
   import StatusMark from '../components/StatusMark.svelte';
+  import { stepIcon } from '../editor/icons';
   import { formatDateTime, formatNumber, formatRelative } from '../lib/format';
-  import { runDuration } from '../lib/runDuration';
+  import { copyText } from '../lib/notify';
+  import { runOutcome } from '../lib/runOutcome';
   import { statusKind, statusLabel } from '../lib/status';
   import { tooltip } from '../lib/tooltip';
   import type { WorkflowExecution } from '../models/WorkflowExecution';
+  import ItemsTable from './ItemsTable.svelte';
+  import { samples } from './graph';
 
   let {
     run,
     pinned,
     open = $bindable(),
+    height = $bindable(),
+    focus,
     titleOf,
+    iconOf,
     onselect,
     onlatest,
   }: {
     run: WorkflowExecution | null;
     pinned: boolean;
     open: boolean;
+    height: number;
+    focus: string | null;
     titleOf: (nodeId: string) => string;
+    iconOf: (nodeId: string) => string;
     onselect: (nodeId: string) => void;
     onlatest: () => void;
   } = $props();
+
+  let picked = $state<string | null>(null);
+  let side = $state<'input' | 'output'>('output');
+  const step = $derived.by(() => {
+    const steps = run?.nodes ?? [];
+    return (
+      steps.find((s) => s.id === picked) ??
+      steps.filter((s) => s.nodeId === focus).at(-1) ??
+      steps.find((s) => s.status === 'Failed') ??
+      steps.at(-1) ??
+      null
+    );
+  });
+  $effect(() => {
+    void run?.id;
+    picked = null;
+  });
+  $effect(() => {
+    const id = focus;
+    if (id && untrack(() => run?.nodes.find((s) => s.id === picked)?.nodeId) !== id) picked = null;
+  });
+  const hasInput = $derived(!!step?.inputSampleJson);
+  const shownSide = $derived(hasInput ? side : 'output');
+
+  function resize(e: PointerEvent) {
+    const handle = e.currentTarget as HTMLElement;
+    handle.setPointerCapture(e.pointerId);
+    const start = e.clientY;
+    const from = height;
+    const move = (m: PointerEvent) => (height = Math.round(Math.min(window.innerHeight * 0.7, Math.max(140, from + start - m.clientY))));
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      localStorage.setItem('reef.logsHeight', String(height));
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up, { once: true });
+  }
 </script>
 
 <section class="logs" class:open aria-label="Logs">
+  {#if open}
+    <button
+      type="button"
+      class="grip"
+      aria-label="Resize logs"
+      use:tooltip={'Drag or use the arrow keys'}
+      onpointerdown={resize}
+      onkeydown={(e) => {
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          height = Math.min(window.innerHeight * 0.7, Math.max(140, height + (e.key === 'ArrowUp' ? 24 : -24)));
+          localStorage.setItem('reef.logsHeight', String(height));
+        }
+      }}
+    ></button>
+  {/if}
   <header>
     <button type="button" class="toggle" aria-expanded={open} onclick={() => (open = !open)} use:tooltip={'Logs (L)'}>
       {#if open}<ChevronDown size={14} />{:else}<ChevronUp size={14} />{/if}Logs
     </button>
     {#if run}
-      <StatusMark kind={statusKind(run.status)} label={statusLabel(run.status)} />
-      <span class="muted" use:tooltip={formatDateTime(run.startedAt)}>
-        {pinned ? 'Run from' : 'Last run'}
-        {formatRelative(run.startedAt)}
-      </span>
-      {#if run.completedAt}<span class="muted num">{runDuration(run)}</span>{/if}
+      <span class="outcome"><StatusMark kind={statusKind(run.status)} />{runOutcome(run)}</span>
+      <span class="muted" use:tooltip={formatDateTime(run.startedAt)}>{formatRelative(run.startedAt)}</span>
       {#if pinned}<button type="button" class="btn ghost" onclick={onlatest}>Latest run</button>{/if}
     {/if}
   </header>
   {#if open}
     {#if run?.nodes.length}
-      <ol>
-        {#each run.nodes as step (step.id)}
-          <li>
-            <button type="button" onclick={() => onselect(step.nodeId)}>
-              <StatusMark kind={statusKind(step.status)} />
-              <span class="name">
-                {titleOf(step.nodeId)}{#if step.iteration > 0}<span class="muted"> pass {step.iteration + 1}</span>{/if}
-              </span>
-              <span class="num muted">{formatNumber(step.rowCount)} {step.rowCount === 1 ? 'row' : 'rows'}</span>
-              <span class="num muted">{runDuration(step)}</span>
-              <span class="message" class:err={step.status === 'Failed'}>{step.errorMessage?.split('\n')[0] ?? ''}</span>
-            </button>
-          </li>
-        {/each}
-      </ol>
+      <div class="body">
+        <ol aria-label="Steps of this run">
+          {#each run.nodes as s (s.id)}
+            {@const Icon = stepIcon(iconOf(s.nodeId))}
+            <li>
+              <button
+                type="button"
+                aria-current={s.id === step?.id ? 'true' : undefined}
+                onclick={() => {
+                  picked = s.id;
+                  onselect(s.nodeId);
+                }}
+              >
+                <Icon size={14} strokeWidth={1.75} />
+                <span class="name">
+                  {titleOf(s.nodeId)}{#if s.iteration > 0}<span class="muted"> pass {s.iteration + 1}</span>{/if}
+                </span>
+                <StatusMark kind={statusKind(s.status)} label={statusLabel(s.status)} />
+              </button>
+            </li>
+          {/each}
+        </ol>
+        {#if step}
+          <div class="detail">
+            <div class="bar">
+              <strong>{titleOf(step.nodeId)}</strong>
+              <span class="muted">{runOutcome(step)}</span>
+              {#if step.status !== 'Skipped'}<span class="muted">
+                  {formatNumber(step.rowCount)}
+                  {step.rowCount === 1 ? 'row' : 'rows'}
+                </span>{/if}
+              <div class="sides" role="group" aria-label="Rows shown">
+                <button type="button" aria-pressed={shownSide === 'input'} disabled={!hasInput} onclick={() => (side = 'input')}>
+                  Input
+                </button>
+                <button type="button" aria-pressed={shownSide === 'output'} onclick={() => (side = 'output')}>Output</button>
+              </div>
+            </div>
+            {#if step.errorMessage}
+              <button
+                type="button"
+                class="message"
+                class:err={step.status === 'Failed'}
+                use:tooltip={'Copy'}
+                onclick={() => copyText(step.errorMessage ?? '')}
+              >
+                {step.errorMessage}
+              </button>
+            {/if}
+            {#key `${step.id}:${shownSide}`}
+              <ItemsTable outputs={samples(step, shownSide)} empty={shownSide === 'input' ? 'No input' : 'No output'} />
+            {/key}
+          </div>
+        {/if}
+      </div>
     {:else}
       <p class="none">Run the workflow to see each step here.</p>
     {/if}
@@ -64,14 +164,30 @@
 
 <style>
   .logs {
+    position: relative;
     display: flex;
     flex-direction: column;
+    height: 100%;
     min-height: 0;
     background: var(--surface);
     border-top: 1px solid var(--line-strong);
   }
-  .logs.open {
-    height: 240px;
+  .grip {
+    position: absolute;
+    top: -3px;
+    left: 0;
+    right: 0;
+    height: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: ns-resize;
+    z-index: 1;
+  }
+  .grip:hover,
+  .grip:focus-visible {
+    background: color-mix(in srgb, var(--accent) 40%, transparent);
+    outline: none;
   }
   header {
     display: flex;
@@ -95,23 +211,35 @@
     font-weight: 600;
     cursor: pointer;
   }
+  .outcome {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
   .toggle:hover {
     background: var(--hover);
   }
-  ol {
+  .body {
     flex: 1;
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    min-height: 0;
+    border-top: 1px solid var(--line);
+  }
+  ol {
     overflow: auto;
     margin: 0;
-    padding: 0 0 8px;
+    padding: 4px 0;
     list-style: none;
+    border-right: 1px solid var(--line);
   }
   li button {
     display: grid;
-    grid-template-columns: 16px minmax(120px, 240px) 80px 64px minmax(0, 1fr);
+    grid-template-columns: 16px minmax(0, 1fr) auto;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
     width: 100%;
-    padding: 6px 16px;
+    padding: 6px 12px;
     border: 0;
     background: none;
     color: var(--ink);
@@ -123,16 +251,64 @@
   li button:hover {
     background: var(--hover);
   }
-  .name,
-  .message {
+  li button[aria-current='true'] {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+  .name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .message {
+  .detail {
+    overflow: auto;
+    padding: 8px 16px 12px;
+    font-size: 13px;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .sides {
+    display: flex;
+    margin-left: auto;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+  }
+  .sides button {
+    padding: 2px 10px;
+    border: 0;
+    background: none;
+    color: var(--soft);
+    font: inherit;
+    cursor: pointer;
+  }
+  .sides button[aria-pressed='true'] {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+    color: var(--ink);
+  }
+  .sides button:disabled {
     color: var(--muted);
+    cursor: default;
+  }
+  .message {
+    display: block;
+    width: 100%;
+    margin: 0 0 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: none;
+    color: var(--soft);
+    font: inherit;
+    text-align: left;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    cursor: copy;
   }
   .message.err {
+    border-color: color-mix(in srgb, var(--err) 40%, transparent);
     color: var(--err);
   }
   .none {

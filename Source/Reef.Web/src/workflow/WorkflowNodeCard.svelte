@@ -22,6 +22,7 @@
     disabled: boolean;
     open: string[];
     canRun: boolean;
+    readonly: boolean;
     run: () => void;
     toggle: () => void;
     duplicate: () => void;
@@ -45,41 +46,41 @@
   class:off={card.disabled}
   aria-invalid={card.invalid ? 'true' : undefined}
 >
-  <div class="actions nodrag" role="toolbar" aria-label="Step actions">
-    {#if card.canRun}
+  {#if !card.readonly}<div class="actions nodrag" role="toolbar" aria-label="Step actions">
+      {#if card.canRun}
+        <button
+          type="button"
+          aria-label="Run step"
+          use:tooltip={'Run this step with its input rows'}
+          onclick={(e) => (e.stopPropagation(), card.run())}
+        >
+          <Play size={13} />
+        </button>
+      {/if}
+      {#if !card.trigger}
+        <button
+          type="button"
+          aria-label={card.disabled ? 'Turn on' : 'Turn off'}
+          aria-pressed={card.disabled}
+          use:tooltip={card.disabled ? 'Turn on (D)' : 'Turn off, rows pass through (D)'}
+          onclick={(e) => (e.stopPropagation(), card.toggle())}
+        >
+          <Power size={13} />
+        </button>
+      {/if}
+      <button type="button" aria-label="Duplicate" use:tooltip={'Duplicate'} onclick={(e) => (e.stopPropagation(), card.duplicate())}>
+        <Copy size={13} />
+      </button>
       <button
         type="button"
-        aria-label="Run step"
-        use:tooltip={'Run this step with its input rows'}
-        onclick={(e) => (e.stopPropagation(), card.run())}
+        class="danger"
+        aria-label="Delete"
+        use:tooltip={'Delete (Del)'}
+        onclick={(e) => (e.stopPropagation(), card.remove())}
       >
-        <Play size={13} />
+        <Trash2 size={13} />
       </button>
-    {/if}
-    {#if !card.trigger}
-      <button
-        type="button"
-        aria-label={card.disabled ? 'Turn on' : 'Turn off'}
-        aria-pressed={card.disabled}
-        use:tooltip={card.disabled ? 'Turn on (D)' : 'Turn off, rows pass through (D)'}
-        onclick={(e) => (e.stopPropagation(), card.toggle())}
-      >
-        <Power size={13} />
-      </button>
-    {/if}
-    <button type="button" aria-label="Duplicate" use:tooltip={'Duplicate'} onclick={(e) => (e.stopPropagation(), card.duplicate())}>
-      <Copy size={13} />
-    </button>
-    <button
-      type="button"
-      class="danger"
-      aria-label="Delete"
-      use:tooltip={'Delete (Del)'}
-      onclick={(e) => (e.stopPropagation(), card.remove())}
-    >
-      <Trash2 size={13} />
-    </button>
-  </div>
+    </div>{/if}
   {#each card.inputs as port, i (port)}
     <Handle type="target" position={Position.Left} id={port} style="top: {offset(i, card.inputs.length)}" />
     {#if card.inputs.length > 1}<span class="port in" style="top: {offset(i, card.inputs.length)}">{port}</span>{/if}
@@ -229,8 +230,7 @@
     cursor: default;
   }
   .card:hover .actions,
-  .card:focus-within .actions,
-  .card.selected .actions {
+  .card:focus-within .actions {
     display: flex;
   }
   .actions button {

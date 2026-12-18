@@ -24,6 +24,7 @@ public sealed class MockHttpServer : IDisposable
     public string? LastContentTypeHeader { get; private set; }
     public int RequestCount { get; private set; }
     public Func<Uri, string>? Respond { get; set; }
+    public Func<HttpListenerRequest, HttpListenerResponse, string>? Handle { get; set; }
     public string? ContentType { get; set; }
 
     public MockHttpServer()
@@ -77,7 +78,7 @@ public sealed class MockHttpServer : IDisposable
 
                 ctx.Response.StatusCode = _statusCode;
                 ctx.Response.ContentType = ContentType;
-                var bytes = Encoding.UTF8.GetBytes(Respond?.Invoke(ctx.Request.Url!) ?? _responseBody);
+                var bytes = Encoding.UTF8.GetBytes(Handle?.Invoke(ctx.Request, ctx.Response) ?? Respond?.Invoke(ctx.Request.Url!) ?? _responseBody);
                 ctx.Response.ContentLength64 = bytes.Length;
                 await ctx.Response.OutputStream.WriteAsync(bytes);
                 ctx.Response.OutputStream.Close();

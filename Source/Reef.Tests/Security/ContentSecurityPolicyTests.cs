@@ -2,7 +2,6 @@ using System.Security.Cryptography;
 using System.Text;
 using FluentAssertions;
 using Reef.Core.Security;
-using Xunit;
 
 namespace Reef.Tests.Security;
 
@@ -17,7 +16,7 @@ public class ContentSecurityPolicyTests
         var policy = ContentSecurityPolicy.Build($"<head><script>{script}</script><script type=\"module\" src=\"/app/a.js\"></script></head>");
 
         policy.Should().Contain($"script-src 'self' 'sha256-{hash}'");
-        policy.Should().Contain("object-src 'none'").And.Contain("frame-ancestors 'none'").And.NotContain("unsafe-eval");
+        policy.Should().Contain("worker-src 'self' blob:").And.Contain("object-src 'none'").And.Contain("frame-ancestors 'none'").And.NotContain("unsafe-eval");
     }
 
     [Fact]

@@ -1,11 +1,9 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
 using Microsoft.Data.Sqlite;
 using Reef.Tests.Destinations;
 using Reef.Tests.Templates;
-using Xunit;
 
 namespace Reef.Tests.Api;
 
@@ -96,6 +94,43 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         var file = Output(run, "smallfile")["files"]![0]!["path"]!.GetValue<string>();
         var lines = await File.ReadAllLinesAsync(file, _ct);
         lines.Skip(1).Where(l => l.Length > 0).Should().HaveCount(2).And.Contain(l => l.Contains("Alpha")).And.Contain(l => l.Contains("Delta"));
+    }
+
+    [Fact]
+    public async Task RunKeepsStepInputAndCanBeRetriedAndDeleted()
+    {
+        var (client, connectionId, _) = await SetupAsync();
+        var id = await CreateAsync(client,
+            [
+                Node("start", "manual"),
+                Node("orders", "query", new JsonObject { ["ConnectionId"] = connectionId, ["Query"] = "SELECT OrderId FROM Orders" }),
+                Node("big", "if", new JsonObject { ["Column"] = "OrderId", ["Operator"] = "greaterThan", ["Value"] = "2" })
+            ],
+            [Edge("start", "orders"), Edge("orders", "big")]);
+        var first = await RunAgainAsync(client, id);
+
+        NodeRun(first, "start")["inputSampleJson"].Should().BeNull();
+        var input = JsonNode.Parse(NodeRun(first, "big")["inputSampleJson"]!.GetValue<string>())!["main"]!;
+        input["total"]!.GetValue<int>().Should().Be(4);
+
+        var retry = await client.PostAsync($"/api/workflow-executions/{first["id"]}/retry", null, _ct);
+        retry.StatusCode.Should().Be(HttpStatusCode.OK, await retry.Content.ReadAsStringAsync(_ct));
+        var second = (await retry.Content.ReadFromJsonAsync<JsonObject>(_ct))!;
+        second["id"]!.GetValue<string>().Should().NotBe(first["id"]!.GetValue<string>());
+        second["triggerNodeId"]!.GetValue<string>().Should().Be("start");
+
+        (await client.DeleteAsync($"/api/workflow-executions/{first["id"]}", _ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await client.GetAsync($"/api/workflow-executions/{first["id"]}", _ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var left = await client.GetFromJsonAsync<JsonArray>($"/api/workflows/{id}/executions", _ct);
+        left!.Select(r => r!["id"]!.GetValue<string>()).Should().Equal(second["id"]!.GetValue<string>());
+
+        var workflow = (await client.GetFromJsonAsync<JsonObject>($"/api/workflows/{id}", _ct))!;
+        workflow["nodes"] = new JsonArray(Node("go", "manual"));
+        workflow["edges"] = new JsonArray();
+        (await client.PutAsJsonAsync($"/api/workflows/{id}", workflow, _ct)).EnsureSuccessStatusCode();
+        var orphan = await client.PostAsync($"/api/workflow-executions/{second["id"]}/retry", null, _ct);
+        orphan.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await orphan.Content.ReadAsStringAsync(_ct)).Should().Contain("no longer in the workflow");
     }
 
     [Fact]

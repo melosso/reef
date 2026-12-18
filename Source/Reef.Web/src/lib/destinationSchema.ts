@@ -262,6 +262,15 @@ export const DESTINATION_FIELDS: Record<string, DestField[]> = {
       when: (c) => c.EmailProvider === 'Resend',
     },
     {
+      key: 'ResendApiUrl',
+      label: 'API endpoint',
+      kind: 'url',
+      advanced: true,
+      placeholder: 'https://api.resend.com/emails',
+      hint: 'Leave empty for Resend itself. Set it for a self hosted relay that speaks the Resend API.',
+      when: (c) => c.EmailProvider === 'Resend',
+    },
+    {
       key: 'SendGridApiKey',
       label: 'SendGrid API key',
       kind: 'password',

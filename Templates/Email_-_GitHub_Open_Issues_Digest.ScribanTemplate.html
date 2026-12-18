@@ -1,0 +1,25 @@
+{{~ owner = "octocat" ~}}
+{{~ func table(list) ~}}
+<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px;line-height:1.4;">
+<thead><tr style="background:#f0f0f0;color:#111827;"><th style="padding:8px 10px;border:1px solid #e2e8f0;text-align:left;white-space:nowrap;">Repo</th><th style="padding:8px 10px;border:1px solid #e2e8f0;text-align:left;width:100%;">Title</th><th style="padding:8px 10px;border:1px solid #e2e8f0;text-align:left;white-space:nowrap;">Creator</th><th style="padding:8px 10px;border:1px solid #e2e8f0;text-align:left;white-space:nowrap;">Opened</th><th style="padding:8px 10px;border:1px solid #e2e8f0;text-align:left;white-space:nowrap;">Updated</th><th style="padding:8px 10px;border:1px solid #e2e8f0;text-align:center;white-space:nowrap;">Link</th></tr></thead>
+<tbody>
+{{~ for pass in [false, true]; for r in list; if (r.creator == owner) == pass ~}}
+<tr{{ if !pass }} style="background:#f9fbff;font-weight:600;"{{ end }}><td style="padding:8px 10px;border:1px solid #e2e8f0;white-space:nowrap;">{{ r.repo | string.replace "https://api.github.com/repos/" "" | html.escape }}</td><td style="padding:8px 10px;border:1px solid #e2e8f0;word-break:break-word;">{{ r.title | html.escape }}</td><td style="padding:8px 10px;border:1px solid #e2e8f0;white-space:nowrap;"><a href="{{ r.creator_url | html.escape }}" style="color:#0369a1;text-decoration:none;">{{ r.creator | html.escape }}</a></td><td style="padding:8px 10px;border:1px solid #e2e8f0;white-space:nowrap;">{{ date.to_string r.opened "%d %b %Y" }}</td><td style="padding:8px 10px;border:1px solid #e2e8f0;white-space:nowrap;">{{ date.to_string r.updated "%d %b %Y" }}</td><td style="padding:8px 10px;border:1px solid #e2e8f0;text-align:center;"><a href="{{ r.url | html.escape }}" style="color:#0369a1;text-decoration:none;">View</a></td></tr>
+{{~ end; end; end ~}}
+</tbody>
+</table>
+{{~ end ~}}
+{{~ prs = []; issues = []
+  for r in rows | array.sort "opened" | array.reverse
+    if (r.url | string.contains "/pull/")
+      prs = prs | array.add r
+    else
+      issues = issues | array.add r
+    end
+  end ~}}
+<p>Hey there,</p>
+<p>Below are all open GitHub issues and pull requests from the last 6 months.</p>
+<h4>Open Pull Requests</h4>
+{{ if prs.size > 0; table prs; else }}<p>There are currently no open pull requests.</p>{{ end }}
+<h4>Open Issues</h4>
+{{ if issues.size > 0; table issues; else }}<p>There are currently no open issues.</p>{{ end }}

@@ -38,6 +38,36 @@ public static class WorkflowsEndpoints
         app.MapGet("/api/workflow-executions/latest", (WorkflowRunStore runs, CancellationToken ct) => runs.LatestPerWorkflowAsync(ct)).RequireAuthorization();
         app.MapGet("/api/workflow-executions/{id:ulid(WorkflowExecutions)}", async (int id, [FromServices] WorkflowRunStore runs, CancellationToken ct) =>
             await runs.GetAsync(id, ct) is { } run ? Results.Ok(run) : Results.NotFound()).RequireAuthorization();
+        app.MapPost("/api/workflow-executions/{id:ulid(WorkflowExecutions)}/retry", Retry).RequireAuthorization();
+        app.MapDelete("/api/workflow-executions/{id:ulid(WorkflowExecutions)}", DeleteRun).RequireAuthorization();
+    }
+
+    // shortcut: a retry runs the saved workflow again from the same trigger, resume from the failed step once runs keep full step data
+    private static async Task<IResult> Retry(int id, HttpContext context, [FromServices] WorkflowRunStore runs, [FromServices] WorkflowService workflows,
+        [FromServices] WorkflowEngine engine, [FromServices] AuditService audit, CancellationToken ct)
+    {
+        var old = await runs.GetAsync(id, ct);
+        if (old is null)
+            return Results.NotFound();
+        var workflow = await workflows.GetAsync(old.WorkflowId, ct);
+        var trigger = workflow?.Nodes.FirstOrDefault(n => n.Id == old.TriggerNodeId);
+        if (trigger is null)
+            return Results.BadRequest(new { message = "The trigger of this run is no longer in the workflow" });
+        if (trigger.Type == "webhook")
+            return Results.BadRequest(new { message = "A run started by a webhook cannot be retried, Reef does not keep the request" });
+        return await Run(old.WorkflowId, old.TriggerNodeId, context, engine, audit);
+    }
+
+    private static async Task<IResult> DeleteRun(int id, HttpContext context, [FromServices] WorkflowRunStore runs, [FromServices] AuditService audit, CancellationToken ct)
+    {
+        var run = await runs.GetAsync(id, ct);
+        if (run is null)
+            return Results.NotFound();
+        if (run.Status is WorkflowRunStatus.Running or WorkflowRunStatus.Waiting)
+            return Results.Conflict(new { message = run.Status == WorkflowRunStatus.Running ? "This run is still running" : "This run waits for a decision in the inbox" });
+        await runs.DeleteAsync(id);
+        await audit.LogAsync("Workflow", run.WorkflowId, "DeleteRun", context.User.Identity?.Name ?? "Unknown", (string?)null, context);
+        return Results.NoContent();
     }
 
 

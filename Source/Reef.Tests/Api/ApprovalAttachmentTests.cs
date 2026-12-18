@@ -3,7 +3,6 @@ using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Reef.Core.Models;
 using Reef.Core.Services;
-using Xunit;
 
 namespace Reef.Tests.Api;
 

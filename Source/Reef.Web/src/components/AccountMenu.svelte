@@ -62,7 +62,7 @@
     gap: 10px;
     width: 100%;
     margin-top: 8px;
-    padding: 8px;
+    padding: 8px 7px;
     border: 0;
     border-top: 1px solid var(--line);
     border-radius: 0;
@@ -71,12 +71,11 @@
     font-size: 14px;
     cursor: pointer;
     text-align: left;
+    overflow: hidden;
+    white-space: nowrap;
   }
   .account:hover {
     color: var(--ink);
-  }
-  .account.rail {
-    justify-content: center;
   }
   .avatar {
     width: 26px;

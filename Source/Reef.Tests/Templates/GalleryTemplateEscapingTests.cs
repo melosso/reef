@@ -3,7 +3,6 @@ using System.Xml.Linq;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Reef.Core.TemplateEngines;
-using Xunit;
 
 namespace Reef.Tests.Templates;
 

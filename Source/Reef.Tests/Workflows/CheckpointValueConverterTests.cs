@@ -2,7 +2,6 @@ using System.Text.Json;
 using FluentAssertions;
 using Reef.Core.Workflows.Engine;
 using Reef.Core.Workflows.Models;
-using Xunit;
 
 namespace Reef.Tests.Workflows;
 

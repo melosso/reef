@@ -1,12 +1,10 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Data.Sqlite;
 using Reef.Core.Workflows.Triggers;
 using Reef.Tests.Templates;
-using Xunit;
 
 namespace Reef.Tests.Api;
 

@@ -65,10 +65,11 @@ export function nextId(type: string, workflow: Workflow): string {
   for (let i = 1; ; i++) if (!taken.has(`${type}${i}`)) return `${type}${i}`;
 }
 
-export function samples(run: NodeRun | undefined): Record<string, ItemsSample> {
-  if (!run?.outputSampleJson) return {};
+export function samples(run: NodeRun | undefined, side: 'input' | 'output' = 'output'): Record<string, ItemsSample> {
+  const json = side === 'input' ? run?.inputSampleJson : run?.outputSampleJson;
+  if (!json) return {};
   try {
-    return JSON.parse(run.outputSampleJson) as Record<string, ItemsSample>;
+    return JSON.parse(json) as Record<string, ItemsSample>;
   } catch {
     return {};
   }

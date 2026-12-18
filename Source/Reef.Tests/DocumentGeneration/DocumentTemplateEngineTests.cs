@@ -3,7 +3,6 @@ using Microsoft.Extensions.Configuration;
 using Moq;
 using Reef.Core.DocumentGeneration;
 using Reef.Core.TemplateEngines;
-using Xunit;
 
 namespace Reef.Tests.DocumentGeneration;
 

@@ -1,10 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using FluentAssertions;
-using Xunit;
 
 namespace Reef.Tests.Api;
 
@@ -16,17 +13,16 @@ public class AuthApiTests(ReefApiFactory factory)
     private async Task<HttpResponseMessage> LoginAsync(string username, string password) =>
         await factory.CreateClient().PostAsJsonAsync("/api/auth/login", new { username, password }, _ct);
 
-    [Theory]
-    [InlineData("", HttpStatusCode.BadRequest)]
-    [InlineData("   ", HttpStatusCode.BadRequest)]
-    [InlineData("nobody@example.com", HttpStatusCode.NoContent)]
-    public async Task IdentifyRejectsABlankEmailWithoutRevealingAccounts(string username, HttpStatusCode expected)
+    [Fact]
+    public async Task AltchaChallengeIsPublicAndNeverCached()
     {
-        var response = await factory.CreateClient().PostAsJsonAsync("/api/auth/identify", new { username }, _ct);
+        var response = await factory.CreateClient().GetAsync("/api/auth/altcha", _ct);
 
-        response.StatusCode.Should().Be(expected);
-        if (expected == HttpStatusCode.BadRequest)
-            (await response.Content.ReadFromJsonAsync<JsonObject>(_ct))!["errors"]![0]!["field"]!.GetValue<string>().Should().Be("Username");
+        response.EnsureSuccessStatusCode();
+        response.Headers.CacheControl!.NoStore.Should().BeTrue();
+        var challenge = (await response.Content.ReadFromJsonAsync<JsonObject>(_ct))!;
+        challenge["algorithm"]!.GetValue<string>().Should().Be("SHA-256");
+        challenge["salt"]!.GetValue<string>().Should().Contain("expires=");
     }
 
     [Fact]

@@ -301,6 +301,7 @@ public partial class Program
         services.AddSingleton(new UserPasswordHasher(EncryptionKeyLoader.Key));
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<LoginThrottle>();
+        services.AddSingleton<AltchaService>();
         services.AddHttpContextAccessor();
         services.AddSingleton<PrivilegedSettingsGuard>();
         services.AddSingleton<TokenUserValidator>();

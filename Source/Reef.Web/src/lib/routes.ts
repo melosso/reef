@@ -2,7 +2,7 @@ const DETAIL_COLLECTIONS = ['/connections', '/destinations', '/templates', '/job
 const ADMIN_TABS: Record<string, string> = { apikeys: 'api-keys' };
 const ACCOUNT_TABS: Record<string, string> = { mfa: 'security' };
 
-export const PUBLIC_PATHS = ['/login', '/logout'];
+export const PUBLIC_PATHS = ['/login', '/logout', '/forgot-password'];
 
 // Maps legacy and non-canonical URLs to their canonical form. Returns null for canonical URLs.
 export function canonicalUrl(path: string, search: string): string | null {

@@ -10,6 +10,7 @@ public class NodeRun
     public DateTime StartedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
     public int RowCount { get; set; }
+    public string? InputSampleJson { get; set; }
     public string? OutputSampleJson { get; set; }
     public string? ErrorMessage { get; set; }
 }

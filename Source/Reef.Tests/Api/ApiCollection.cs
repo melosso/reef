@@ -1,5 +1,3 @@
-using Xunit;
-
 namespace Reef.Tests.Api;
 
 // Reef boots from process-wide environment variables, so API tests share one host.

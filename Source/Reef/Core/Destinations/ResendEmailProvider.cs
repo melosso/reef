@@ -16,6 +16,15 @@ public class ResendEmailProvider : IEmailProvider
     private static Serilog.ILogger Log => Serilog.Log.ForContext<ResendEmailProvider>();
     private const string ResendApiUrl = "https://api.resend.com/emails";
 
+    // Self hosted relays that speak the Resend api replace the default endpoint
+    public static string Endpoint(EmailDestinationConfiguration config) =>
+        string.IsNullOrWhiteSpace(config.ResendApiUrl) ? ResendApiUrl : config.ResendApiUrl.Trim();
+
+    public static string? EndpointError(EmailDestinationConfiguration config) =>
+        Uri.TryCreate(Endpoint(config), UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http"
+            ? null
+            : "Resend API endpoint must be an absolute http or https URL";
+
     // Rate limiter: 2 requests per second (Resend API limit)
     private static readonly RateLimiter RateLimiter = new RateLimiter(requestsPerSecond: 2.0, burstSize: 1);
 
@@ -82,6 +91,10 @@ public class ResendEmailProvider : IEmailProvider
             if (string.IsNullOrEmpty(config.ResendApiKey))
             {
                 return (false, null, "Resend API key is required");
+            }
+            if (EndpointError(config) is { } endpointError)
+            {
+                return (false, null, endpointError);
             }
 
             var maskedRecipients = string.Join(", ", message.To.OfType<MailboxAddress>().Select(r => MaskEmailForLog(r.Address)));
@@ -153,7 +166,7 @@ public class ResendEmailProvider : IEmailProvider
         try
         {
             await RateLimiter.AcquireAsync(tokensNeeded: 1);
-            using var response = await EmailApiClient.SendAsync(() => new HttpRequestMessage(HttpMethod.Post, ResendApiUrl)
+            using var response = await EmailApiClient.SendAsync(() => new HttpRequestMessage(HttpMethod.Post, Endpoint(config))
             {
                 Headers = { Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", config.ResendApiKey) },
                 Content = new StringContent(JsonSerializer.Serialize(request, ResendJsonContext.Default.ResendEmailRequest), Encoding.UTF8, "application/json")
@@ -188,6 +201,11 @@ public class ResendEmailProvider : IEmailProvider
     {
         if (string.IsNullOrEmpty(config.ResendApiKey))
             return "Resend API key is required";
+        if (EndpointError(config) is { } endpointError)
+            return endpointError;
+        // shortcut: relays have no domains route to probe, the first send reports a rejected key, add a relay check when one is standardised
+        if (Endpoint(config) != ResendApiUrl)
+            return null;
         try
         {
             using var httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(Math.Max(5, config.TimeoutSeconds)) };

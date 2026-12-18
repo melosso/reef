@@ -81,6 +81,7 @@
   const input = $derived.by(() => {
     const result: Record<string, ItemsSample> = {};
     if (!run) return result;
+    if (latest?.inputSampleJson) return samples(latest, 'input');
     for (const edge of workflow.edges.filter((e) => e.to === node.id)) {
       const sample = samples(lastPass(run.nodes, edge.from))[edge.fromPort];
       const source = workflow.nodes.find((n) => n.id === edge.from);

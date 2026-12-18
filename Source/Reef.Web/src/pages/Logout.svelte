@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import Logo from '../components/Logo.svelte';
+  import AuthCard from '../components/AuthCard.svelte';
   import { clearSession } from '../lib/session.svelte';
   import { navigate } from '../lib/router.svelte';
 
@@ -12,24 +12,7 @@
   });
 </script>
 
-<svelte:head><title>Login</title></svelte:head>
-
-<div class="wrap">
-  <Logo size={28} />
+<AuthCard title="Signed out">
   <h1>Signed out</h1>
   <a href="/login">Sign in again</a>
-</div>
-
-<style>
-  .wrap {
-    min-height: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-  }
-  h1 {
-    font-size: 18px;
-  }
-</style>
+</AuthCard>

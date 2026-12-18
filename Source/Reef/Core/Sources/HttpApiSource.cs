@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Reef.Core.Models;
+using Reef.Core.Services;
 using Serilog;
 
 namespace Reef.Core.Sources;
@@ -12,7 +13,8 @@ namespace Reef.Core.Sources;
 /// </summary>
 public class HttpApiSource : IImportSource
 {
-    private static readonly HttpClient _http = new(Security.LinkLocalGuard.Handler()) { Timeout = TimeSpan.FromSeconds(300) };
+    private static readonly HttpClient _http = new(Security.LinkLocalGuard.Handler()) { Timeout = Timeout.InfiniteTimeSpan };
+    private static readonly Polly.ResiliencePipeline<HttpResponseMessage> Retry = HttpRetry.Pipeline(TimeSpan.FromSeconds(300));
 
     public async Task<List<ImportSourceFile>> FetchAsync(
         ImportSourceOptions options,
@@ -87,11 +89,10 @@ public class HttpApiSource : IImportSource
 
     private async Task<ImportSourceFile> FetchSingleAsync(HttpConfig config, string? dataRootPath, CancellationToken ct)
     {
-        using var request = BuildRequest(config, config.Url!, config.Body);
-        using var response = await _http.SendAsync(request, ct);
+        using var response = await SendAsync(config, config.Url!, ct);
 
         if (!response.IsSuccessStatusCode)
-            throw new InvalidOperationException($"HTTP {(int)response.StatusCode}: {response.ReasonPhrase}");
+            throw new InvalidOperationException($"HTTP {(int)response.StatusCode}: {response.ReasonPhrase}{HttpRetry.Hint(response)}");
 
         var bytes = await response.Content.ReadAsByteArrayAsync(ct);
         var contentType = response.Content.Headers.ContentType?.ToString();
@@ -141,11 +142,10 @@ public class HttpApiSource : IImportSource
             ct.ThrowIfCancellationRequested();
 
             var url = BuildPagedUrl(config.Url!, pagCfg, page);
-            using var request = BuildRequest(config, url, config.Body);
-            using var response = await _http.SendAsync(request, ct);
+            using var response = await SendAsync(config, url, ct);
 
             if (!response.IsSuccessStatusCode)
-                throw new InvalidOperationException($"HTTP pagination page {page}: {(int)response.StatusCode}");
+                throw new InvalidOperationException($"HTTP pagination page {page}: {(int)response.StatusCode}{HttpRetry.Hint(response)}");
 
             var json = await response.Content.ReadAsStringAsync(ct);
             using var doc = JsonDocument.Parse(json);
@@ -233,9 +233,9 @@ public class HttpApiSource : IImportSource
                 if (string.IsNullOrWhiteSpace(next)) break;
                 config = config with { Url = next }; // follow next URL
             }
-            else if (pagCfg.Type == "Link" && !string.IsNullOrWhiteSpace(pagCfg.NextLinkPath))
+            else if (pagCfg.Type == "Link")
             {
-                var next = GetStringFromPath(doc.RootElement, pagCfg.NextLinkPath);
+                var next = string.IsNullOrWhiteSpace(pagCfg.NextLinkPath) ? NextLink(response) : GetStringFromPath(doc.RootElement, pagCfg.NextLinkPath);
                 if (string.IsNullOrWhiteSpace(next)) break;
                 config = config with { Url = next };
             }
@@ -246,6 +246,19 @@ public class HttpApiSource : IImportSource
         // shortcut: paged responses carry no single status or headers, read them per page when a caller needs them
         return Response(JsonSerializer.SerializeToUtf8Bytes(allRows), "application/json", null);
     }
+
+    private static Task<HttpResponseMessage> SendAsync(HttpConfig config, string url, CancellationToken ct) =>
+        Retry.ExecuteAsync(async token => await _http.SendAsync(BuildRequest(config, url, config.Body), token), ct).AsTask();
+
+    // Reads the rel next target of an RFC 8288 Link header, as GitHub, GitLab and Forgejo send it
+    private static string? NextLink(HttpResponseMessage response) =>
+        response.Headers.TryGetValues("Link", out var links)
+            ? links.SelectMany(l => l.Split(','))
+                .Select(l => l.Split(';'))
+                .Where(p => p.Skip(1).Any(a => a.Trim().Replace(" ", "") is "rel=\"next\"" or "rel=next"))
+                .Select(p => p[0].Trim().TrimStart('<').TrimEnd('>'))
+                .FirstOrDefault()
+            : null;
 
     private static string BuildPagedUrl(string baseUrl, ImportPaginationConfig cfg, int page)
     {

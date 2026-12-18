@@ -4,7 +4,6 @@ using Reef.Core.Services;
 using Serilog;
 using Serilog.Context;
 using Serilog.Formatting.Display;
-using Xunit;
 
 namespace Reef.Tests.Services;
 

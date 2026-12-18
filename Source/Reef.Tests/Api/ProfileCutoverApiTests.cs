@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Dapper;
 using FluentAssertions;
@@ -7,7 +6,6 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Reef.Core.Services;
 using Reef.Legacy.Conversion;
-using Xunit;
 
 namespace Reef.Tests.Api;
 

@@ -1,0 +1,56 @@
+{
+  "name": "GitHub open issues digest",
+  "nodes": [
+    { "id": "schedule", "type": "schedule", "x": 0, "y": 200, "config": { "Repeat": "Cron", "Cron": "0 9 * * 1,3,5" } },
+    {
+      "id": "search", "type": "fetch", "x": 220, "y": 200,
+      "config": {
+        "From": "Http",
+        "RecordsPath": "items",
+        "Paginate": true,
+        "Pagination": "{\"Type\":\"Link\"}",
+        "Settings": {
+          "url": "https://api.github.com/search/issues?q=org:your-org+org:your-other-org+state:open&per_page=100&sort=created&order=desc",
+          "authType": "Bearer",
+          "authToken": "<github-token>"
+        }
+      }
+    },
+    {
+      "id": "columns", "type": "mapping", "x": 440, "y": 200,
+      "config": {
+        "Columns": [
+          { "sourceColumn": "repository_url", "targetColumn": "repo" },
+          { "sourceColumn": "title", "targetColumn": "title" },
+          { "sourceColumn": "user.login", "targetColumn": "creator" },
+          { "sourceColumn": "user.html_url", "targetColumn": "creator_url" },
+          { "sourceColumn": "html_url", "targetColumn": "url" },
+          { "sourceColumn": "state", "targetColumn": "state" },
+          { "sourceColumn": "created_at", "targetColumn": "opened", "dataType": "datetime" },
+          { "sourceColumn": "updated_at", "targetColumn": "updated", "dataType": "datetime" }
+        ]
+      }
+    },
+    {
+      "id": "recent", "type": "if", "x": 660, "y": 200,
+      "config": { "Column": "opened", "Operator": "greaterThan", "Value": "{{ now | date.add_months (-6) | date.to_string '%F' }}" }
+    },
+    {
+      "id": "mail", "type": "email", "x": 880, "y": 200,
+      "config": {
+        "DestinationId": "<resend-mail-server-id>",
+        "TemplateId": "<digest-template-id>",
+        "RecipientsFrom": "Fixed",
+        "Recipients": "you@example.com",
+        "Subject": "Your weekly GitHub overview: open issues & PRs",
+        "GroupByColumn": "state"
+      }
+    }
+  ],
+  "edges": [
+    { "from": "schedule", "fromPort": "main", "to": "search", "toPort": "main" },
+    { "from": "search", "fromPort": "main", "to": "columns", "toPort": "main" },
+    { "from": "columns", "fromPort": "main", "to": "recent", "toPort": "main" },
+    { "from": "recent", "fromPort": "true", "to": "mail", "toPort": "main" }
+  ]
+}

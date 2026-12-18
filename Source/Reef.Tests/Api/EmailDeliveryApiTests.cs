@@ -1,10 +1,8 @@
 using System.Diagnostics;
-using System.Net.Http.Json;
 using System.Net;
 using System.Net.Sockets;
 using FluentAssertions;
 using Reef.Tests.Destinations;
-using Xunit;
 
 namespace Reef.Tests.Api;
 

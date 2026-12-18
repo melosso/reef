@@ -6,6 +6,7 @@ export interface NodeRun {
   startedAt: string;
   completedAt?: string | null;
   rowCount: number;
+  inputSampleJson?: string | null;
   outputSampleJson?: string | null;
   errorMessage?: string | null;
 }

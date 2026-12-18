@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Copy } from '@lucide/svelte';
   import { formatBytes } from '../lib/format';
+  import { nestedText } from '../lib/nestedText';
   import { arrowTabs } from '../lib/arrowTabs';
   import { copyText } from '../lib/notify';
   import { tooltip } from '../lib/tooltip';
@@ -20,10 +21,7 @@
 
   function cell(value: unknown): string {
     if (value === null || value === undefined) return '';
-    if (Array.isArray(value)) return `[${value.length}]`;
-    if (typeof value !== 'object') return String(value);
-    const values = Object.values(value);
-    return values.every((v) => v === null || typeof v !== 'object') ? values.join(' ') : `{${Object.keys(value).join(', ')}}`;
+    return typeof value === 'object' ? nestedText(value) : String(value);
   }
 </script>
 
@@ -67,9 +65,7 @@
         <tbody>
           {#each sample.items as row, i (i)}
             <tr>
-              {#each columns as c (c)}<td title={typeof row[c] === 'object' && row[c] !== null ? JSON.stringify(row[c]) : undefined}>
-                  {cell(row[c])}
-                </td>{/each}
+              {#each columns as c (c)}<td class:nested={typeof row[c] === 'object' && row[c] !== null}>{cell(row[c])}</td>{/each}
             </tr>
           {/each}
         </tbody>
@@ -143,11 +139,17 @@
     overflow: auto;
     margin-top: 8px;
   }
-  td {
+  .data td {
     max-width: 220px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    vertical-align: top;
+  }
+  .data td.nested {
+    max-width: 420px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .files {
     list-style: none;

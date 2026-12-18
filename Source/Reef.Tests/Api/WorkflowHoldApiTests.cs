@@ -1,9 +1,7 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
 using Microsoft.Data.Sqlite;
-using Xunit;
 using static Reef.Tests.Api.TestWorkflows;
 
 namespace Reef.Tests.Api;

@@ -43,6 +43,7 @@ public class WorkflowsMigration(string connectionString)
                 StartedAt TEXT NOT NULL,
                 CompletedAt TEXT NULL,
                 RowCount INTEGER NOT NULL DEFAULT 0,
+                InputSampleJson TEXT NULL,
                 OutputSampleJson TEXT NULL,
                 ErrorMessage TEXT NULL,
                 FOREIGN KEY (WorkflowExecutionId) REFERENCES WorkflowExecutions(Id) ON DELETE CASCADE
@@ -68,6 +69,8 @@ public class WorkflowsMigration(string connectionString)
         var nodeRunColumns = (await conn.QueryAsync("PRAGMA table_info(NodeRuns)")).Select(r => (string)r.name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (!nodeRunColumns.Contains("Iteration"))
             await conn.ExecuteAsync("ALTER TABLE NodeRuns ADD COLUMN Iteration INTEGER NOT NULL DEFAULT 0");
+        if (!nodeRunColumns.Contains("InputSampleJson"))
+            await conn.ExecuteAsync("ALTER TABLE NodeRuns ADD COLUMN InputSampleJson TEXT NULL");
         var deltaColumns = (await conn.QueryAsync("PRAGMA table_info(DeltaSyncState)")).Select(r => (string)r.name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (deltaColumns.Count > 0 && !deltaColumns.Contains("Scope"))
             await ScopeDeltaSyncStateAsync(conn, deltaColumns.Contains("Ulid"));

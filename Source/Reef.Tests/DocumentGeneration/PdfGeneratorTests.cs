@@ -1,6 +1,5 @@
 using FluentAssertions;
 using Reef.Core.DocumentGeneration;
-using Xunit;
 
 namespace Reef.Tests.DocumentGeneration;
 

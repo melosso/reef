@@ -11,7 +11,7 @@ describe('items table', () => {
     expect(screen.getByRole('columnheader', { name: 'nat' })).toBeTruthy();
   });
 
-  it('shortens nested values', () => {
+  it('shows nested values as key value lines', () => {
     const nested: ItemsSample = {
       columns: [],
       items: [{ name: { title: 'Mr', first: 'Alex' }, tags: ['a', 'b'], deep: { a: { b: 1 } } }],
@@ -19,9 +19,8 @@ describe('items table', () => {
       total: 1,
     };
     render(ItemsTable, { outputs: { main: nested }, empty: '' });
-    expect(screen.getByText('Mr Alex')).toBeTruthy();
-    expect(screen.getByText('[2]')).toBeTruthy();
-    expect(screen.getByText('{a}')).toBeTruthy();
+    const cells = screen.getAllByRole('cell').map((c) => c.textContent);
+    expect(cells).toEqual(['title: Mr\nfirst: Alex', '0: a\n1: b', 'a\n  b: 1']);
   });
 
   it('switches to json', async () => {

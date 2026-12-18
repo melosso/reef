@@ -12,6 +12,7 @@
     zoom,
     canUndo,
     canRedo,
+    readonly = false,
     running,
     runHint,
     onadd,
@@ -27,6 +28,7 @@
     zoom: number;
     canUndo: boolean;
     canRedo: boolean;
+    readonly?: boolean;
     running: boolean;
     runHint: string;
     onadd: (type: string) => void;
@@ -36,11 +38,11 @@
     onredo: () => void;
     ontidy: () => void;
     onclose: () => void;
-    register: (toFlow: (p: XYPosition) => XYPosition, reveal: (id: string, panel: number) => void) => void;
+    register: (toFlow: (p: XYPosition) => XYPosition, reveal: (id: string, panel: number) => void, fit: () => void) => void;
   } = $props();
 
   const flow = useSvelteFlow();
-  let menu: HTMLElement;
+  let menu = $state<HTMLElement>();
   let filter = $state('');
   let active = $state(0);
   let search = $state<HTMLInputElement>();
@@ -52,7 +54,7 @@
 
   function pick(type: string) {
     onadd(type);
-    menu.hidePopover();
+    menu?.hidePopover();
   }
 
   function onsearchkey(e: KeyboardEvent) {
@@ -88,7 +90,14 @@
   const showMap = $derived(initialized.current && flow.getNodes().length > 8);
   let fitted = false;
 
-  onMount(() => register((p) => flow.screenToFlowPosition(p), reveal));
+  onMount(() =>
+    register(
+      (p) => flow.screenToFlowPosition(p),
+      reveal,
+      () =>
+        flow.fitView({ padding: { top: '150px', right: '48px', bottom: '32px', left: '96px' }, maxZoom: 1, minZoom: 0.3, duration: 200 }),
+    ),
+  );
 
   $effect(() => {
     if (!initialized.current || fitted) return;
@@ -133,87 +142,87 @@
     >
       {Math.round(zoom * 100)}%
     </button>
-    <button
-      type="button"
-      class="tb icon"
-      aria-label="Tidy up"
-      use:tooltip={'Tidy up'}
-      onclick={() => {
-        ontidy();
-        setTimeout(() => flow.fitView({ padding: '48px', maxZoom: 1, minZoom: 0.4, duration: 200 }), 50);
+    {#if !readonly}<button
+        type="button"
+        class="tb icon"
+        aria-label="Tidy up"
+        use:tooltip={'Tidy up'}
+        onclick={() => {
+          ontidy();
+          setTimeout(() => flow.fitView({ padding: '48px', maxZoom: 1, minZoom: 0.4, duration: 200 }), 50);
+        }}
+      >
+        <Network size={15} />
+      </button>{/if}
+  </div>
+</Panel>
+{#if !readonly}<Panel position="bottom-center">
+    <div class="bar" role="toolbar" aria-label="Canvas">
+      <button type="button" class="add" popovertarget={PALETTE_ID} use:tooltip={'Add step (/)'}><Plus size={14} />Add step</button>
+      <button type="button" class="tb icon" aria-label="Add note" use:tooltip={'Add note (Shift S)'} onclick={onnote}>
+        <StickyNote size={15} />
+      </button>
+      <span class="sep" aria-hidden="true"></span>
+      <button type="button" class="tb icon" aria-label="Undo" disabled={!canUndo} use:tooltip={'Undo (Ctrl Z)'} onclick={onundo}>
+        <Undo2 size={15} />
+      </button>
+      <button type="button" class="tb icon" aria-label="Redo" disabled={!canRedo} use:tooltip={'Redo (Ctrl Shift Z)'} onclick={onredo}>
+        <Redo2 size={15} />
+      </button>
+      <span class="sep" aria-hidden="true"></span>
+      <button type="button" class="tb run" aria-busy={running} disabled={running} use:tooltip={runHint} onclick={onrun}>
+        <Play size={14} />Run workflow
+      </button>
+    </div>
+    <div
+      id={PALETTE_ID}
+      popover
+      bind:this={menu}
+      class="menu"
+      aria-label="Steps"
+      ontoggle={(e) => {
+        if ((e as ToggleEvent).newState === 'closed') onclose();
+        else {
+          filter = '';
+          active = 0;
+          search?.focus();
+        }
       }}
     >
-      <Network size={15} />
-    </button>
-  </div>
-</Panel>
-<Panel position="bottom-center">
-  <div class="bar" role="toolbar" aria-label="Canvas">
-    <button type="button" class="add" popovertarget={PALETTE_ID} use:tooltip={'Add step (/)'}><Plus size={14} />Add step</button>
-    <button type="button" class="tb icon" aria-label="Add note" use:tooltip={'Add note (Shift S)'} onclick={onnote}>
-      <StickyNote size={15} />
-    </button>
-    <span class="sep" aria-hidden="true"></span>
-    <button type="button" class="tb icon" aria-label="Undo" disabled={!canUndo} use:tooltip={'Undo (Ctrl Z)'} onclick={onundo}>
-      <Undo2 size={15} />
-    </button>
-    <button type="button" class="tb icon" aria-label="Redo" disabled={!canRedo} use:tooltip={'Redo (Ctrl Shift Z)'} onclick={onredo}>
-      <Redo2 size={15} />
-    </button>
-    <span class="sep" aria-hidden="true"></span>
-    <button type="button" class="tb run" aria-busy={running} disabled={running} use:tooltip={runHint} onclick={onrun}>
-      <Play size={14} />Run workflow
-    </button>
-  </div>
-  <div
-    id={PALETTE_ID}
-    popover
-    bind:this={menu}
-    class="menu"
-    aria-label="Steps"
-    ontoggle={(e) => {
-      if ((e as ToggleEvent).newState === 'closed') onclose();
-      else {
-        filter = '';
-        active = 0;
-        search?.focus();
-      }
-    }}
-  >
-    <input
-      bind:this={search}
-      bind:value={filter}
-      type="search"
-      class="filter"
-      placeholder="Find a step"
-      aria-label="Find a step"
-      oninput={() => (active = 0)}
-      onkeydown={onsearchkey}
-    />
-    {#if !flat.length}<p class="none">No match</p>{/if}
-    {#each groups as group (group.name)}
-      <h2>{group.name}</h2>
-      {#each group.nodes as def (def.type)}
-        {@const Icon = stepIcon(def.icon)}
-        <button
-          type="button"
-          draggable="true"
-          class:active={flat[active]?.type === def.type}
-          onmouseenter={() => (active = flat.findIndex((f) => f.type === def.type))}
-          use:tooltip={{ text: def.tooltip, placement: 'right' }}
-          ondragstart={(e) => {
-            e.dataTransfer?.setData('application/x-reef-node', def.type);
-            if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy';
-            menu.hidePopover();
-          }}
-          onclick={() => pick(def.type)}
-        >
-          <Icon size={15} />{def.label}
-        </button>
+      <input
+        bind:this={search}
+        bind:value={filter}
+        type="search"
+        class="filter"
+        placeholder="Find a step"
+        aria-label="Find a step"
+        oninput={() => (active = 0)}
+        onkeydown={onsearchkey}
+      />
+      {#if !flat.length}<p class="none">No match</p>{/if}
+      {#each groups as group (group.name)}
+        <h2>{group.name}</h2>
+        {#each group.nodes as def (def.type)}
+          {@const Icon = stepIcon(def.icon)}
+          <button
+            type="button"
+            draggable="true"
+            class:active={flat[active]?.type === def.type}
+            onmouseenter={() => (active = flat.findIndex((f) => f.type === def.type))}
+            use:tooltip={{ text: def.tooltip, placement: 'right' }}
+            ondragstart={(e) => {
+              e.dataTransfer?.setData('application/x-reef-node', def.type);
+              if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy';
+              menu?.hidePopover();
+            }}
+            onclick={() => pick(def.type)}
+          >
+            <Icon size={15} />{def.label}
+          </button>
+        {/each}
       {/each}
-    {/each}
-  </div>
-</Panel>
+    </div>
+  </Panel>{/if}
 
 <style>
   .bar {
