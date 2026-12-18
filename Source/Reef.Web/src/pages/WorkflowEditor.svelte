@@ -1,13 +1,12 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { Background, BackgroundVariant, Panel, SvelteFlow, type Connection, type Edge, type Node, type XYPosition } from '@xyflow/svelte';
-  import { Play, Settings2 } from '@lucide/svelte';
+  import { Settings2 } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
   import { api, ApiError, type FieldError } from '../lib/api';
   import { confirm } from '../lib/confirm.svelte';
   import { connection } from '../lib/connectivity.svelte';
   import { notify } from '../lib/notify';
-  import { formatDateTime } from '../lib/format';
   import { match, navigate, route, setLeaveGuard, setQuery } from '../lib/router.svelte';
   import { remember } from '../lib/recent.svelte';
   import { tooltip } from '../lib/tooltip';
@@ -24,13 +23,16 @@
   import WorkflowEdgeLine from '../workflow/WorkflowEdgeLine.svelte';
   import WorkflowNodeCard from '../workflow/WorkflowNodeCard.svelte';
   import WorkflowToolbar from '../workflow/WorkflowToolbar.svelte';
+  import RunList from '../workflow/RunList.svelte';
+  import RunLogs from '../workflow/RunLogs.svelte';
+  import StickyNote from '../workflow/StickyNote.svelte';
   import { History, lastPass, nextId, outputsOf, PALETTE_ID, stepTitle, tidy } from '../workflow/graph';
 
   const params = $derived(match('/workflows/:id', route.path) ?? {});
   const isNew = $derived(params.id === 'new');
   const CARD_WIDTH = 220;
   const GAP = 80;
-  const nodeTypes = { card: WorkflowNodeCard };
+  const nodeTypes = { card: WorkflowNodeCard, note: StickyNote };
   const edgeTypes = { line: WorkflowEdgeLine };
 
   let catalog = $state<WorkflowNodeDefinition[]>([]);
@@ -47,6 +49,12 @@
   let errors = $state<FieldError[]>([]);
   let zoom = $state(1);
   let insertAt = $state<string | null>(null);
+  let appendFrom = $state<{ node: string; port: string } | null>(null);
+  let selectedNote = $state<string | null>(null);
+  let testRequest = $state<{ id: string; n: number } | null>(null);
+  let logsOpen = $state(false);
+  const view = $derived(route.query.get('view') === 'executions' ? 'executions' : 'editor');
+  const pinnedRun = $derived(route.query.get('run'));
   let nodes = $state.raw<Node[]>([]);
   let edges = $state.raw<Edge[]>([]);
   let toFlow: ((p: XYPosition) => XYPosition) | null = null;
@@ -136,6 +144,11 @@
     run = list[0] ? await api.get<WorkflowExecution>(`/api/workflow-executions/${list[0].id}`).catch(() => null) : null;
   }
 
+  $effect(() => {
+    void pinnedRun;
+    if (untrack(() => doc?.id)) untrack(loadRun).then(() => revision++);
+  });
+
   async function showLatest() {
     setQuery('run', null);
     await loadRun();
@@ -174,7 +187,29 @@
         .map((n) => n.id),
     );
     const stale = !!run && (dirty || (doc.version ?? 0) > run.workflowVersion);
-    nodes = doc.nodes.map((n) => {
+    const notes = (doc.notes ?? []).map((note) => ({
+      id: note.id,
+      type: 'note',
+      position: { x: note.x, y: note.y },
+      width: note.width,
+      height: note.height,
+      zIndex: -1,
+      selected: note.id === selectedNote,
+      deletable: false,
+      data: {
+        text: note.text,
+        onedit: (text: string) => {
+          note.text = text;
+          changed(`${note.id}:text`);
+        },
+        onresize: (size: { x: number; y: number; width: number; height: number }) => {
+          Object.assign(note, size);
+          changed();
+        },
+        onremove: () => removeNote(note.id),
+      },
+    }));
+    const cards = doc.nodes.map((n) => {
       const def = definition(n.type);
       const pass = run ? lastPass(run.nodes, n.id) : undefined;
       const count = run?.nodes.filter((r) => r.nodeId === n.id).length ?? 0;
@@ -207,9 +242,18 @@
             : '',
           error: pass?.errorMessage ?? null,
           stale: !!pass && stale,
+          disabled: !!n.disabled,
+          open: def ? outputsOf(def, n.config).filter((p) => !doc!.edges.some((e) => e.from === n.id && e.fromPort === p)) : [],
+          canRun: !!def?.inputs.length,
+          run: () => runStep(n.id),
+          toggle: () => toggleNode(n.id),
+          duplicate: () => duplicate(n.id),
+          remove: () => removeNode(n.id),
+          append: (port: string) => openAppend(n.id, port),
         },
       };
     });
+    nodes = [...notes, ...cards];
     edges = doc.edges.map((e) => ({
       id: edgeId(e),
       type: 'line',
@@ -244,6 +288,7 @@
 
   function select(id: string | null) {
     selected = id;
+    selectedNote = null;
     selectedEdge = null;
     panel = id ? 'node' : 'closed';
     if (id) reveal?.(id, parseInt(getComputedStyle(document.documentElement).getPropertyValue('--inspector')));
@@ -260,10 +305,11 @@
     if (!def) return;
     const id = nextId(type, doc);
     const split = insertAt ? doc.edges.find((e) => edgeId(e) === insertAt) : undefined;
+    const source = appendFrom && doc.nodes.find((n) => n.id === appendFrom!.node);
     const from = split && doc.nodes.find((n) => n.id === split.from);
     const to = split && doc.nodes.find((n) => n.id === split.to);
     const right = doc.nodes.reduce((max, n) => Math.max(max, n.x), -CARD_WIDTH);
-    let position = at ?? { x: right + CARD_WIDTH + GAP, y: 160 };
+    let position = at ?? (source ? { x: source.x + CARD_WIDTH + GAP, y: source.y } : { x: right + CARD_WIDTH + GAP, y: 160 });
     if (from && to) {
       position = { x: from.x + CARD_WIDTH + GAP, y: to.y };
       const room = position.x + CARD_WIDTH + GAP - to.x;
@@ -275,9 +321,68 @@
       if (def.inputs.length) doc.edges.push({ from: split.from, fromPort: split.fromPort, to: id, toPort: def.inputs[0] });
       if (def.outputs.length) doc.edges.push({ from: id, fromPort: def.outputs[0], to: split.to, toPort: split.toPort });
     }
+    if (source && appendFrom && def.inputs.length)
+      doc.edges.push({ from: source.id, fromPort: appendFrom.port, to: id, toPort: def.inputs[0] });
     insertAt = null;
+    appendFrom = null;
     changed();
     select(id);
+  }
+
+  function openAppend(node: string, port: string) {
+    appendFrom = { node, port };
+    insertAt = null;
+    document.getElementById(PALETTE_ID)?.showPopover();
+  }
+
+  function runStep(id: string) {
+    select(id);
+    testRequest = { id, n: (testRequest?.n ?? 0) + 1 };
+  }
+
+  function toggleNode(id: string) {
+    const node = doc?.nodes.find((n) => n.id === id);
+    if (!node || definition(node.type)?.group === 'Triggers') return;
+    node.disabled = !node.disabled;
+    changed();
+  }
+
+  function duplicate(id: string) {
+    const node = doc?.nodes.find((n) => n.id === id);
+    if (!doc || !node) return;
+    const copy: WorkflowNode = { ...$state.snapshot(node), id: nextId(node.type, doc), x: node.x + 40, y: node.y + 40 };
+    if (copy.name) copy.name = `${copy.name} copy`;
+    doc.nodes.push(copy);
+    changed();
+    select(copy.id);
+  }
+
+  function addNote() {
+    if (!doc) return;
+    const pane = document.querySelector('.canvas')?.getBoundingClientRect();
+    const center = toFlow && pane ? toFlow({ x: pane.left + pane.width / 2, y: pane.top + pane.height / 3 }) : { x: 0, y: 0 };
+    const notes = (doc.notes ??= []);
+    let n = notes.length + 1;
+    while (notes.some((x) => x.id === `note${n}`)) n++;
+    notes.push({
+      id: `note${n}`,
+      x: Math.round((center.x - 120) / 8) * 8,
+      y: Math.round((center.y - 80) / 8) * 8,
+      width: 240,
+      height: 160,
+      text: '',
+    });
+    changed();
+    select(null);
+    selectedNote = `note${n}`;
+  }
+
+  function removeNote(id: string) {
+    if (!doc?.notes) return;
+    doc.notes = doc.notes.filter((n) => n.id !== id);
+    selectedNote = null;
+    notify.info('Note deleted', { key: 'note-delete', action: { label: 'Undo', onClick: undo } });
+    changed();
   }
 
   function openInsert(id: string) {
@@ -392,6 +497,19 @@
       document.getElementById(PALETTE_ID)?.showPopover();
       return;
     }
+    if (e.shiftKey && !mod && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      addNote();
+      return;
+    }
+    if (!mod && !e.shiftKey && e.key.toLowerCase() === 'l') {
+      logsOpen = !logsOpen;
+      return;
+    }
+    if (!mod && !e.shiftKey && e.key.toLowerCase() === 'd' && selected) {
+      toggleNode(selected);
+      return;
+    }
     if (mod && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       if (e.shiftKey) redo();
@@ -400,8 +518,11 @@
       e.preventDefault();
       redo();
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
-      const picked = nodes.filter((n) => n.selected).map((n) => n.id);
-      if (picked.length > 1 || selected) {
+      const picked = nodes.filter((n) => n.selected && n.type === 'card').map((n) => n.id);
+      if (selectedNote) {
+        e.preventDefault();
+        removeNote(selectedNote);
+      } else if (picked.length > 1 || selected) {
         e.preventDefault();
         removeNode(...(picked.length > 1 ? picked : [selected!]));
       } else if (selectedEdge) {
@@ -410,6 +531,7 @@
       }
     } else if (e.key === 'Escape') {
       if (panel !== 'closed') close();
+      selectedNote = null;
       nodes = nodes.map((n) => (n.selected ? { ...n, selected: false } : n));
     }
   }
@@ -480,16 +602,6 @@
     {/if}
     <button
       type="button"
-      class="btn"
-      aria-busy={running}
-      disabled={running || saving}
-      use:tooltip={dirty ? 'Save and run from the manual trigger' : 'Run from the manual trigger'}
-      onclick={runNow}
-    >
-      <Play size={14} />Run
-    </button>
-    <button
-      type="button"
       class="btn primary"
       aria-busy={saving}
       disabled={!dirty || saving}
@@ -500,8 +612,13 @@
     </button>
   {/snippet}
 
-  <div class="editor">
+  <div class="editor" style:--logs={logsOpen ? '240px' : '37px'} style:--runs={view === 'executions' ? '280px' : '0px'}>
     {#if doc && catalog.length}
+      {#if view === 'executions' && doc.id}
+        <div class="runlist">
+          <RunList workflowId={doc.id} current={pinnedRun} onpick={(id) => setQuery('run', id)} ondebug={() => setQuery('view', null)} />
+        </div>
+      {/if}
       <div
         class="canvas"
         class:inset={panel !== 'closed'}
@@ -529,7 +646,11 @@
           proOptions={{ hideAttribution: true }}
           onconnect={connect}
           onnodeclick={({ node, event }) => {
-            if (!(event.shiftKey || event.ctrlKey || event.metaKey)) select(node.id);
+            if (node.type === 'note') {
+              select(null);
+              selectedNote = node.id;
+              revision++;
+            } else if (!(event.shiftKey || event.ctrlKey || event.metaKey)) select(node.id);
           }}
           onedgeclick={({ edge }) => {
             selectedEdge = edge.id;
@@ -539,13 +660,14 @@
           }}
           onpaneclick={() => {
             selectedEdge = null;
+            selectedNote = null;
             if (panel === 'node') close();
             revision++;
           }}
           onnodedragstop={({ nodes: moved }) => {
             let moves = false;
             for (const m of moved) {
-              const target = doc!.nodes.find((n) => n.id === m.id);
+              const target = doc!.nodes.find((n) => n.id === m.id) ?? doc!.notes?.find((n) => n.id === m.id);
               // Snapping alone is no move
               if (target && (Math.abs(target.x - m.position.x) >= 8 || Math.abs(target.y - m.position.y) >= 8)) {
                 target.x = m.position.x;
@@ -557,11 +679,13 @@
           }}
           onmove={(_, viewport) => (zoom = viewport.zoom)}
         >
-          {#if run && route.query.get('run') === run.id}
+          {#if doc.id}
             <Panel position="top-center">
-              <div class="pinned" role="status">
-                Run from {formatDateTime(run.startedAt)}
-                <button type="button" class="btn ghost" onclick={showLatest}>Latest run</button>
+              <div class="views" role="tablist" aria-label="Workflow views">
+                <button type="button" role="tab" aria-selected={view === 'editor'} onclick={() => setQuery('view', null)}>Editor</button>
+                <button type="button" role="tab" aria-selected={view === 'executions'} onclick={() => setQuery('view', 'executions')}>
+                  Executions
+                </button>
               </div>
             </Panel>
           {/if}
@@ -569,6 +693,10 @@
           <WorkflowToolbar
             {catalog}
             {zoom}
+            {running}
+            runHint={dirty ? 'Save and run from the manual trigger' : 'Run from the manual trigger'}
+            onnote={addNote}
+            onrun={runNow}
             canUndo={revision >= 0 && history.canUndo}
             canRedo={revision >= 0 && history.canRedo}
             onadd={addNode}
@@ -578,7 +706,11 @@
               tidy(doc!);
               changed();
             }}
-            onclose={() => setTimeout(() => (insertAt = null))}
+            onclose={() =>
+              setTimeout(() => {
+                insertAt = null;
+                appendFrom = null;
+              })}
             register={(t, r) => {
               toFlow = t;
               reveal = r;
@@ -587,6 +719,19 @@
         </SvelteFlow>
       </div>
 
+      <div class="logbar" class:inset={panel !== 'closed'}>
+        <RunLogs
+          {run}
+          pinned={!!run && pinnedRun === run.id}
+          bind:open={logsOpen}
+          titleOf={(id) => {
+            const n = doc!.nodes.find((x) => x.id === id);
+            return n ? titleOf(n) : id;
+          }}
+          onselect={(id) => doc!.nodes.some((n) => n.id === id) && select(id)}
+          onlatest={showLatest}
+        />
+      </div>
       {#if panel === 'node' && selectedNode && selectedDef}
         <NodeInspector
           workflow={doc}
@@ -596,6 +741,7 @@
           {errors}
           {run}
           {dirty}
+          {testRequest}
           onchange={(key) => onfieldchange(selectedNode!.id, key)}
           onrename={(value) => {
             selectedNode!.name = value || null;
@@ -629,21 +775,50 @@
   }
   .canvas {
     position: absolute;
-    inset: 0;
+    inset: 0 0 var(--logs) var(--runs);
   }
-  .canvas.inset {
+  .canvas.inset,
+  .logbar.inset {
     right: var(--inspector);
   }
-  .pinned {
+  .runlist {
+    position: absolute;
+    inset: 0 auto var(--logs) 0;
     display: flex;
-    white-space: nowrap;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 4px 4px 12px;
+  }
+  .logbar {
+    position: absolute;
+    inset: auto 0 0 0;
+    height: var(--logs);
+    display: flex;
+    flex-direction: column;
+  }
+  .logbar > :global(*) {
+    flex: 1;
+  }
+  .views {
+    display: flex;
+    gap: 2px;
+    padding: 3px;
     background: var(--surface);
     border: 1px solid var(--line-strong);
-    border-radius: 4px;
+    border-radius: var(--radius);
     box-shadow: 0 2px 8px var(--shadow);
+  }
+  .views button {
+    padding: 5px 12px;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: var(--soft);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .views button[aria-selected='true'] {
+    background: var(--hover);
+    color: var(--ink);
+    font-weight: 500;
   }
   .check {
     display: flex;

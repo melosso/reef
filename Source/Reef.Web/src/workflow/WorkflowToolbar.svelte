@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { MiniMap, Panel, useNodesInitialized, useSvelteFlow, type XYPosition } from '@xyflow/svelte';
-  import { Maximize, Network, Plus, Redo2, Undo2 } from '@lucide/svelte';
+  import { Maximize, Network, Play, Plus, Redo2, StickyNote, Undo2, ZoomIn, ZoomOut } from '@lucide/svelte';
   import { tooltip } from '../lib/tooltip';
   import { stepIcon } from '../editor/icons';
   import type { WorkflowNodeDefinition } from '../models/WorkflowNodeDefinition';
@@ -12,7 +12,11 @@
     zoom,
     canUndo,
     canRedo,
+    running,
+    runHint,
     onadd,
+    onnote,
+    onrun,
     onundo,
     onredo,
     ontidy,
@@ -23,7 +27,11 @@
     zoom: number;
     canUndo: boolean;
     canRedo: boolean;
+    running: boolean;
+    runHint: string;
     onadd: (type: string) => void;
+    onnote: () => void;
+    onrun: () => void;
     onundo: () => void;
     onredo: () => void;
     ontidy: () => void;
@@ -99,18 +107,32 @@
   });
 </script>
 
-{#if catalog.length && showMap}<MiniMap position="bottom-left" pannable zoomable ariaLabel="Overview" />{/if}
-<Panel position="bottom-center">
-  <div class="bar" role="toolbar" aria-label="Canvas">
-    <button type="button" class="add" popovertarget={PALETTE_ID} use:tooltip={'Add step (/)'}><Plus size={14} />Add step</button>
-    <span class="sep" aria-hidden="true"></span>
-    <button type="button" class="tb icon" aria-label="Undo" disabled={!canUndo} use:tooltip={'Undo (Ctrl Z)'} onclick={onundo}>
-      <Undo2 size={15} />
+{#if catalog.length && showMap}<MiniMap position="bottom-right" pannable zoomable ariaLabel="Overview" />{/if}
+<Panel position="bottom-left">
+  <div class="bar column" role="toolbar" aria-label="Zoom" aria-orientation="vertical">
+    <button
+      type="button"
+      class="tb icon"
+      aria-label="Fit"
+      use:tooltip={'Fit'}
+      onclick={() => flow.fitView({ padding: '48px', maxZoom: 1, minZoom: 0.4, duration: 200 })}
+    >
+      <Maximize size={15} />
     </button>
-    <button type="button" class="tb icon" aria-label="Redo" disabled={!canRedo} use:tooltip={'Redo (Ctrl Shift Z)'} onclick={onredo}>
-      <Redo2 size={15} />
+    <button type="button" class="tb icon" aria-label="Zoom in" use:tooltip={'Zoom in'} onclick={() => flow.zoomIn({ duration: 150 })}>
+      <ZoomIn size={15} />
     </button>
-    <span class="sep" aria-hidden="true"></span>
+    <button type="button" class="tb icon" aria-label="Zoom out" use:tooltip={'Zoom out'} onclick={() => flow.zoomOut({ duration: 150 })}>
+      <ZoomOut size={15} />
+    </button>
+    <button
+      type="button"
+      class="tb num"
+      use:tooltip={'Reset zoom to 100%'}
+      onclick={() => flow.setViewport({ ...flow.getViewport(), zoom: 1 }, { duration: 200 })}
+    >
+      {Math.round(zoom * 100)}%
+    </button>
     <button
       type="button"
       class="tb icon"
@@ -123,22 +145,24 @@
     >
       <Network size={15} />
     </button>
-    <button
-      type="button"
-      class="tb icon"
-      aria-label="Fit"
-      use:tooltip={'Fit'}
-      onclick={() => flow.fitView({ padding: '48px', maxZoom: 1, minZoom: 0.4, duration: 200 })}
-    >
-      <Maximize size={15} />
+  </div>
+</Panel>
+<Panel position="bottom-center">
+  <div class="bar" role="toolbar" aria-label="Canvas">
+    <button type="button" class="add" popovertarget={PALETTE_ID} use:tooltip={'Add step (/)'}><Plus size={14} />Add step</button>
+    <button type="button" class="tb icon" aria-label="Add note" use:tooltip={'Add note (Shift S)'} onclick={onnote}>
+      <StickyNote size={15} />
     </button>
-    <button
-      type="button"
-      class="tb num"
-      use:tooltip={'Reset zoom to 100%'}
-      onclick={() => flow.setViewport({ ...flow.getViewport(), zoom: 1 }, { duration: 200 })}
-    >
-      {Math.round(zoom * 100)}%
+    <span class="sep" aria-hidden="true"></span>
+    <button type="button" class="tb icon" aria-label="Undo" disabled={!canUndo} use:tooltip={'Undo (Ctrl Z)'} onclick={onundo}>
+      <Undo2 size={15} />
+    </button>
+    <button type="button" class="tb icon" aria-label="Redo" disabled={!canRedo} use:tooltip={'Redo (Ctrl Shift Z)'} onclick={onredo}>
+      <Redo2 size={15} />
+    </button>
+    <span class="sep" aria-hidden="true"></span>
+    <button type="button" class="tb run" aria-busy={running} disabled={running} use:tooltip={runHint} onclick={onrun}>
+      <Play size={14} />Run workflow
     </button>
   </div>
   <div
@@ -202,6 +226,13 @@
     border-radius: var(--radius);
     box-shadow: 0 2px 8px var(--shadow);
   }
+  .column {
+    flex-direction: column;
+  }
+  .column .num {
+    padding: 0 2px;
+    font-size: 11px;
+  }
   .add {
     anchor-name: --workflow-add;
     white-space: nowrap;
@@ -233,6 +264,11 @@
   }
   .tb.icon {
     padding: 7px;
+  }
+  .tb.run {
+    gap: 6px;
+    color: var(--ink);
+    font-weight: 500;
   }
   .tb.num {
     font-family: var(--mono);

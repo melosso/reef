@@ -5,4 +5,5 @@ export interface WorkflowNode {
   x: number;
   y: number;
   config: Record<string, unknown>;
+  disabled?: boolean;
 }

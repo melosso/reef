@@ -11,6 +11,8 @@
   --hover: #eceff3;
   --dot: #cdd4df;
   --edge: #9aa6ba;
+  --note: #fbf3d5;
+  --note-line: #e8d9a0;
   --accent: #0f766e;
   --on-accent: #ffffff;
   --accent-soft: #e6f2f1;
@@ -38,6 +40,8 @@
     --hover: #1e2633;
     --dot: #2a3342;
     --edge: #556178;
+    --note: #2e2a1c;
+    --note-line: #4a4329;
     --accent: #5eead4;
     --on-accent: #06201d;
     --accent-soft: #12302d;
@@ -62,6 +66,8 @@
   --hover: #1e2633;
   --dot: #2a3342;
   --edge: #556178;
+  --note: #2e2a1c;
+  --note-line: #4a4329;
   --accent: #5eead4;
   --on-accent: #06201d;
   --accent-soft: #12302d;

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Handle, Position, type NodeProps } from '@xyflow/svelte';
+  import { Copy, Play, Plus, Power, Trash2 } from '@lucide/svelte';
   import StatusMark, { type StatusKind } from '../components/StatusMark.svelte';
   import { tooltip } from '../lib/tooltip';
   import { stepIcon } from '../editor/icons';
@@ -18,6 +19,14 @@
     result: string;
     error: string | null;
     stale: boolean;
+    disabled: boolean;
+    open: string[];
+    canRun: boolean;
+    run: () => void;
+    toggle: () => void;
+    duplicate: () => void;
+    remove: () => void;
+    append: (port: string) => void;
   }
 
   let { data, selected }: NodeProps = $props();
@@ -33,8 +42,44 @@
   class:failed={card.status === 'err' && !card.stale}
   class:trigger={card.trigger}
   class:named={card.named}
+  class:off={card.disabled}
   aria-invalid={card.invalid ? 'true' : undefined}
 >
+  <div class="actions nodrag" role="toolbar" aria-label="Step actions">
+    {#if card.canRun}
+      <button
+        type="button"
+        aria-label="Run step"
+        use:tooltip={'Run this step with its input rows'}
+        onclick={(e) => (e.stopPropagation(), card.run())}
+      >
+        <Play size={13} />
+      </button>
+    {/if}
+    {#if !card.trigger}
+      <button
+        type="button"
+        aria-label={card.disabled ? 'Turn on' : 'Turn off'}
+        aria-pressed={card.disabled}
+        use:tooltip={card.disabled ? 'Turn on (D)' : 'Turn off, rows pass through (D)'}
+        onclick={(e) => (e.stopPropagation(), card.toggle())}
+      >
+        <Power size={13} />
+      </button>
+    {/if}
+    <button type="button" aria-label="Duplicate" use:tooltip={'Duplicate'} onclick={(e) => (e.stopPropagation(), card.duplicate())}>
+      <Copy size={13} />
+    </button>
+    <button
+      type="button"
+      class="danger"
+      aria-label="Delete"
+      use:tooltip={'Delete (Del)'}
+      onclick={(e) => (e.stopPropagation(), card.remove())}
+    >
+      <Trash2 size={13} />
+    </button>
+  </div>
   {#each card.inputs as port, i (port)}
     <Handle type="target" position={Position.Left} id={port} style="top: {offset(i, card.inputs.length)}" />
     {#if card.inputs.length > 1}<span class="port in" style="top: {offset(i, card.inputs.length)}">{port}</span>{/if}
@@ -42,6 +87,7 @@
   <div class="head">
     <span class="icon"><Icon size={16} strokeWidth={1.75} /></span>
     <span class="title">{card.name}</span>
+    {#if card.disabled}<span class="flag">Off</span>{/if}
     {#if card.status && !card.result}<StatusMark kind={card.status} />{/if}
   </div>
   {#if card.summary}<div class="body">{card.summary}</div>{/if}
@@ -53,7 +99,22 @@
   {/if}
   {#each card.outputs as port, i (port)}
     <Handle type="source" position={Position.Right} id={port} style="top: {offset(i, card.outputs.length)}" />
-    {#if card.outputs.length > 1}<span class="port out" style="top: {offset(i, card.outputs.length)}">{port}</span>{/if}
+    {#if card.outputs.length > 1 || card.open.includes(port)}
+      <span class="port out" style="top: {offset(i, card.outputs.length)}">
+        {#if card.outputs.length > 1}{port}{/if}
+        {#if card.open.includes(port)}
+          <button
+            type="button"
+            class="append nodrag"
+            aria-label="Add a step after {port}"
+            use:tooltip={'Add a step here'}
+            onclick={(e) => (e.stopPropagation(), card.append(port))}
+          >
+            <Plus size={12} />
+          </button>
+        {/if}
+      </span>
+    {/if}
   {/each}
 </div>
 
@@ -135,11 +196,72 @@
   }
   .port {
     position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 6px;
     transform: translateY(-50%);
     font-size: 11px;
     color: var(--muted);
     pointer-events: none;
     white-space: nowrap;
+  }
+  .append {
+    pointer-events: auto;
+    display: inline-flex;
+    padding: 2px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--soft);
+    cursor: pointer;
+  }
+  .append:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .actions {
+    position: absolute;
+    bottom: 100%;
+    right: 0;
+    display: none;
+    gap: 2px;
+    padding-bottom: 6px;
+    cursor: default;
+  }
+  .card:hover .actions,
+  .card:focus-within .actions,
+  .card.selected .actions {
+    display: flex;
+  }
+  .actions button {
+    display: inline-flex;
+    padding: 5px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--soft);
+    cursor: pointer;
+  }
+  .actions button:hover {
+    color: var(--ink);
+    border-color: var(--edge);
+  }
+  .actions button.danger:hover {
+    color: var(--err);
+  }
+  .actions button[aria-pressed='true'] {
+    color: var(--accent);
+  }
+  .off .head,
+  .off .body {
+    opacity: 0.5;
+  }
+  .off {
+    border-style: dashed;
+  }
+  .flag {
+    font-size: 11px;
+    color: var(--muted);
   }
   .port.out {
     left: calc(100% + 10px);

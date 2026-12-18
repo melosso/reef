@@ -30,6 +30,7 @@
     errors,
     run,
     dirty,
+    testRequest,
     onchange,
     onrename,
     onremove,
@@ -45,6 +46,7 @@
     errors: FieldError[];
     run: WorkflowExecution | null;
     dirty: boolean;
+    testRequest: { id: string; n: number } | null;
     onchange: (key: string) => void;
     onrename: (name: string) => void;
     onremove: () => void;
@@ -133,6 +135,17 @@
   }
 
   const errorFor = (key: string) => errors.find((e) => e.nodeId === node.id && e.field === key)?.message;
+
+  let handled = 0;
+  $effect(() => {
+    const request = testRequest;
+    if (!request || request.n === handled || request.id !== node.id) return;
+    handled = request.n;
+    untrack(() => {
+      if (testBlocked) notify.warning(testBlocked, { key: 'node-test' });
+      else if (!testing) runTest();
+    });
+  });
 
   async function runTest() {
     testing = true;
@@ -299,7 +312,7 @@
           class="btn"
           aria-busy={testing}
           disabled={!!testBlocked || testing}
-          use:tooltip={testBlocked ?? 'Run this step alone with its input rows'}
+          use:tooltip={testBlocked ?? 'Run this step with current input'}
           onclick={runTest}
         >
           <FlaskConical size={14} />Test step
