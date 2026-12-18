@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Reef.Core.Workflows.Models;
@@ -14,7 +15,8 @@ public class WorkflowHold
     public string StepName { get; set; } = "";
     public int RowCount { get; set; }
     [JsonIgnore]
-    public string? ApproverRoles { get; set; }
+    public string RequestJson { get; set; } = "{}";
+    public ApprovalRequest Request => JsonSerializer.Deserialize<ApprovalRequest>(RequestJson, JsonSerializerOptions.Web) ?? new();
     public string Status { get; set; } = WorkflowHoldStatus.Pending;
     public DateTime CreatedAt { get; set; }
     public string? DecidedBy { get; set; }

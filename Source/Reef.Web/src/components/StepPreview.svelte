@@ -11,17 +11,22 @@
 
 <article class="preview">
   <header>
-    <h2>{hold.stepName}</h2>
+    <h2>{hold.request.title}</h2>
     {#if hold.status === 'Pending'}
       <div class="actions">
-        <button type="button" class="btn danger" disabled={busy} onclick={() => ondecide(false)}>Reject</button>
-        <button type="button" class="btn primary" disabled={busy} onclick={() => ondecide(true)}>Approve</button>
+        {#if hold.request.allowReject}
+          <button type="button" class="btn danger" disabled={busy} onclick={() => ondecide(false)}>{hold.request.rejectLabel}</button>
+        {/if}
+        <button type="button" class="btn primary" disabled={busy} onclick={() => ondecide(true)}>{hold.request.approveLabel}</button>
       </div>
     {/if}
   </header>
+  {#if hold.request.message}<p class="message">{hold.request.message}</p>{/if}
   <dl class="meta">
     <dt>Workflow</dt>
     <dd><a href="/workflows/{hold.workflowId}">{hold.workflowName ?? 'Deleted workflow'}</a></dd>
+    <dt>Step</dt>
+    <dd>{hold.stepName}</dd>
     <dt>Run</dt>
     <dd>
       <a href="/executions/{hold.workflowExecutionId}">
@@ -78,6 +83,11 @@
   }
   dd {
     margin: 0;
+  }
+  .message {
+    margin: 0;
+    white-space: pre-wrap;
+    max-width: 72ch;
   }
   .rows {
     flex: 1;

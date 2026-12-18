@@ -55,7 +55,7 @@ public class WorkflowsMigration(string connectionString)
                 NodeId TEXT NOT NULL,
                 StepName TEXT NOT NULL,
                 RowCount INTEGER NOT NULL DEFAULT 0,
-                ApproverRoles TEXT NULL,
+                RequestJson TEXT NOT NULL,
                 Payload TEXT NOT NULL,
                 Status TEXT NOT NULL,
                 CreatedAt TEXT NOT NULL,

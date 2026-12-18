@@ -66,8 +66,17 @@ describe('inbox', () => {
       workflowId: 'w1',
       workflowName: 'Orders',
       nodeId: 'gate',
-      stepName: 'Check totals',
+      stepName: 'Gate',
       rowCount: 2,
+      request: {
+        title: 'Check totals',
+        message: 'Look at the sums',
+        approveLabel: 'Ship it',
+        rejectLabel: 'Stop',
+        allowReject: false,
+        hideRows: false,
+        approverRoles: [],
+      },
       status: 'Pending',
       createdAt: new Date().toISOString(),
     };
@@ -82,7 +91,9 @@ describe('inbox', () => {
     render(Inbox);
 
     await fireEvent.click(await screen.findByText('Check totals'));
-    await fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+    expect(await screen.findByText('Look at the sums')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+    await fireEvent.click(await screen.findByRole('button', { name: 'Ship it' }));
     await vi.waitFor(() =>
       expect(fetch).toHaveBeenCalledWith('/api/workflow-holds/h1/approve', expect.objectContaining({ method: 'POST' })),
     );

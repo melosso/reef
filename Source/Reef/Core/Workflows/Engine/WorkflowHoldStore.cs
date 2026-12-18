@@ -7,7 +7,7 @@ namespace Reef.Core.Workflows.Engine;
 public class WorkflowHoldStore(DatabaseConfig config)
 {
     private const string Summary = """
-        SELECT h.Id, h.Guid, h.WorkflowExecutionId, e.WorkflowId, w.Name AS WorkflowName, h.NodeId, h.StepName, h.RowCount, h.ApproverRoles, h.Status, h.CreatedAt, h.DecidedBy, h.DecidedAt
+        SELECT h.Id, h.Guid, h.WorkflowExecutionId, e.WorkflowId, w.Name AS WorkflowName, h.NodeId, h.StepName, h.RowCount, h.RequestJson, h.Status, h.CreatedAt, h.DecidedBy, h.DecidedAt
         FROM WorkflowHolds h JOIN WorkflowExecutions e ON e.Id = h.WorkflowExecutionId LEFT JOIN Workflows w ON w.Id = e.WorkflowId
         """;
 
@@ -15,8 +15,8 @@ public class WorkflowHoldStore(DatabaseConfig config)
     {
         await using var db = new SqliteConnection(config.ConnectionString);
         hold.Id = await db.ExecuteScalarAsync<int>("""
-            INSERT INTO WorkflowHolds (Guid, WorkflowExecutionId, NodeId, StepName, RowCount, ApproverRoles, Payload, Status, CreatedAt)
-            VALUES (@Guid, @WorkflowExecutionId, @NodeId, @StepName, @RowCount, @ApproverRoles, @Payload, @Status, @CreatedAt) RETURNING Id
+            INSERT INTO WorkflowHolds (Guid, WorkflowExecutionId, NodeId, StepName, RowCount, RequestJson, Payload, Status, CreatedAt)
+            VALUES (@Guid, @WorkflowExecutionId, @NodeId, @StepName, @RowCount, @RequestJson, @Payload, @Status, @CreatedAt) RETURNING Id
             """, hold);
     }
 

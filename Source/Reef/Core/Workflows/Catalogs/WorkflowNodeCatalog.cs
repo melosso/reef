@@ -19,8 +19,10 @@ public static class WorkflowNodeCatalog
     public const string Approval = "approval";
     public const string Approved = "approved";
     public const string Rejected = "rejected";
+    public const string ApproveOnly = "approve";
 
     private static readonly string[] True = ["true"];
+    private static readonly string[] Both = ["both"];
     private static readonly string[] Cron = ["Cron"];
     private static readonly string[] Interval = ["Interval"];
     private static readonly string[] Join = ["join"];
@@ -155,8 +157,18 @@ public static class WorkflowNodeCatalog
                 Outputs = [Approved, Rejected],
                 Fields =
                 [
+                    new() { Key = "Title", Label = "Title", Placeholder = "Approve {{ json.Name }}",
+                        Tooltip = "What the approver sees in the Inbox. Leave empty to use the step name" },
+                    new() { Key = "Message", Label = "Message", Kind = NodeFieldKinds.Textarea,
+                        Tooltip = "Tells the approver what to check. Use {{ json.Column }} for a value from the first row" },
+                    new() { Key = "Decision", Label = "Approver can", Kind = NodeFieldKinds.Select, Default = "both",
+                        Options = [new("both", "Approve or reject"), new(ApproveOnly, "Only approve")] },
                     new() { Key = "ApproverRoles", Label = "Approver roles", Kind = NodeFieldKinds.Json, Placeholder = "[\"Admin\"]",
-                        Tooltip = "Roles allowed to decide. Leave empty to let every signed in user decide" }
+                        Tooltip = "Roles allowed to decide. Leave empty to let every signed in user decide" },
+                    new() { Key = "HideRows", Advanced = true, Label = "Hide the rows from the approver", Kind = NodeFieldKinds.Bool,
+                        Tooltip = "The approver sees the title and message only" },
+                    new() { Key = "ApproveLabel", Advanced = true, Label = "Approve button", Placeholder = "Approve" },
+                    new() { Key = "RejectLabel", Advanced = true, Label = "Reject button", Placeholder = "Reject", ShowWhen = new("Decision", Both) }
                 ]
             },
             new()

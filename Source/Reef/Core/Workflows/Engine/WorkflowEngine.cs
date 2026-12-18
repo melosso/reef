@@ -81,6 +81,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         string? failedNode = null;
         var undos = new List<Func<Task>>();
         PendingNode? paused = null;
+        ApprovalRequest? request = null;
         string? checkpoint = null;
         var workFolder = Directory.CreateDirectory(WorkFolder(run.Id)).FullName;
         try
@@ -119,11 +120,12 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 {
                     var result = await invoker.InvokeAsync(context, ct);
                     outputs = result.Outputs;
-                    if (result.Hold)
+                    if (result.Hold is { } hold)
                     {
                         record.Status = WorkflowRunStatus.Waiting;
                         record.RowCount = inputs.Values.Sum(i => i.Items.Count);
                         paused = step;
+                        request = hold;
                     }
                     else
                     {
@@ -213,7 +215,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 WorkflowExecutionId = run.Id, NodeId = paused.Node.Id,
                 StepName = paused.Node.Name ?? WorkflowNodeCatalog.Catalog.Find(paused.Node.Type)?.Label ?? paused.Node.Id,
                 RowCount = paused.Inputs.Values.Sum(i => i.Items.Count),
-                ApproverRoles = NodeConfig.Text(paused.Node.Config ?? new JsonObject(), "ApproverRoles") is { Length: > 0 } roles ? roles : null,
+                RequestJson = JsonSerializer.Serialize(request, JsonSerializerOptions.Web),
                 Payload = checkpoint, CreatedAt = DateTime.UtcNow
             });
             run.Status = WorkflowRunStatus.Waiting;

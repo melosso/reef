@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Reef.Core.Services;
 using Reef.Core.Workflows.Engine;
@@ -27,7 +26,7 @@ public static class WorkflowHoldsEndpoints
     {
         if (await holds.GetAsync(guid.ToString(), ct) is not { } hold)
             return Results.NotFound(new { message = "Approval not found" });
-        if (hold.Status != WorkflowHoldStatus.Pending)
+        if (hold.Status != WorkflowHoldStatus.Pending || hold.Request.HideRows)
             return Results.Ok(new { hold, sample = (object?)null });
         var input = checkpoints.Read(hold.Payload).Paused.Inputs.Values.First();
         var sample = new { input.Columns, Items = SampleRows.Take(input.Items, PreviewRows), Files = input.Files.Select(f => f with { Path = f.Name }), Total = input.Items.Count };
@@ -40,6 +39,8 @@ public static class WorkflowHoldsEndpoints
             return Results.NotFound(new { message = "Approval not found" });
         if (!CanDecide(hold, context.User))
             return Results.Forbid();
+        if (!approve && !hold.Request.AllowReject)
+            return Results.BadRequest(new { message = "This step can only be approved" });
         var user = context.User.Identity?.Name ?? "Unknown";
         if (!await holds.DecideAsync(hold.Guid, approve ? WorkflowHoldStatus.Approved : WorkflowHoldStatus.Rejected, user))
             return Results.Conflict(new { message = "Someone already decided on this approval" });
@@ -49,17 +50,6 @@ public static class WorkflowHoldsEndpoints
         return Results.Ok(run);
     }
 
-    private static bool CanDecide(WorkflowHold hold, ClaimsPrincipal user)
-    {
-        if (string.IsNullOrWhiteSpace(hold.ApproverRoles))
-            return true;
-        try
-        {
-            return JsonSerializer.Deserialize<List<string>>(hold.ApproverRoles) is not { Count: > 0 } roles || roles.Any(user.IsInRole);
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-    }
+    private static bool CanDecide(WorkflowHold hold, ClaimsPrincipal user) =>
+        hold.Request.ApproverRoles is not { Count: > 0 } roles || roles.Any(user.IsInRole);
 }

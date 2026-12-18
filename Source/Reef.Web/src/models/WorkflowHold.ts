@@ -1,3 +1,5 @@
+import type { ApprovalRequest } from './ApprovalRequest';
+
 export interface WorkflowHold {
   guid: string;
   workflowExecutionId: string;
@@ -6,6 +8,7 @@ export interface WorkflowHold {
   nodeId: string;
   stepName: string;
   rowCount: number;
+  request: ApprovalRequest;
   status: string;
   createdAt: string;
   decidedBy?: string | null;

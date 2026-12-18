@@ -108,7 +108,7 @@
     holds.map((h): InboxEntry => ({
       guid: h.guid,
       kind: 'step',
-      title: h.stepName,
+      title: h.request.title,
       from: h.workflowName ?? 'Deleted workflow',
       at: h.decidedAt ?? h.createdAt,
       status: h.status,
