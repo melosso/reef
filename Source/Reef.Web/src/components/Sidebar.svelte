@@ -25,7 +25,11 @@
   $effect(() => {
     poll();
     const timer = setInterval(poll, 60000);
-    return () => clearInterval(timer);
+    addEventListener('reef:approvals', poll);
+    return () => {
+      clearInterval(timer);
+      removeEventListener('reef:approvals', poll);
+    };
   });
 
   const narrow = window.matchMedia('(max-width: 1023px)');

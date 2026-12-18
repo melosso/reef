@@ -73,11 +73,12 @@
   }
   header {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
-    gap: 16px;
+    gap: 12px 16px;
   }
   h2 {
-    flex: 1;
+    flex: 1 1 280px;
     min-width: 0;
     font-size: 18px;
     font-weight: 600;

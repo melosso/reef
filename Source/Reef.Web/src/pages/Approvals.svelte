@@ -156,6 +156,7 @@
     if (ok) notify.success(`${ok} ${ok === 1 ? 'email' : 'emails'} ${verb}`);
     if (failed) notify.error(`${failed} ${failed === 1 ? 'email' : 'emails'} could not be ${verb}.`);
     await load();
+    dispatchEvent(new Event('reef:approvals'));
     if (open && guids.includes(open)) {
       if (current.length) await select(index);
       else setQuery('open', null);
@@ -319,7 +320,7 @@
   .rows li {
     display: flex;
     align-items: flex-start;
-    gap: 10px;
+    gap: 4px;
     padding-left: 20px;
     border-bottom: 1px solid var(--line);
   }
@@ -338,13 +339,14 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 12px 20px 12px 0;
+    padding: 12px 20px 12px 6px;
     border: 0;
     background: none;
     color: inherit;
     font: inherit;
     text-align: left;
     cursor: pointer;
+    outline-offset: -2px;
   }
   .line {
     display: flex;
