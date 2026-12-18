@@ -1,4 +1,4 @@
-import { Activity, CalendarClock, Database, FileCode, LayoutGrid, MailCheck, Send, Workflow } from '@lucide/svelte';
+import { Activity, CalendarClock, Database, FileCode, LayoutGrid, Inbox, Send, Workflow } from '@lucide/svelte';
 
 export const overviewTabs = [
   { href: '/workflows', label: 'Workflows', icon: Workflow },
@@ -8,13 +8,13 @@ export const overviewTabs = [
   { href: '/templates', label: 'Templates', icon: FileCode },
 ];
 
-const approvals = { href: '/approvals', label: 'Approvals', icon: MailCheck };
+const inbox = { href: '/inbox', label: 'Inbox', icon: Inbox };
 
 export const navItems = [
   { href: '/workflows', label: 'Overview', icon: LayoutGrid, paths: overviewTabs.map((t) => t.href) },
-  { ...approvals, paths: [approvals.href] },
+  { ...inbox, paths: [inbox.href] },
 ];
 
 export const jobsItem = { href: '/jobs', label: 'Jobs', icon: CalendarClock, paths: ['/jobs'] };
 
-export const goItems = [...overviewTabs, approvals, jobsItem];
+export const goItems = [...overviewTabs, inbox, jobsItem];

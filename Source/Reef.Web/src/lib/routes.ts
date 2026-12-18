@@ -18,7 +18,9 @@ export function canonicalUrl(path: string, search: string): string | null {
   else if (next === '/logoff') next = '/logout';
   else if (next === '/email-approvals') {
     const tab = take('tab');
-    next = tab ? `/approvals/${tab}` : '/approvals';
+    next = tab ? `/inbox/${tab}` : '/inbox';
+  } else if (next === '/approvals' || next.startsWith('/approvals/')) {
+    next = next.replace('/approvals', '/inbox');
   } else if (next === '/admin' || next === '/account') {
     const tab = take('tab');
     const renamed = next === '/admin' ? ADMIN_TABS : ACCOUNT_TABS;

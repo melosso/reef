@@ -109,7 +109,7 @@
     </nav>
   {:else}
     <nav aria-label="Main">
-      {#each [...navItems, ...(isAdmin() ? [] : [jobsItem])].filter((n) => n.href !== '/approvals' || approvals > 0 || active(n.href)) as item (item.href)}
+      {#each [...navItems, ...(isAdmin() ? [] : [jobsItem])].filter((n) => n.href !== '/inbox' || approvals > 0 || active(n.href)) as item (item.href)}
         <a
           href={item.href}
           aria-current={item.paths.some(active) ? 'page' : undefined}
@@ -118,7 +118,7 @@
         >
           <item.icon size={16} strokeWidth={1.75} />
           <span class="label">{item.label}</span>
-          {#if item.href === '/approvals' && approvals > 0}<span class="num count" aria-label="{approvals} pending">{approvals}</span>{/if}
+          {#if item.href === '/inbox' && approvals > 0}<span class="num count" aria-label="{approvals} pending">{approvals}</span>{/if}
         </a>
       {/each}
     </nav>

@@ -26,7 +26,7 @@
   const templates = () => import('./pages/Templates.svelte');
   const jobs = () => import('./pages/Jobs.svelte');
   const executions = () => import('./pages/Executions.svelte');
-  const approvals = () => import('./pages/Approvals.svelte');
+  const inbox = () => import('./pages/Inbox.svelte');
   const admin = () => import('./pages/Admin.svelte');
   const account = () => import('./pages/Account.svelte');
 
@@ -49,8 +49,8 @@
     { pattern: '/jobs/:id', load: jobs, key: 'jobs' },
     { pattern: '/executions', load: executions, key: 'executions' },
     { pattern: '/executions/:id', load: executions, key: 'executions' },
-    { pattern: '/approvals', load: approvals, key: 'approvals' },
-    { pattern: '/approvals/:tab', load: approvals, key: 'approvals' },
+    { pattern: '/inbox', load: inbox, key: 'inbox' },
+    { pattern: '/inbox/:tab', load: inbox, key: 'inbox' },
     { pattern: '/admin', load: admin, key: 'admin' },
     { pattern: '/admin/:tab', load: admin, key: 'admin' },
     { pattern: '/account', load: account, key: 'account' },

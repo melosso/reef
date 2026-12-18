@@ -49,8 +49,8 @@
     <dd>{attention ? (next ? formatRelative(next) : 'None') : ''}</dd>
   </div>
   <div use:tooltip={'Emails waiting for approval'}>
-    <dt>Approvals</dt>
-    <dd class:warn={approvals > 0}><a href="/approvals">{formatNumber(approvals)}</a></dd>
+    <dt>Inbox</dt>
+    <dd class:warn={approvals > 0}><a href="/inbox">{formatNumber(approvals)}</a></dd>
   </div>
 </dl>
 

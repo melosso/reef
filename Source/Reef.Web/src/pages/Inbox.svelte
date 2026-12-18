@@ -30,7 +30,7 @@
     approved: 'No approved emails wait to send.',
     history: 'No history yet.',
   };
-  const tab = $derived(TABS.find(([t]) => t === match('/approvals/:tab', route.path)?.tab)?.[0] ?? 'pending');
+  const tab = $derived(TABS.find(([t]) => t === match('/inbox/:tab', route.path)?.tab)?.[0] ?? 'pending');
   const open = $derived(route.query.get('open'));
 
   let approvals = $state<EmailApproval[]>(peek<PagedResult<EmailApproval>>(LIST)?.data ?? []);
@@ -166,15 +166,10 @@
 
 <div class="inbox">
   <section class="list" aria-labelledby="inbox-title">
-    <h1 id="inbox-title">Approvals</h1>
+    <h1 id="inbox-title">Inbox</h1>
     <div class="tabs" role="tablist">
       {#each TABS as [id, label] (id)}
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === id}
-          onclick={() => navigate(id === 'pending' ? '/approvals' : `/approvals/${id}`)}
-        >
+        <button type="button" role="tab" aria-selected={tab === id} onclick={() => navigate(id === 'pending' ? '/inbox' : `/inbox/${id}`)}>
           {label} <span class="count">{lists[id].length}</span>
         </button>
       {/each}

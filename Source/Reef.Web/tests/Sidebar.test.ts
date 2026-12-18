@@ -35,12 +35,12 @@ describe('sidebar', () => {
     );
     const first = render(Sidebar);
     await vi.waitFor(() => expect(screen.getByRole('link', { name: 'Overview' }).getAttribute('aria-current')).toBe('page'));
-    expect(screen.queryByRole('link', { name: 'Approvals' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Inbox' })).toBeNull();
     first.unmount();
 
     count = 2;
     render(Sidebar);
-    await vi.waitFor(() => expect(screen.getByRole('link', { name: 'Approvals' })).toBeTruthy());
+    await vi.waitFor(() => expect(screen.getByRole('link', { name: 'Inbox' })).toBeTruthy());
   });
 
   it('lists jobs in the sidebar for users and under admin for admins', async () => {

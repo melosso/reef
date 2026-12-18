@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import Approvals from '../src/pages/Approvals.svelte';
+import Inbox from '../src/pages/Inbox.svelte';
 import { navigate, route } from '../src/lib/router.svelte';
 
 const email = (n: number, status = 'Pending') => ({
@@ -17,7 +17,7 @@ let items = [email(1), email(2), email(3)];
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
 
-describe('approvals inbox', () => {
+describe('inbox', () => {
   beforeAll(() => {
     HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
       this.open = true;
@@ -44,8 +44,8 @@ describe('approvals inbox', () => {
         return json({});
       }),
     );
-    await navigate('/approvals');
-    render(Approvals);
+    await navigate('/inbox');
+    render(Inbox);
 
     await fireEvent.click(await screen.findByText('Batch 1'));
     expect(route.query.get('open')).toBe('g1');
