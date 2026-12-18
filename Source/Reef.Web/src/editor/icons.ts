@@ -18,6 +18,7 @@ import {
   Play,
   RefreshCw,
   Split,
+  UserCheck,
   Workflow,
   type LucideIcon,
 } from '@lucide/svelte';
@@ -42,6 +43,7 @@ const ICONS: Record<string, LucideIcon> = {
   play: Play,
   'refresh-cw': RefreshCw,
   split: Split,
+  'user-check': UserCheck,
 };
 
 export function stepIcon(name: string): LucideIcon {

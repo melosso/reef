@@ -1,24 +1,23 @@
 <script lang="ts">
   import { api } from '../lib/api';
   import { formatDateTime, formatNumber, formatRelative } from '../lib/format';
+  import { cachedInboxCount, inboxCount } from '../lib/inboxCount';
   import { peek } from '../lib/responseCache';
   import { tooltip } from '../lib/tooltip';
   import type { DashboardAttention } from '../models/DashboardAttention';
 
   const ATTENTION = '/api/dashboard/attention';
-  const APPROVALS = '/api/email-approvals/count';
 
   let attention = $state(peek<DashboardAttention>(ATTENTION) ?? null);
-  let approvals = $state(peek<{ count: number }>(APPROVALS)?.count ?? 0);
+  let approvals = $state(cachedInboxCount());
 
   $effect(() => {
     api
       .get<DashboardAttention>(ATTENTION)
       .then((a) => (attention = a))
       .catch(() => {});
-    api
-      .get<{ count: number }>(APPROVALS)
-      .then((r) => (approvals = r?.count ?? 0))
+    inboxCount()
+      .then((n) => (approvals = n))
       .catch(() => {});
   });
 

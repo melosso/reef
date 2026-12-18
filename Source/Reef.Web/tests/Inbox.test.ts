@@ -10,7 +10,7 @@ const email = (n: number, status = 'Pending') => ({
   subject: `Batch ${n}`,
   htmlBody: '<p>Hi</p>',
   status,
-  createdAt: new Date().toISOString(),
+  createdAt: new Date(Date.now() - n * 60000).toISOString(),
 });
 
 let items = [email(1), email(2), email(3)];
@@ -33,6 +33,7 @@ describe('inbox', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.startsWith('/api/workflow-holds')) return json([]);
         const approve = url.match(/\/(g\d)\/approve$/);
         if (approve) {
           items = items.map((a) => (a.guid === approve[1] ? { ...a, status: 'Approved' } : a));
@@ -56,5 +57,34 @@ describe('inbox', () => {
     await fireEvent.click(await screen.findByRole('button', { name: 'Approve and send' }));
     await fireEvent.submit(document.querySelector('dialog form')!);
     await vi.waitFor(() => expect(route.query.get('open')).toBe('g3'));
+  });
+
+  it('resumes a paused workflow run when its step is approved', async () => {
+    const hold = {
+      guid: 'h1',
+      workflowExecutionId: 'r1',
+      workflowId: 'w1',
+      workflowName: 'Orders',
+      nodeId: 'gate',
+      stepName: 'Check totals',
+      rowCount: 2,
+      status: 'Pending',
+      createdAt: new Date().toISOString(),
+    };
+    const fetch = vi.fn(async (url: string) => {
+      if (url === '/api/workflow-holds') return json([hold]);
+      if (url === '/api/workflow-holds/h1') return json({ hold, sample: { columns: [], items: [{ Id: 1 }], files: [], total: 1 } });
+      if (url.endsWith('/approve')) return json({ id: 'r1', status: 'Success' });
+      return json({ data: [] });
+    });
+    vi.stubGlobal('fetch', fetch);
+    await navigate('/inbox');
+    render(Inbox);
+
+    await fireEvent.click(await screen.findByText('Check totals'));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+    await vi.waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith('/api/workflow-holds/h1/approve', expect.objectContaining({ method: 'POST' })),
+    );
   });
 });

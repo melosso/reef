@@ -137,6 +137,7 @@
         <option value="Success">Success</option>
         <option value="Failed">Failed</option>
         <option value="Running">Running</option>
+        <option value="Waiting">Waiting</option>
       </select>
     </div>
     <div class="table-wrap">

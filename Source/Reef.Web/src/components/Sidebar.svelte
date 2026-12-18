@@ -8,18 +8,15 @@
   import { route } from '../lib/router.svelte';
   import { recent } from '../lib/recent.svelte';
   import { isAdmin } from '../lib/session.svelte';
-  import { api } from '../lib/api';
   import { tooltip } from '../lib/tooltip';
   import StatusMark from './StatusMark.svelte';
   import Logo from './Logo.svelte';
+  import { inboxCount } from '../lib/inboxCount';
 
   let approvals = $state(0);
 
   async function poll() {
-    approvals = await api
-      .get<{ count: number }>('/api/email-approvals/count')
-      .then((r) => r?.count ?? 0)
-      .catch(() => 0);
+    approvals = await inboxCount().catch(() => 0);
   }
 
   $effect(() => {
