@@ -15,7 +15,7 @@ public class WorkflowScheduler(WorkflowService workflows, WorkflowRunStore runs,
         {
             if (!workflow.Active || workflow.Id is not { } id)
                 continue;
-            foreach (var trigger in workflow.Nodes.Where(n => n.Type == "schedule"))
+            foreach (var trigger in workflow.Nodes.Where(n => n.Type == "schedule" && !n.Disabled))
             {
                 var last = await runs.LastStartedAsync(id, trigger.Id, ct) ?? workflow.UpdatedAt ?? now;
                 if (Next(trigger, last) is not { } next || next > now || await runs.IsRunningAsync(id, ct))

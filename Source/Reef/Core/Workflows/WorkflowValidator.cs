@@ -32,6 +32,8 @@ public static class WorkflowValidator
                 continue;
             }
             nodes[node.Id] = (node, definition);
+            if (node.Disabled)
+                continue;
             NodeFieldValidator.Validate(definition.Fields, node.Config ?? new JsonObject(), node.Id, node.Name ?? definition.Label, errors);
             if (node.Type == "schedule")
                 ValidateSchedule(node, errors);

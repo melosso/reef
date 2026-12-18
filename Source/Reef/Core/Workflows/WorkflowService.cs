@@ -80,13 +80,13 @@ public class WorkflowService(DatabaseConfig config, WorkflowSecrets secrets)
     {
         foreach (var workflow in await ListAsync(ct))
         {
-            if (workflow.Nodes.FirstOrDefault(n => n.Type == WorkflowNodeCatalog.Webhook && ConfigPath.ToText(n.Config?[WorkflowNodeCatalog.TokenHash]) == hash) is { } node)
+            if (workflow.Nodes.FirstOrDefault(n => n.Type == WorkflowNodeCatalog.Webhook && !n.Disabled && ConfigPath.ToText(n.Config?[WorkflowNodeCatalog.TokenHash]) == hash) is { } node)
                 return (workflow, node);
         }
         return null;
     }
 
-    private static string Serialize(WorkflowDocument document) => JsonSerializer.Serialize(new { document.Nodes, document.Edges, document.MaxPasses, document.Active }, Json);
+    private static string Serialize(WorkflowDocument document) => JsonSerializer.Serialize(new { document.Nodes, document.Edges, document.Notes, document.MaxPasses, document.Active }, Json);
 
     public async Task<bool> DeleteAsync(int id, CancellationToken ct = default)
     {

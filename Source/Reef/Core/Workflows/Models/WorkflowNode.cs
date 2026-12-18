@@ -10,4 +10,5 @@ public class WorkflowNode
     public double X { get; set; }
     public double Y { get; set; }
     public JsonObject? Config { get; set; }
+    public bool Disabled { get; set; }
 }

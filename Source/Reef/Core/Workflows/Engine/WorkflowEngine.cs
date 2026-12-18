@@ -108,6 +108,18 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                     Push(pending, Deliver(graph, node.Id, latest[node.Id], waiting));
                     continue;
                 }
+                // A step that is off hands its rows to its first output, like n8n
+                if (node.Disabled && node.Id != state.TriggerNodeId)
+                {
+                    var through = WorkflowItems.Combine(inputs.Values);
+                    record.ErrorMessage = "Turned off, the rows passed through";
+                    record.RowCount = through.Items.Count;
+                    await SkipAsync(run, record);
+                    var port = WorkflowNodeCatalog.Catalog.Find(node.Type)?.OutputPorts(node.Config ?? new JsonObject()).FirstOrDefault() ?? WorkflowPorts.Main;
+                    latest[node.Id] = new() { [port] = through };
+                    Push(pending, Deliver(graph, node.Id, latest[node.Id], waiting));
+                    continue;
+                }
 
                 var context = new NodeContext
                 {
