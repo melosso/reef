@@ -181,12 +181,25 @@ jobs:
       - name: Create checksums
         run: sha256sum Reef-$TAG-*.zip Reef-$TAG-*.tar.gz *.deb *.rpm docker-compose.yml > SHA256SUMS
 
+      # GitHub only lists merged pull requests, commits pushed to main are missing from its notes.
+      - name: Create release notes
+        run: |
+          case $TAG in *-*) skip= ;; *) skip='--exclude=*-*' ;; esac
+          previous=$(git describe --tags --abbrev=0 $skip "$TAG^")
+          {
+            echo "### Changes"
+            echo
+            git log --no-merges --format='- %s (%h)' "$previous..$TAG"
+            echo
+            echo "**Full Changelog**: https://github.com/${{ github.repository }}/compare/$previous...$TAG"
+          } > release-notes.md
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ env.TAG }}
           name: ${{ env.TAG }}
-          generate_release_notes: true
+          body_path: release-notes.md
           prerelease: ${{ contains(env.TAG, '-') }}
           make_latest: ${{ !contains(env.TAG, '-') }}
           files: |
