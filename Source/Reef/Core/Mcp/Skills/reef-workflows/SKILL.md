@@ -52,7 +52,7 @@ A workflow is a graph. A trigger starts it, steps pass rows and files along the 
 |---|---|---|
 | Start by hand, on a schedule or from a request | `manual`, `schedule`, `webhook` | A workflow can have several. The user creates the webhook URL on the canvas |
 | Read a database | `query` | Put filters and joins in the SQL |
-| Call an API or pick up files | `fetch` | JSON becomes rows. Files need `parse` after it |
+| Call an API or pick up files | `fetch` | JSON becomes rows. Files need `parse` after it. Set `Pagination.Type` when the API returns pages |
 | Read CSV, JSON, XML or YAML files | `parse` | |
 | Rename, convert or pick columns | `mapping` | `sourceColumn` reads nested values: `customer.email` |
 | Turn a list inside a row into rows | `splitout` | An order with `lines` becomes one row per line |
@@ -81,7 +81,7 @@ A step runs once for all rows, and `json` is then the first row. Set `RunPerRow`
 
 In SQL an expression becomes a query parameter. Write `WHERE id = {{ json.id }}` without quotes around it. It cannot stand in for a table or column name.
 
-Selects, numbers and JSON settings such as `Settings.headers` take no expressions. `if` and `switch` compare a column by name: write `total`, not `{{ json.total }}`.
+Values in `Settings.query` and `Settings.headerList` take expressions too. Selects, numbers, passwords and JSON settings such as `Settings.headers` do not. `if` and `switch` compare a column by name: write `total`, not `{{ json.total }}`.
 
 File names use single braces: `{workflow}`, `{date}`, `{time}`, `{timestamp}`, `{splitkey}`, `{guid}` and `{format}`.
 
@@ -109,6 +109,16 @@ Smart Sync remembers a row when the run succeeds. A row that failed while the ru
     { "from": "hourly", "to": "read" }, { "from": "read", "to": "fresh" }, { "from": "fresh", "to": "fields" }, { "from": "fields", "to": "save" }
   ]
 }
+```
+
+### Read every page of an API
+
+`Pagination.Type` is `Page`, `Offset`, `Cursor` or `Link`. `Link` follows the `Link` header, or the URL at `NextLinkPath`. All records leave as one list. Without `RecordsPath` the response may hold only one list.
+
+```json
+{ "From": "Http", "Method": "GET", "RecordsPath": "data",
+  "Settings": { "url": "https://api.example.com/orders", "query": [{ "name": "status", "value": "open" }] },
+  "Pagination": { "Type": "Cursor", "CursorPath": "meta.next_cursor", "CursorParam": "cursor", "LimitParam": "limit", "Limit": 100 } }
 ```
 
 ### Call an API for every row and keep the failures

@@ -7,8 +7,7 @@
       "config": {
         "From": "Http",
         "RecordsPath": "items",
-        "Paginate": true,
-        "Pagination": "{\"Type\":\"Link\"}",
+        "Pagination": { "Type": "Link" },
         "Settings": {
           "url": "https://api.github.com/search/issues?q=org:your-org+org:your-other-org+state:open&per_page=100&sort=created&order=desc",
           "authType": "Bearer",

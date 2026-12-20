@@ -69,6 +69,14 @@ public class ImportPaginationConfig
     public string? PageParam { get; set; }
     public string? LimitParam { get; set; }
     public int Limit { get; set; } = 100;
+    public int StartPage { get; set; } = 1;
+    public int DelayMs { get; set; }
+
+    /// <summary>Where the parameters go: Query, Body or Header</summary>
+    public string? SendIn { get; set; }
+
+    /// <summary>Path to a flag that is false on the last page</summary>
+    public string? HasMorePath { get; set; }
     public int MaxPages { get; set; } = 1000;
 
     // Cursor pagination
@@ -160,6 +168,7 @@ public class ImportSourceFile
     public int? StatusCode { get; set; }
     public string? StatusMessage { get; set; }
     public Dictionary<string, string>? Headers { get; set; }
+    public string? Warning { get; set; }
 }
 
 /// <summary>

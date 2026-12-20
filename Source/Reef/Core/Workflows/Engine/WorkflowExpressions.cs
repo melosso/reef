@@ -29,6 +29,20 @@ public static partial class WorkflowExpressions
             resolved ??= config.DeepClone().AsObject();
             ConfigPath.Set(resolved, field.Key, JsonValue.Create(Run(Template.Parse(text), field.Label, scope, (t, c) => t.Render(c))));
         }
+        foreach (var field in definition.Fields.Where(f => f.Kind == NodeFieldKinds.Table && !definition.RawFields.Contains(f.Key)))
+        {
+            if (ConfigPath.Get(config, field.Key) is not JsonArray rows || !rows.ToJsonString().Contains("{{"))
+                continue;
+            resolved ??= config.DeepClone().AsObject();
+            foreach (var row in ((JsonArray)ConfigPath.Get(resolved, field.Key)!).OfType<JsonObject>())
+            {
+                foreach (var column in field.Columns!.Where(c => TextKinds.Contains(c.Kind)))
+                {
+                    if (row[column.Key] is JsonValue cell && cell.GetValueKind() == JsonValueKind.String && cell.GetValue<string>() is var text && text.Contains("{{"))
+                        row[column.Key] = Run(Template.Parse(text), $"{field.Label} {column.Label}", scope, (t, c) => t.Render(c));
+                }
+            }
+        }
         return resolved ?? config;
     }
 

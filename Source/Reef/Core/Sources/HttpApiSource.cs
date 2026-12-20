@@ -1,20 +1,18 @@
-using System.Net.Http.Headers;
-using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Reef.Core.Models;
 using Reef.Core.Services;
-using Serilog;
 
 namespace Reef.Core.Sources;
 
 /// <summary>
 /// Fetches data from an HTTP/HTTPS REST API.
-/// Supports GET/POST, various auth types, and offset/page/cursor/link pagination.
+/// Supports all common methods, various auth types, and offset/page/cursor/link pagination.
 /// </summary>
 public class HttpApiSource : IImportSource
 {
     private static readonly HttpClient _http = new(Security.LinkLocalGuard.Handler()) { Timeout = Timeout.InfiniteTimeSpan };
-    private static readonly Polly.ResiliencePipeline<HttpResponseMessage> Retry = HttpRetry.Pipeline(TimeSpan.FromSeconds(300));
+    private static readonly JsonSerializerOptions ReadOptions = new() { PropertyNameCaseInsensitive = true, NumberHandling = JsonNumberHandling.AllowReadingFromString };
 
     public async Task<List<ImportSourceFile>> FetchAsync(
         ImportSourceOptions options,
@@ -25,7 +23,7 @@ public class HttpApiSource : IImportSource
             throw new InvalidOperationException("HTTP source URL is not configured");
 
         var response = options.HttpPaginationEnabled && !string.IsNullOrWhiteSpace(options.HttpPaginationConfig)
-            ? await FetchPaginatedAsync(config, options, ct)
+            ? await FetchPagedAsync(config, options, ct)
             : await FetchSingleAsync(config, options, ct);
         response.Identifier = config.Url!;
         return [response];
@@ -66,7 +64,7 @@ public class HttpApiSource : IImportSource
 
         try
         {
-            using var request = BuildRequest(config, config.Url!, null);
+            using var request = HttpRequestFactory.Create(config, HttpRequestFactory.WithQuery(config.Url!, config.Query), null);
             request.Method = HttpMethod.Head; // try HEAD first to avoid downloading data
             using var response = await _http.SendAsync(request, ct);
 
@@ -74,7 +72,7 @@ public class HttpApiSource : IImportSource
                 return (true, $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}");
 
             // Fall back to GET for APIs that don't support HEAD
-            using var getRequest = BuildRequest(config, config.Url!, null);
+            using var getRequest = HttpRequestFactory.Create(config, HttpRequestFactory.WithQuery(config.Url!, config.Query), null);
             using var getResponse = await _http.SendAsync(getRequest, HttpCompletionOption.ResponseHeadersRead, ct);
             return (getResponse.IsSuccessStatusCode,
                 $"HTTP {(int)getResponse.StatusCode} {getResponse.ReasonPhrase}");
@@ -85,27 +83,46 @@ public class HttpApiSource : IImportSource
         }
     }
 
-    // Private
-
-    private async Task<ImportSourceFile> FetchSingleAsync(HttpConfig config, ImportSourceOptions options, CancellationToken ct)
+    private static async Task<ImportSourceFile> FetchSingleAsync(HttpSourceConfig config, ImportSourceOptions options, CancellationToken ct)
     {
-        using var response = await SendAsync(config, config.Url!, ct);
+        using var response = await SendAsync(config, HttpRequestFactory.WithQuery(config.Url!, config.Query), config.Body, ct);
 
         if (!response.IsSuccessStatusCode && !options.HttpNeverError)
-            throw new InvalidOperationException($"HTTP {(int)response.StatusCode}: {response.ReasonPhrase}{HttpRetry.Hint(response)}");
+            throw new InvalidOperationException(await ErrorAsync(response, ct));
 
         var bytes = await response.Content.ReadAsByteArrayAsync(ct);
         var contentType = response.Content.Headers.ContentType?.ToString();
 
         // Records path keeps only that sub element, an error body has no records
-        if (response.IsSuccessStatusCode && !string.IsNullOrWhiteSpace(options.HttpDataRootPath))
+        if (response.IsSuccessStatusCode && bytes.Length > 0 && !string.IsNullOrWhiteSpace(options.HttpDataRootPath))
         {
             using var doc = JsonDocument.Parse(bytes);
-            bytes = JsonSerializer.SerializeToUtf8Bytes(NavigatePath(doc.RootElement, options.HttpDataRootPath));
+            bytes = JsonSerializer.SerializeToUtf8Bytes(JsonPaths.Navigate(doc.RootElement, options.HttpDataRootPath));
             contentType = "application/json";
         }
 
         return Response(bytes, contentType, response);
+    }
+
+    private static async Task<ImportSourceFile> FetchPagedAsync(HttpSourceConfig config, ImportSourceOptions options, CancellationToken ct)
+    {
+        ImportPaginationConfig? paging;
+        try
+        {
+            paging = JsonSerializer.Deserialize<ImportPaginationConfig>(options.HttpPaginationConfig!, ReadOptions);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidOperationException("The pagination settings are not valid", ex);
+        }
+        if (paging is null || paging.Type is "" or "None")
+            return await FetchSingleAsync(config, options, ct);
+
+        var (data, warning) = await new HttpPager(config, paging, options.HttpDataRootPath, SendAsync).ReadAsync(ct);
+        // shortcut: paged responses carry no single status or headers, read them per page when a caller needs them
+        var response = Response(data, "application/json", null);
+        response.Warning = warning;
+        return response;
     }
 
     private static ImportSourceFile Response(byte[] data, string? contentType, HttpResponseMessage? response) => new()
@@ -119,268 +136,32 @@ public class HttpApiSource : IImportSource
         Headers = response?.Headers.Concat(response.Content.Headers).ToDictionary(h => h.Key, h => string.Join(", ", h.Value), StringComparer.OrdinalIgnoreCase)
     };
 
-    private async Task<ImportSourceFile> FetchPaginatedAsync(HttpConfig config, ImportSourceOptions options, CancellationToken ct)
+    // APIs explain a refused request in the body
+    internal static async Task<string> ErrorAsync(HttpResponseMessage response, CancellationToken ct)
     {
-        ImportPaginationConfig? pagCfg;
+        var body = (await response.Content.ReadAsStringAsync(ct)).Trim();
+        var detail = body.Length == 0 ? "" : $": {(body.Length > 500 ? body[..500] + "…" : body)}";
+        return $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}{HttpRetry.Hint(response)}{detail}";
+    }
+
+    private static Task<HttpResponseMessage> SendAsync(HttpSourceConfig config, string url, string? body, CancellationToken ct) =>
+        HttpRetry.Pipeline(TimeSpan.FromSeconds(config.TimeoutSeconds is > 0 and var seconds ? Math.Min(seconds, 3600) : 300))
+            .ExecuteAsync(async token => await _http.SendAsync(HttpRequestFactory.Create(config, url, body), token), ct).AsTask();
+
+    private static HttpSourceConfig ParseConfig(ImportSourceOptions options)
+    {
+        HttpSourceConfig config;
         try
         {
-            pagCfg = JsonSerializer.Deserialize<ImportPaginationConfig>(options.HttpPaginationConfig!, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            config = JsonSerializer.Deserialize<HttpSourceConfig>(options.SourceConfig ?? "{}", ReadOptions) ?? new HttpSourceConfig();
         }
-        catch
+        catch (JsonException ex)
         {
-            pagCfg = null;
+            throw new InvalidOperationException($"The HTTP settings are not valid at {ex.Path}", ex);
         }
-
-        if (pagCfg == null || pagCfg.Type == "None")
-            return await FetchSingleAsync(config, options, ct);
-
-        var allRows = new List<object>();
-        int page = 0;
-
-        while (page < pagCfg.MaxPages)
-        {
-            ct.ThrowIfCancellationRequested();
-
-            var url = BuildPagedUrl(config.Url!, pagCfg, page);
-            using var response = await SendAsync(config, url, ct);
-
-            if (!response.IsSuccessStatusCode)
-                throw new InvalidOperationException($"HTTP pagination page {page}: {(int)response.StatusCode}{HttpRetry.Hint(response)}");
-
-            var json = await response.Content.ReadAsStringAsync(ct);
-            using var doc = JsonDocument.Parse(json);
-
-            // Determine effective root path: prefer HttpDataRootPath, fall back to FormatConfig.DataRootPath
-            var effectiveRootPath = options.HttpDataRootPath;
-            if (string.IsNullOrWhiteSpace(effectiveRootPath) && !string.IsNullOrWhiteSpace(options.FormatConfig))
-            {
-                try
-                {
-                    using var fDoc = JsonDocument.Parse(options.FormatConfig);
-                    if (fDoc.RootElement.TryGetProperty("DataRootPath", out var drpEl)
-                        && drpEl.ValueKind == JsonValueKind.String)
-                    {
-                        effectiveRootPath = drpEl.GetString();
-                    }
-                }
-                catch { /* ignore malformed FormatConfig */ }
-            }
-
-            // Extract data array from response
-            var dataElement = doc.RootElement;
-            if (!string.IsNullOrWhiteSpace(effectiveRootPath))
-            {
-                dataElement = NavigatePath(dataElement, effectiveRootPath);
-            }
-
-            if (dataElement.ValueKind == JsonValueKind.Array)
-            {
-                var rows = dataElement.EnumerateArray().ToList();
-                if (rows.Count == 0 && pagCfg.StopOnEmptyPage)
-                {
-                    Log.Debug("HttpApiSource: empty page at {Page}, stopping pagination", page);
-                    break;
-                }
-
-                allRows.AddRange(rows.Select(r => (object)r.Clone()));
-            }
-            else if (dataElement.ValueKind == JsonValueKind.Object && string.IsNullOrWhiteSpace(effectiveRootPath))
-            {
-                // No root path configured, scan for a single array property to use automatically
-                var arrayProps = dataElement.EnumerateObject()
-                    .Where(p => p.Value.ValueKind == JsonValueKind.Array)
-                    .ToList();
-
-                if (arrayProps.Count == 1)
-                {
-                    Log.Warning("HttpApiSource: paginated response is a JSON object; auto-detected data array at " +
-                        "'{Key}'. Set HttpDataRootPath='{Key}' on the profile to avoid this scan.",
-                        arrayProps[0].Name, arrayProps[0].Name);
-                    var rows = arrayProps[0].Value.EnumerateArray().ToList();
-                    if (rows.Count == 0 && pagCfg.StopOnEmptyPage)
-                    {
-                        Log.Debug("HttpApiSource: auto-detected array is empty at page {Page}, stopping", page);
-                        break;
-                    }
-                    allRows.AddRange(rows.Select(r => (object)r.Clone()));
-                }
-                else if (arrayProps.Count > 1)
-                {
-                    var names = string.Join(", ", arrayProps.Select(p => $"'{p.Name}'"));
-                    throw new InvalidOperationException(
-                        $"Paginated HTTP response is a JSON object with multiple array properties ({names}). " +
-                        "Set HttpDataRootPath on the profile to specify which array contains the data.");
-                }
-                else
-                {
-                    Log.Warning("HttpApiSource: paginated response page {Page} is a JSON object with no array " +
-                        "properties. Treating entire object as a single row.", page);
-                    allRows.Add(dataElement.Clone());
-                }
-            }
-            else if (dataElement.ValueKind == JsonValueKind.Object)
-            {
-                // Root path was set but resolved to an object rather than an array, likely a wrong path
-                Log.Warning("HttpApiSource: HttpDataRootPath '{Path}' resolved to a JSON object, not an array. " +
-                    "Check your HttpDataRootPath configuration.", effectiveRootPath);
-                allRows.Add(dataElement.Clone());
-            }
-
-            // Handle cursor/link pagination
-            if (pagCfg.Type == "Cursor" && !string.IsNullOrWhiteSpace(pagCfg.NextLinkPath))
-            {
-                var next = GetStringFromPath(doc.RootElement, pagCfg.NextLinkPath);
-                if (string.IsNullOrWhiteSpace(next)) break;
-                config = config with { Url = next }; // follow next URL
-            }
-            else if (pagCfg.Type == "Link")
-            {
-                var next = string.IsNullOrWhiteSpace(pagCfg.NextLinkPath) ? NextLink(response) : GetStringFromPath(doc.RootElement, pagCfg.NextLinkPath);
-                if (string.IsNullOrWhiteSpace(next)) break;
-                config = config with { Url = next };
-            }
-
-            page++;
-        }
-
-        // shortcut: paged responses carry no single status or headers, read them per page when a caller needs them
-        return Response(JsonSerializer.SerializeToUtf8Bytes(allRows), "application/json", null);
-    }
-
-    private static Task<HttpResponseMessage> SendAsync(HttpConfig config, string url, CancellationToken ct) =>
-        Retry.ExecuteAsync(async token => await _http.SendAsync(BuildRequest(config, url, config.Body), token), ct).AsTask();
-
-    // Reads the rel next target of an RFC 8288 Link header, as GitHub, GitLab and Forgejo send it
-    private static string? NextLink(HttpResponseMessage response) =>
-        response.Headers.TryGetValues("Link", out var links)
-            ? links.SelectMany(l => l.Split(','))
-                .Select(l => l.Split(';'))
-                .Where(p => p.Skip(1).Any(a => a.Trim().Replace(" ", "") is "rel=\"next\"" or "rel=next"))
-                .Select(p => p[0].Trim().TrimStart('<').TrimEnd('>'))
-                .FirstOrDefault()
-            : null;
-
-    private static string BuildPagedUrl(string baseUrl, ImportPaginationConfig cfg, int page)
-    {
-        var uri = new UriBuilder(baseUrl);
-        var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
-
-        if (cfg.Type is "Offset" or "Page")
-        {
-            if (!string.IsNullOrWhiteSpace(cfg.LimitParam))
-                query[cfg.LimitParam] = cfg.Limit.ToString();
-
-            if (!string.IsNullOrWhiteSpace(cfg.PageParam))
-            {
-                var offset = cfg.Type == "Offset" ? page * cfg.Limit : page;
-                query[cfg.PageParam] = offset.ToString();
-            }
-        }
-
-        uri.Query = query.ToString();
-        return uri.ToString();
-    }
-
-    private static string? GetStringFromPath(JsonElement root, string path)
-    {
-        try
-        {
-            var el = NavigatePath(root, path);
-            return el.GetString();
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    private static JsonElement NavigatePath(JsonElement root, string path)
-    {
-        if (path.StartsWith("$.")) path = path[2..];
-        else if (path.StartsWith("$")) path = path[1..];
-
-        var current = root;
-        foreach (var segment in path.Split('.', StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (!current.TryGetProperty(segment, out current))
-                throw new KeyNotFoundException($"Path segment '{segment}' not found");
-        }
-
-        return current;
-    }
-
-    private static HttpRequestMessage BuildRequest(HttpConfig config, string url, string? body)
-    {
-        var method = config.Method?.ToUpperInvariant() switch
-        {
-            "POST" => HttpMethod.Post,
-            "PUT" => HttpMethod.Put,
-            "PATCH" => HttpMethod.Patch,
-            _ => HttpMethod.Get
-        };
-
-        var req = new HttpRequestMessage(method, url);
-
-        // Authentication
-        if (config.AuthType?.Equals("Bearer", StringComparison.OrdinalIgnoreCase) == true
-            && !string.IsNullOrWhiteSpace(config.AuthToken))
-        {
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.AuthToken);
-        }
-        else if (config.AuthType?.Equals("Basic", StringComparison.OrdinalIgnoreCase) == true
-                 && !string.IsNullOrWhiteSpace(config.AuthToken))
-        {
-            req.Headers.Authorization = new AuthenticationHeaderValue("Basic", config.AuthToken);
-        }
-        else if (config.AuthType?.Equals("ApiKey", StringComparison.OrdinalIgnoreCase) == true
-                 && !string.IsNullOrWhiteSpace(config.ApiKeyHeader)
-                 && !string.IsNullOrWhiteSpace(config.AuthToken))
-        {
-            req.Headers.TryAddWithoutValidation(config.ApiKeyHeader, config.AuthToken);
-        }
-
-        // Custom headers
-        if (config.Headers != null)
-        {
-            foreach (var (k, v) in config.Headers)
-                req.Headers.TryAddWithoutValidation(k, v);
-        }
-
-        // Body
-        if (!string.IsNullOrWhiteSpace(body) && method != HttpMethod.Get)
-        {
-            req.Content = new StringContent(body, Encoding.UTF8, "application/json");
-        }
-
-        return req;
-    }
-
-    private HttpConfig ParseConfig(ImportSourceOptions options)
-    {
-        var json = options.SourceConfig ?? "{}";
-        try
-        {
-            var cfg = JsonSerializer.Deserialize<HttpConfig>(json,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new HttpConfig();
-            // Profile-level overrides
-            if (!string.IsNullOrWhiteSpace(options.HttpMethod)) cfg.Method = options.HttpMethod;
-            if (!string.IsNullOrWhiteSpace(options.HttpBodyTemplate)) cfg.Body = options.HttpBodyTemplate;
-            return cfg;
-        }
-        catch
-        {
-            return new HttpConfig { Method = options.HttpMethod ?? "GET" };
-        }
-    }
-
-    private sealed record HttpConfig
-    {
-        public string? Url { get; init; }
-        public string Method { get; set; } = "GET";
-        public string? AuthType { get; init; }
-        public string? AuthToken { get; init; }
-        public string? ApiKeyHeader { get; init; }
-        public Dictionary<string, string>? Headers { get; init; }
-        public string? Body { get; set; }
+        // Profile-level overrides
+        if (!string.IsNullOrWhiteSpace(options.HttpMethod)) config.Method = options.HttpMethod;
+        if (!string.IsNullOrWhiteSpace(options.HttpBodyTemplate)) config.Body = options.HttpBodyTemplate;
+        return config;
     }
 }

@@ -24,7 +24,7 @@ public class FetchNodeExecutor(DestinationSourceAdapter sourceAdapter) : INodeEx
             ArchivePath = NodeConfig.Text(config, "ArchiveFolder"),
             HttpMethod = NodeConfig.Text(config, "Method") is { Length: > 0 } method ? method : "GET",
             HttpBodyTemplate = NodeConfig.Text(config, "Body"),
-            HttpPaginationEnabled = NodeConfig.Flag(config, "Paginate"),
+            HttpPaginationEnabled = NodeConfig.Text(config, "Pagination.Type").Length > 0,
             HttpPaginationConfig = NodeConfig.Text(config, "Pagination") is { Length: > 0 } pagination ? pagination : null,
             HttpDataRootPath = NodeConfig.Text(config, "RecordsPath"),
             HttpNeverError = NodeConfig.Flag(config, "NeverError")
@@ -53,6 +53,7 @@ public class FetchNodeExecutor(DestinationSourceAdapter sourceAdapter) : INodeEx
         return new NodeResult
         {
             Outputs = { [WorkflowPorts.Main] = output },
+            Warning = http?.Warning,
             OnRunSuccess = profile.ArchiveAfterImport ? () => ArchiveAsync(source, profile, fetchedIds) : null
         };
     }

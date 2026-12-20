@@ -19,6 +19,7 @@ public class WorkflowService(WorkflowStore store, WorkflowSecrets secrets)
     public async Task<WorkflowDocument> SaveAsync(int? id, WorkflowDocument document, int? userId, CancellationToken ct = default)
     {
         StepErrors.Upgrade(document.Nodes);
+        FetchPagination.Upgrade(document.Nodes);
         var errors = WorkflowValidator.Validate(WorkflowNodeCatalog.Catalog, document);
         if (errors.Count > 0)
             throw new NodeValidationException(errors);

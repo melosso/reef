@@ -33,6 +33,9 @@ public static class WorkflowNodeCatalog
     private static readonly string[] Local = ["Local"];
     private static readonly string[] Sftp = ["Sftp"];
     private static readonly string[] Http = ["Http"];
+    private static readonly string[] WithBody = ["POST", "PUT", "PATCH", "DELETE"];
+    private static readonly string[] Counted = ["Page", "Offset"];
+    private static readonly string[] Paged = ["Page", "Offset", "Cursor", "Link"];
     private static readonly string[] S3 = ["S3"];
     private static readonly string[] Azure = ["AzureBlob"];
     private static readonly string[] Share = ["NetworkShare"];
@@ -82,7 +85,7 @@ public static class WorkflowNodeCatalog
                     new() { Key = "skipOnNull", Label = "Skip", Kind = NodeFieldKinds.Bool, Tooltip = "Leaves the column out when the value is empty" },
                     new() { Key = "defaultValue", Label = "Default" }
                 ] }
-            ]),
+            ]) with { RawFields = ["Columns"] },
             Node("deltasync", "Smart Sync", "refresh-cw", WorkflowNodeGroups.Transform, "Passes only rows that are new or changed since the last successful run",
             [
                 new() { Key = "IdColumn", Label = "Unique id column", Required = true, Format = NodeFieldFormats.Identifier,
@@ -148,6 +151,7 @@ public static class WorkflowNodeCatalog
                 Tooltip = "Sends each row to the output that matches its column value, other rows go to fallback",
                 Outputs = [Fallback],
                 OutputsFor = SwitchOutputs,
+                RawFields = ["Cases"],
                 Fields =
                 [
                     new() { Key = "Column", Label = "Column", Required = true },
@@ -339,14 +343,40 @@ public static class WorkflowNodeCatalog
         new() { Key = "Settings.path", Label = "Remote folder", ShowWhen = new("From", Sftp) },
         new() { Key = "Settings.url", Label = "URL", Required = true, ShowWhen = new("From", Http) },
         new() { Key = "Method", Label = "Method", Kind = NodeFieldKinds.Select, Default = "GET", ShowWhen = new("From", Http),
-            Options = [new("GET", "GET"), new("POST", "POST")] },
+            Options = [new("GET", "GET"), new("POST", "POST"), new("PUT", "PUT"), new("PATCH", "PATCH"), new("DELETE", "DELETE"), new("HEAD", "HEAD")] },
         new() { Key = "Settings.authType", Label = "Authentication", Kind = NodeFieldKinds.Select, ShowWhen = new("From", Http),
-            Options = [new("", "None"), new("Bearer", "Bearer token"), new("Basic", "Basic"), new("ApiKey", "API key")] },
-        new() { Key = "Settings.authToken", Label = "Token or credentials", Kind = NodeFieldKinds.Password, ShowWhen = new("Settings.authType", ["Bearer", "Basic", "ApiKey"]) },
+            Options = [new("", "None"), new("Bearer", "Bearer token"), new("Basic", "Basic"), new("ApiKey", "API key in a header"), new("ApiKeyQuery", "API key in the URL")] },
+        new() { Key = "Settings.authToken", Label = "Token or credentials", Kind = NodeFieldKinds.Password, ShowWhen = new("Settings.authType", ["Bearer", "Basic", "ApiKey", "ApiKeyQuery"]),
+            Tooltip = "For Basic, enter user:password" },
         new() { Key = "Settings.apiKeyHeader", Label = "API key header", Placeholder = "X-Api-Key", ShowWhen = new("Settings.authType", ["ApiKey"]) },
-        new() { Key = "Settings.headers", Advanced = true, Label = "Headers", Kind = NodeFieldKinds.Json, ShowWhen = new("From", Http) },
-        new() { Key = "Body", Label = "Body", Kind = NodeFieldKinds.Code, ShowWhen = new("Method", ["POST"]) },
+        new() { Key = "Settings.apiKeyParam", Label = "API key parameter", Required = true, Placeholder = "api_key", ShowWhen = new("Settings.authType", ["ApiKeyQuery"]) },
+        new() { Key = "Settings.query", Label = "Query parameters", Kind = NodeFieldKinds.Table, ShowWhen = new("From", Http), Columns = NameAndValue() },
+        new() { Key = "Settings.headerList", Label = "Headers", Kind = NodeFieldKinds.Table, ShowWhen = new("From", Http), Columns = NameAndValue() },
+        new() { Key = "Settings.headers", Advanced = true, Label = "Headers as JSON", Kind = NodeFieldKinds.Json, ShowWhen = new("From", Http) },
+        new() { Key = "Body", Label = "Body", Kind = NodeFieldKinds.Code, ShowWhen = new("Method", WithBody) },
+        new() { Key = "Settings.contentType", Label = "Body type", Kind = NodeFieldKinds.Select, Default = "", ShowWhen = new("Method", WithBody),
+            Tooltip = "Write a form as name=value&name=value",
+            Options = [new("", "JSON"), new("application/x-www-form-urlencoded", "Form"), new("application/xml", "XML"), new("text/plain", "Text")] },
         new() { Key = "RecordsPath", Label = "Records at path", Placeholder = "data.items", ShowWhen = new("From", Http) },
+        new() { Key = "Pagination.Type", Label = "Pagination", Kind = NodeFieldKinds.Select, ShowWhen = new("From", Http),
+            Tooltip = "Reads every page and passes on all records as one list",
+            Options = [new("", "None"), new("Page", "Page number"), new("Offset", "Offset"), new("Cursor", "Cursor"), new("Link", "Next page URL")] },
+        new() { Key = "Pagination.PageParam", Label = "Page or offset parameter", Required = true, Placeholder = "page", ShowWhen = new("Pagination.Type", Counted) },
+        new() { Key = "Pagination.StartPage", Label = "First page", Kind = NodeFieldKinds.Number, Default = 1, ShowWhen = new("Pagination.Type", ["Page"]) },
+        new() { Key = "Pagination.CursorPath", Label = "Cursor at path", Required = true, Placeholder = "meta.next_cursor", ShowWhen = new("Pagination.Type", ["Cursor"]),
+            Tooltip = "Where the response holds the next cursor. data.-1.id reads the id of the last record" },
+        new() { Key = "Pagination.CursorParam", Label = "Cursor parameter", Required = true, Placeholder = "cursor", ShowWhen = new("Pagination.Type", ["Cursor"]) },
+        new() { Key = "Pagination.NextLinkPath", Label = "Next URL at path", Placeholder = "links.next", ShowWhen = new("Pagination.Type", ["Link"]),
+            Tooltip = "Leave empty to use the Link header" },
+        new() { Key = "Pagination.LimitParam", Label = "Page size parameter", Placeholder = "limit", ShowWhen = new("Pagination.Type", Paged) },
+        new() { Key = "Pagination.Limit", Label = "Page size", Kind = NodeFieldKinds.Number, Default = 100, ShowWhen = new("Pagination.Type", Paged) },
+        new() { Key = "Pagination.MaxPages", Label = "Max pages", Kind = NodeFieldKinds.Number, Default = 1000, ShowWhen = new("Pagination.Type", Paged) },
+        new() { Key = "Pagination.HasMorePath", Advanced = true, Label = "Has more at path", Placeholder = "has_more", ShowWhen = new("Pagination.Type", Paged),
+            Tooltip = "Stops when this value in the response is false" },
+        new() { Key = "Pagination.SendIn", Advanced = true, Label = "Send page parameters in", Kind = NodeFieldKinds.Select, Default = "", ShowWhen = new("Pagination.Type", Paged),
+            Options = [new("", "URL"), new("Body", "JSON body"), new("Header", "Headers")] },
+        new() { Key = "Pagination.DelayMs", Advanced = true, Label = "Wait between pages in ms", Kind = NodeFieldKinds.Number, ShowWhen = new("Pagination.Type", Paged) },
+        new() { Key = "Settings.timeoutSeconds", Advanced = true, Label = "Timeout in seconds", Kind = NodeFieldKinds.Number, Default = 300, ShowWhen = new("From", Http) },
         new() { Key = "Response", Advanced = true, Label = "Response", Kind = NodeFieldKinds.Select, Default = "", ShowWhen = new("From", Http),
             Tooltip = "Autodetect reads JSON into items and text into a data field, anything else moves on as a file",
             Options = [new("", "Autodetect"), new(ResponseItems.Json, "JSON"), new(ResponseItems.Text, "Text"), new(ResponseItems.File, "File")] },
@@ -354,8 +384,6 @@ public static class WorkflowNodeCatalog
             Tooltip = "Returns one item with body, headers, statusCode and statusMessage" },
         new() { Key = "NeverError", Advanced = true, Label = "Never error", Kind = NodeFieldKinds.Bool, ShowWhen = new("From", Http),
             Tooltip = "Succeeds when the status code is not 2xx, the response moves on like any other. Paged requests still fail" },
-        new() { Key = "Paginate", Advanced = true, Label = "Paginate", Kind = NodeFieldKinds.Bool, ShowWhen = new("From", Http) },
-        new() { Key = "Pagination", Label = "Pagination", Kind = NodeFieldKinds.Json, ShowWhen = new("Paginate", True) },
         new() { Key = "Settings.bucketName", Label = "Bucket", Required = true, ShowWhen = new("From", S3) },
         new() { Key = "Settings.region", Label = "Region", ShowWhen = new("From", S3) },
         new() { Key = "Settings.prefix", Label = "Prefix", ShowWhen = new("From", S3) },
@@ -377,6 +405,9 @@ public static class WorkflowNodeCatalog
         RunPerRow(),
         OnError()
     ];
+
+    private static List<NodeField> NameAndValue() =>
+        [new() { Key = "name", Label = "Name", Required = true }, new() { Key = "value", Label = "Value" }];
 
     private static List<NodeField> ParseFields() =>
     [
