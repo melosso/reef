@@ -14,13 +14,25 @@ public class CheckpointValueConverterTests
     {
         var row = new Dictionary<string, object?>
         {
-            ["Text"] = "Noor", ["Flag"] = true, ["Null"] = null, ["DbNull"] = DBNull.Value,
-            ["Int"] = 7, ["Long"] = 9_000_000_000L, ["Short"] = (short)3, ["Byte"] = (byte)2,
-            ["Decimal"] = 4120.50m, ["Double"] = 0.1, ["Float"] = 1.5f,
-            ["Date"] = new DateTime(2026, 12, 18, 10, 40, 0, DateTimeKind.Utc), ["Local"] = new DateTime(2026, 12, 18, 10, 40, 0, DateTimeKind.Unspecified),
+            ["Text"] = "Noor",
+            ["Flag"] = true,
+            ["Null"] = null,
+            ["DbNull"] = DBNull.Value,
+            ["Int"] = 7,
+            ["Long"] = 9_000_000_000L,
+            ["Short"] = (short)3,
+            ["Byte"] = (byte)2,
+            ["Decimal"] = 4120.50m,
+            ["Double"] = 0.1,
+            ["Float"] = 1.5f,
+            ["Date"] = new DateTime(2026, 12, 18, 10, 40, 0, DateTimeKind.Utc),
+            ["Local"] = new DateTime(2026, 12, 18, 10, 40, 0, DateTimeKind.Unspecified),
             ["Offset"] = new DateTimeOffset(2026, 12, 18, 10, 40, 0, TimeSpan.FromHours(1)),
-            ["Day"] = new DateOnly(2026, 12, 18), ["Time"] = new TimeOnly(10, 40), ["Span"] = TimeSpan.FromMinutes(90),
-            ["Guid"] = Guid.Parse("0f8fad5b-d9cb-469f-a165-70867728950e"), ["Bytes"] = new byte[] { 1, 2, 3 },
+            ["Day"] = new DateOnly(2026, 12, 18),
+            ["Time"] = new TimeOnly(10, 40),
+            ["Span"] = TimeSpan.FromMinutes(90),
+            ["Guid"] = Guid.Parse("0f8fad5b-d9cb-469f-a165-70867728950e"),
+            ["Bytes"] = new byte[] { 1, 2, 3 },
             ["Nested"] = new Dictionary<string, object?> { ["At"] = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) },
             ["List"] = new List<object?> { 1m, "two" }
         };

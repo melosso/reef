@@ -130,7 +130,7 @@ async Task SeedAsync()
         }
         File.Move(staging, database, overwrite: true);
         done = true;
-        Console.WriteLine($"Verified 11 workflows in {database}");
+        Console.WriteLine($"Seeded 12 workflows in {database}");
         Console.WriteLine($"XML exports and captured mail are in {exports}");
     }
     finally

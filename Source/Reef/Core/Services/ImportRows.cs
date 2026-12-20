@@ -68,7 +68,7 @@ public static class ImportRows
             "int" or "integer" or "long" =>
                 long.TryParse(str, out var l) ? l : null,
             "decimal" or "float" or "double" or "number" =>
-                decimal.TryParse(str, System.Globalization.NumberStyles.Any,
+                decimal.TryParse(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture), System.Globalization.NumberStyles.Any,
                     System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : null,
             "bool" or "boolean" =>
                 str is "1" or "true" or "yes" or "True" or "TRUE" or "YES" ? true :

@@ -65,7 +65,7 @@
     gap: 10px;
     width: 100%;
     margin-top: 8px;
-    padding: 8px 7px;
+    padding: 14px 7px 4px;
     border: 0;
     border-top: 1px solid var(--line);
     border-radius: 0;

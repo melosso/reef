@@ -2,6 +2,7 @@
 using Reef.Core.Notifications;
 using Microsoft.Data.Sqlite;
 using Dapper;
+using Reef.Core.Models;
 using Reef.Core.Services;
 
 namespace Reef.Core.Data;
@@ -647,6 +648,9 @@ public class DatabaseInitializer
 
         if (userCount == 0)
         {
+            // only on a new database, so an upgrade never starts deleting history
+            await CreateCleanupJobAsync(connection);
+
             const string insertUserSql = @"
                 INSERT INTO Users (Username, DisplayName, PasswordHash, Role, IsActive, CreatedAt, PasswordChangeRequired)
                 VALUES (@Username, @DisplayName, @PasswordHash, @Role, @IsActive, @CreatedAt, @PasswordChangeRequired)
@@ -672,6 +676,20 @@ public class DatabaseInitializer
             Log.Warning("Reef asks for a new password at the first sign-in");
         }
     }
+
+    private static Task CreateCleanupJobAsync(SqliteConnection connection) =>
+        connection.ExecuteAsync("""
+            INSERT OR IGNORE INTO Jobs (Name, Description, Type, ScheduleType, StartTime, Priority, NextRunTime, CreatedAt, Hash)
+            VALUES (@Name, 'Deletes run history older than the retention period', @Type, @ScheduleType, '02:00:00', 1, @NextRunTime, @CreatedAt, @Hash)
+            """, new
+        {
+            Name = "Daily cleanup",
+            Type = JobType.Cleanup,
+            ScheduleType = ScheduleType.Daily,
+            NextRunTime = DateTime.UtcNow.Date.AddDays(1).AddHours(2),
+            CreatedAt = DateTime.UtcNow,
+            Hash = Reef.Helpers.HashHelper.ComputeDestinationHash("Daily cleanup", nameof(JobType.Cleanup), nameof(ScheduleType.Daily))
+        });
 
     public async Task SeedSampleDataAsync()
     {

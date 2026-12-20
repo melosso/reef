@@ -102,7 +102,7 @@
 
 <aside bind:this={aside} class={['side', { settings, rail, overlay, still: canvas }]}>
   {#if settings}
-    <a class="back" href="/workflows"><ArrowLeft size={16} strokeWidth={1.75} /><span>Admin</span></a>
+    <a class="back" href="/workflows"><ArrowLeft size={16} strokeWidth={1.75} /><span>Go back</span></a>
   {:else}
     <a class="brand" href="/workflows"><Logo /><span class="label">Reef</span></a>
     <div class="actions">

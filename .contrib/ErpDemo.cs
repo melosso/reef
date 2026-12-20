@@ -11,7 +11,7 @@ using Reef.Core.Workflows.Triggers;
 using System.Text.Json;
 using System.Xml.Linq;
 
-// A small ERP with an order import, a scheduled despatch and a purchase approval
+// A small ERP with an order import, a scheduled despatch, a purchase approval and an invoice import
 public sealed class ErpDemo(IServiceProvider services, string erpConnection, string inbound, string exports, int userId)
 {
     private readonly WorkflowService _workflows = services.GetRequiredService<WorkflowService>();
@@ -46,6 +46,10 @@ public sealed class ErpDemo(IServiceProvider services, string erpConnection, str
               purchase_order_id TEXT PRIMARY KEY, supplier TEXT NOT NULL, supplier_email TEXT NOT NULL, item_id TEXT NOT NULL REFERENCES items,
               quantity INTEGER NOT NULL CHECK (quantity > 0), total REAL NOT NULL, status TEXT NOT NULL DEFAULT 'Draft'
             );
+            CREATE TABLE invoices (
+              order_id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL, quantity INTEGER NOT NULL,
+              total REAL NOT NULL, amount_due REAL NOT NULL
+            );
             INSERT INTO customers VALUES
               ('C-100', 'Global Innovations B.V.', 'NL987654321', 'Port Road 1', 'Rotterdam', '3011 AA', 'NL'),
               ('C-200', 'Müller & Söhne GmbH', 'DE123456789', 'Hafenstraße 12', 'Hamburg', '20457', 'DE'),
@@ -78,6 +82,7 @@ public sealed class ErpDemo(IServiceProvider services, string erpConnection, str
         await ImportAsync();
         await DespatchAsync(files, despatchTemplate);
         await PurchaseAsync(mail);
+        await InvoiceAsync();
     }
 
     private async Task ImportAsync()
@@ -231,6 +236,51 @@ public sealed class ErpDemo(IServiceProvider services, string erpConnection, str
         Expect(message.Subject == "Purchase order PO-501" && message.HtmlBody?.Contains("Rack Mount Kit") == true, workflow.Name, $"Wrong mail {message.Subject}");
         Expect(await CountAsync("purchase_orders WHERE (purchase_order_id = 'PO-501' AND status = 'Approved') OR (purchase_order_id = 'PO-502' AND status = 'Submitted')") == 2, workflow.Name, "Wrong purchase order status");
         Console.WriteLine($"{workflow.Name} emailed PO-501, PO-502 waits in the Inbox");
+    }
+
+    private async Task InvoiceAsync()
+    {
+        object Column(string source, string target, string type) => new { sourceColumn = source, targetColumn = target, dataType = type };
+        var workflow = new WorkflowDocument { Name = "ERP invoice import", Active = true };
+        Step(workflow, "daily", "schedule", "Every day at 7", 0, 160, new { Repeat = "Cron", Cron = "0 7 * * *" });
+        Step(workflow, "read", "fetch", "Get all orders", 300, 160, new
+        {
+            From = "Http", Method = "GET", RecordsPath = "carts",
+            Settings = new { url = "https://dummyjson.com/carts?limit=0&select=userId,total,discountedTotal,totalQuantity" }
+        }, "daily");
+        Step(workflow, "sync", "deltasync", "Only new or changed orders", 600, 160, new { IdColumn = "id" }, "read");
+        Step(workflow, "map", "mapping", "Map invoices", 900, 160, new
+        {
+            Columns = new[]
+            {
+                Column("id", "order_id", "int"), Column("userId", "customer_id", "int"), Column("totalQuantity", "quantity", "int"),
+                Column("total", "total", "decimal"), Column("discountedTotal", "amount_due", "decimal")
+            }
+        }, "sync");
+        // Stops on a failed row, otherwise Smart Sync remembers the order and never offers it again
+        Step(workflow, "save", "write", "Save invoices", 1200, 160, new { To = "Database", ConnectionId = _erp, Table = "invoices", Load = "Upsert", KeyColumns = "order_id", OnError = "Fail" }, "map");
+
+        var id = (await _workflows.SaveAsync(null, workflow, userId)).Id!.Value;
+        var engine = services.GetRequiredService<WorkflowEngine>();
+        var first = await engine.RunAsync(id, null);
+        if (Offline(first))
+            return;
+        var orders = first.Nodes.Single(n => n.NodeId == "read").RowCount;
+        Expect(first.Status == WorkflowRunStatus.Success && orders > 0 && await CountAsync("invoices") == orders, workflow.Name, first.ErrorMessage ?? "Not every order has an invoice");
+        var again = await engine.RunAsync(id, null);
+        if (Offline(again))
+            return;
+        Expect(again.Status == WorkflowRunStatus.Success && again.Nodes.Single(n => n.NodeId == "save").Status == WorkflowRunStatus.Skipped, workflow.Name, again.ErrorMessage ?? "Orders were imported twice");
+        Console.WriteLine($"{workflow.Name} saved {orders} invoices and skipped them on the second run");
+
+        // The orders come from a public mock API, the seed must also work without internet
+        bool Offline(WorkflowExecution run)
+        {
+            if (run.Nodes.SingleOrDefault(n => n.NodeId == "read")?.Status != WorkflowRunStatus.Failed)
+                return false;
+            Console.WriteLine($"{workflow.Name} was not verified, the mock API did not answer. {run.ErrorMessage}");
+            return true;
+        }
     }
 
     private static void Step(WorkflowDocument workflow, string id, string type, string name, double x, double y, object config, string? from = null, string port = "main")

@@ -1,6 +1,6 @@
 # Demo data
 
-Fills a demo database in `data/demo` with sample workflows. Needs ports 8085 and 8086 free, so stop Reef first.
+Fills a demo database in `data/demo` with sample workflows. Needs ports 8085 and 8086 free, so stop Reef first. This requires internet access.
 
 ```bash
 dotnet run .contrib/SeedWorkflows.cs              # reset the demo data

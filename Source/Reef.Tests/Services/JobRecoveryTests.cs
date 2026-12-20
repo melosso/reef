@@ -29,7 +29,7 @@ public class JobRecoveryTests : IDisposable
         await new JobService(new DatabaseConfig { ConnectionString = ConnectionString }, new ConfigurationBuilder().Build()).ResetInterruptedRunsAsync();
 
         await using var check = new SqliteConnection(ConnectionString);
-        (await check.ExecuteScalarAsync<int>("SELECT Status FROM Jobs")).Should().Be((int)JobStatus.Idle);
+        (await check.ExecuteScalarAsync<int>("SELECT Status FROM Jobs WHERE Name = 'nightly'")).Should().Be((int)JobStatus.Idle);
         var execution = await check.QuerySingleAsync<(int Status, string? CompletedAt, string? ErrorMessage)>("SELECT Status, CompletedAt, ErrorMessage FROM JobExecutions");
         execution.Status.Should().Be((int)JobStatus.Failed);
         execution.CompletedAt.Should().NotBeNull();

@@ -39,7 +39,7 @@ public class NotificationTemplateSeedingTests : IDisposable
     public async Task UpgradeRefreshesUntouchedDefaultsKeepsEditsAndAddsMissingTypes()
     {
         await new DatabaseInitializer(ConnectionString).InitializeAsync();
-        var previous = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Services", "Fixtures", "ProfileSuccess.previous.html"));
+        var previous = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Services", "Fixtures", "ProfileSuccess.previous.html"), TestContext.Current.CancellationToken);
         await ExecuteAsync("UPDATE NotificationEmailTemplate SET HtmlBody = @previous, Subject = @subject, CTAButtonText = 'View Execution' WHERE TemplateType = 'ProfileSuccess'",
             new { previous = previous.Replace("\n", "\r\n"), subject = "[Reef] Profile '{{ ProfileName }}' executed successfully" });
         await ExecuteAsync("UPDATE NotificationEmailTemplate SET HtmlBody = '<p>ours</p>', Subject = 'Our subject' WHERE TemplateType = 'JobFailure'");
