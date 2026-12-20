@@ -1,3 +1,4 @@
+#!/usr/bin/env dotnet
 #:project ../Source/Reef/Reef.csproj
 #:property TargetFramework=net11.0
 #:property PublishAot=false
