@@ -39,7 +39,7 @@
   <p class="muted">{empty}</p>
 {:else}
   {#if ports.length > 1}
-    <div class="ports" role="tablist" aria-label="Outputs" use:arrowTabs>
+    <div class="ports" role="tablist" aria-label="Outputs" {@attach arrowTabs}>
       {#each ports as p (p)}
         <button type="button" role="tab" aria-selected={p === port} onclick={() => (picked = p)}>
           {p} <span class="num">{outputs[p].total}</span>
@@ -66,7 +66,9 @@
       <div class="views">
         <button type="button" aria-pressed={!asJson} onclick={() => (asJson = false)}>Table</button>
         <button type="button" aria-pressed={asJson} onclick={() => (asJson = true)}>JSON</button>
-        <button type="button" aria-label="Copy JSON" use:tooltip={'Copy JSON'} onclick={() => copyText(json)}><Copy size={14} /></button>
+        <button type="button" aria-label="Copy JSON" {@attach tooltip(() => 'Copy JSON')} onclick={() => copyText(json)}>
+          <Copy size={14} />
+        </button>
       </div>
     {/if}
   </div>
@@ -83,7 +85,7 @@
         <tbody>
           {#each sample.items as row, i (i)}
             <tr>
-              {#each columns as c (c)}<td class:nested={typeof row[c] === 'object' && row[c] !== null}>{cell(row[c])}</td>{/each}
+              {#each columns as c (c)}<td class={{ nested: typeof row[c] === 'object' && row[c] !== null }}>{cell(row[c])}</td>{/each}
             </tr>
           {/each}
         </tbody>

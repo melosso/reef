@@ -31,7 +31,7 @@
 </script>
 
 {#if main && fileAction}
-  {@const files = activity?.kind === 'rendered' && !activity.count ? [] : main.files}
+  {const files = $derived(activity?.kind === 'rendered' && !activity.count ? [] : main.files)}
   <div class="summary">
     {#if final && main.total && files.length}
       {fileAction} · {count(main.total, 'row')}, {count(files.length, 'file')}
@@ -43,10 +43,16 @@
     <SampleFiles {files} />
   {/if}
   {#if activity?.preview != null}
-    {@const preview = activity.preview}
+    {const preview = $derived(activity.preview)}
     <div class="preview">
       <span>{files.length > 1 ? 'First file preview' : 'Preview'}{activity.truncated ? ' (truncated)' : ''}</span>
-      <button type="button" class="btn ghost" aria-label="Copy preview" use:tooltip={'Copy preview'} onclick={() => copyText(preview)}>
+      <button
+        type="button"
+        class="btn ghost"
+        aria-label="Copy preview"
+        {@attach tooltip(() => 'Copy preview')}
+        onclick={() => copyText(preview)}
+      >
         <Copy size={14} />
       </button>
     </div>

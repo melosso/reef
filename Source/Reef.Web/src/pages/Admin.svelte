@@ -34,7 +34,7 @@
 <Page crumbs={[{ label: 'Admin', href: '/admin' }, { label: tab.label }]} wide>
   <div class="page-body admin">
     {#key tab.id}
-      {@const Tab = TABS[tab.id]}
+      {const Tab = $derived(TABS[tab.id])}
       <Tab />
     {/key}
   </div>

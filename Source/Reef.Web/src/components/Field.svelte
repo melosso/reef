@@ -21,9 +21,9 @@
 </script>
 
 <div class="field">
-  <label for={id} class:invalid={!!error} use:tooltip={error ? { text: error, placement: 'top-start' } : null}>
+  <label for={id} class={{ invalid: !!error }} {@attach tooltip(() => (error ? { text: error, placement: 'top-start' } : null))}>
     {label}{#if required}<span class="req" aria-hidden="true">*</span>{/if}
-    {#if hint}<span class="hint" tabindex="-1" use:tooltip={{ text: hint, placement: 'right' }}><Info size={13} /></span>{/if}
+    {#if hint}<span class="hint" tabindex="-1" {@attach tooltip(() => ({ text: hint, placement: 'right' }))}><Info size={13} /></span>{/if}
   </label>
   {@render children()}
 </div>

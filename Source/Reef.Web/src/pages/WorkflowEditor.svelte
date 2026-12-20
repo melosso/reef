@@ -35,6 +35,7 @@
   import ContextMenu from '../components/ContextMenu.svelte';
   import type { MenuItem } from '../models/MenuItem';
   import type { WorkflowClip } from '../models/WorkflowClip';
+  import { fromAction } from 'svelte/attachments';
   import { rightClick } from '../workflow/rightClick';
   import ActiveSwitch from '../workflow/ActiveSwitch.svelte';
   import NodeInspector from '../workflow/NodeInspector.svelte';
@@ -871,11 +872,17 @@
         onchange={(active) => (doc!.active = active)}
         onsaved={(active, version) => recordRevision(version, active)}
       />
-      <button type="button" class="btn icon" popovertarget="wf-settings" aria-label="Workflow settings" use:tooltip={'Workflow settings'}>
+      <button
+        type="button"
+        class="btn icon"
+        popovertarget="wf-settings"
+        aria-label="Workflow settings"
+        {@attach tooltip(() => 'Workflow settings')}
+      >
         <Settings2 size={15} />
       </button>
       <div id="wf-settings" popover bind:this={settings} class="popover">
-        <label for="wf-passes" use:tooltip={'Stops a run when one step runs more often than this, to end loops without an exit'}>
+        <label for="wf-passes" {@attach tooltip(() => 'Stops a run when one step runs more often than this, to end loops without an exit')}>
           Pass limit per step
         </label>
         <input
@@ -896,7 +903,11 @@
       class="btn primary"
       aria-busy={saving}
       disabled={!dirty || saving}
-      use:tooltip={connection.state === 'offline' ? 'Unable to reach automation service. Changes will be saved locally until it is back online.' : 'Ctrl S'}
+      {@attach tooltip(() =>
+        connection.state === 'offline'
+          ? 'Unable to reach automation service. Changes will be saved locally until it is back online.'
+          : 'Ctrl S',
+      )}
       onclick={save}
     >
       Save
@@ -917,12 +928,10 @@
         </div>
       {/if}
       <div
-        class="canvas"
-        use:rightClick={openMenu}
-        class:inset={panel !== 'closed'}
+        class={['canvas', { inset: panel !== 'closed', far: zoom < 0.55 }]}
+        {@attach fromAction(rightClick, () => openMenu)}
         onpointermove={(e) => (pointer = { x: e.clientX, y: e.clientY })}
         onpointerleave={() => (pointer = null)}
-        class:far={zoom < 0.55}
         role="application"
         aria-label="Workflow canvas"
         ondragover={(e) => {
@@ -998,26 +1007,31 @@
                 <div>
                   <strong>{formatMoment(run.startedAt)}</strong>
                   <p class="muted">
-                    <span class:err={run.status === 'Failed'}>{runOutcome(run)}</span> · Version
+                    <span class={{ err: run.status === 'Failed' }}>{runOutcome(run)}</span> · Version
                     <span class="num">{run.workflowVersion}</span>
                     · {titleOf(
                       doc.nodes.find((n) => n.id === run!.triggerNodeId) ?? { id: run.triggerNodeId, type: '', x: 0, y: 0, config: {} },
                     )}
                   </p>
                 </div>
-                <button type="button" class="btn" use:tooltip={'Open this run on the editor canvas'} onclick={() => setQuery('view', null)}>
+                <button
+                  type="button"
+                  class="btn"
+                  {@attach tooltip(() => 'Open this run on the editor canvas')}
+                  onclick={() => setQuery('view', null)}
+                >
                   Debug in editor
                 </button>
                 <button
                   type="button"
                   class="btn icon"
                   aria-label="Retry"
-                  use:tooltip={'Run again from the same trigger'}
+                  {@attach tooltip(() => 'Run again from the same trigger')}
                   onclick={retryRun}
                 >
                   <RotateCcw size={15} />
                 </button>
-                <button type="button" class="btn icon" aria-label="Delete run" use:tooltip={'Delete run'} onclick={deleteRun}>
+                <button type="button" class="btn icon" aria-label="Delete run" {@attach tooltip(() => 'Delete run')} onclick={deleteRun}>
                   <Trash2 size={15} />
                 </button>
               </div>
@@ -1064,7 +1078,7 @@
       </div>
 
       <ContextMenu bind:this={menu} label="Canvas" />
-      <div class="logbar" class:inset={panel !== 'closed'}>
+      <div class={['logbar', { inset: panel !== 'closed' }]}>
         <RunLogs
           {run}
           pinned={!!run && pinnedRun === run.id}

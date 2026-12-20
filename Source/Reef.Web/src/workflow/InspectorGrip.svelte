@@ -27,7 +27,7 @@
   type="button"
   class="grip"
   aria-label="Resize panel"
-  use:tooltip={{ text: 'Drag or use the arrow keys. Double-click to reset', placement: 'left' }}
+  {@attach tooltip(() => ({ text: 'Drag or use the arrow keys. Double-click to reset', placement: 'left' }))}
   onpointerdown={drag}
   ondblclick={() => onresize(null)}
   {onkeydown}

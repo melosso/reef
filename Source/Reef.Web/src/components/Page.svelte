@@ -69,7 +69,7 @@
                 class="rename"
                 aria-label="Name"
                 value={crumb.value ?? crumb.label}
-                use:autofocus
+                {@attach autofocus}
                 onblur={(e) => commit(crumb, e.currentTarget)}
                 onkeydown={(e) => {
                   if (e.key === 'Enter') commit(crumb, e.currentTarget);
@@ -83,7 +83,7 @@
                   tabindex="0"
                   aria-current="page"
                   aria-keyshortcuts="F2"
-                  use:tooltip={'Double-click to rename'}
+                  {@attach tooltip(() => 'Double-click to rename')}
                   ondblclick={() => (renaming = true)}
                   onkeydown={(e) => {
                     if (e.key === 'F2') renaming = true;
@@ -104,7 +104,7 @@
   </div>
 {:else}
   <div class="page doc">
-    <div class="column" class:narrow class:wide>
+    <div class={['column', { narrow, wide }]}>
       <header class="lead">
         <h1>{tabs ? crumbs[0].label : crumbs[crumbs.length - 1].label}</h1>
         {#if status}<div class="status">{@render status()}</div>{/if}

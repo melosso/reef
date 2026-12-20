@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using FluentAssertions;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Data.Sqlite;
 using static Reef.Tests.Api.TestWorkflows;
 
@@ -65,6 +66,20 @@ public class WorkflowHoldApiTests(ReefApiFactory factory)
 
         (await client.PostAsync($"/api/workflow-holds/{guid}/approve", null, _ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await HoldAsync(client, paused))["status"]!.GetValue<string>().Should().Be("Pending");
+    }
+
+    [Fact]
+    public async Task AbortedRequestIsNotReportedAsServerError()
+    {
+        var client = await factory.CreateAdminClientAsync();
+        var context = await factory.Server.SendAsync(c =>
+        {
+            c.Request.Method = "GET";
+            c.Request.Path = "/api/workflow-holds/count";
+            c.Request.Headers.Authorization = client.DefaultRequestHeaders.Authorization!.ToString();
+            c.RequestAborted = new CancellationToken(true);
+        }, _ct);
+        context.Response.StatusCode.Should().Be(StatusCodes.Status499ClientClosedRequest);
     }
 
     private async Task<JsonObject> HoldAsync(HttpClient client, JsonObject paused) =>

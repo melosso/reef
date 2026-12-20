@@ -108,7 +108,7 @@
               type="button"
               class="btn ghost icon danger"
               aria-label="Revoke {k.name}"
-              use:tooltip={'Revoke'}
+              {@attach tooltip(() => 'Revoke')}
               onclick={() => remove(k)}
             >
               <Trash2 size={15} />
@@ -156,7 +156,7 @@
           <label for="k-perm">Permissions in JSON</label><textarea id="k-perm" rows="2" class="number" bind:value={permissions}></textarea>
         </div>
         <div class="field">
-          <label for="k-exp" use:tooltip={'Leave empty for a key without expiry'}>Expires</label><input
+          <label for="k-exp" {@attach tooltip(() => 'Leave empty for a key without expiry')}>Expires</label><input
             id="k-exp"
             type="datetime-local"
             bind:value={expiresAt}

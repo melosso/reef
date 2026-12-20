@@ -119,7 +119,7 @@
     disabled={!t || !!busy}
     aria-busy={busy === 'preview'}
     onclick={preview}
-    use:tooltip={'Preview in a new tab'}
+    {@attach tooltip(() => 'Preview in a new tab')}
   >
     Preview
   </button>
@@ -132,13 +132,13 @@
     <h2 class="panel-head">Message</h2>
     <div class="panel-body fields">
       <div class="field">
-        <label for="e-subject" use:tooltip={'Supports placeholders in double braces'}>Subject</label>
+        <label for="e-subject" {@attach tooltip(() => 'Supports placeholders in double braces')}>Subject</label>
         <input id="e-subject" bind:value={t.subject} />
       </div>
       <div class="grid2">
         <div class="field"><label for="e-cta">Button text</label><input id="e-cta" bind:value={t.ctaButtonText} /></div>
         <div class="field">
-          <label for="e-ctaurl" use:tooltip={'Overrides the Reef URL from the notification settings'}>Button URL</label>
+          <label for="e-ctaurl" {@attach tooltip(() => 'Overrides the Reef URL from the notification settings')}>Button URL</label>
           <input id="e-ctaurl" type="url" bind:value={t.ctaUrlOverride} />
         </div>
       </div>

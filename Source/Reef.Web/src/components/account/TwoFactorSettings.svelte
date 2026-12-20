@@ -119,7 +119,7 @@
   <form class="fields" onsubmit={disableMfa}>
     <div class="field">
       <label for="a-off">Current password</label>
-      <input id="a-off" type="password" autocomplete="current-password" use:autofocus bind:value={password} />
+      <input id="a-off" type="password" autocomplete="current-password" {@attach autofocus} bind:value={password} />
     </div>
     <div class="row">
       <button type="submit" class="btn danger" aria-busy={busy === 'disable'} disabled={busy === 'disable'}>Disable</button>
@@ -133,7 +133,7 @@
   <div class="panel settings">
     <div class="setting">
       <div class="name">
-        <span use:tooltip={'Codes from an app such as Aegis, 1Password or Google Authenticator'}>Authenticator app</span>
+        <span {@attach tooltip(() => 'Codes from an app such as Aegis, 1Password or Google Authenticator')}>Authenticator app</span>
       </div>
       {#if totpActive}<StatusMark kind="on" label="Active" />{/if}
       {#if !totp && !reconfirm && !(totpActive && turningOff)}

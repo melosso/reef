@@ -37,13 +37,17 @@
 </script>
 
 <div
-  class="card"
-  class:selected
-  class:invalid={card.invalid}
-  class:failed={card.status === 'err' && !card.stale}
-  class:trigger={card.trigger}
-  class:named={card.named}
-  class:off={card.disabled}
+  class={[
+    'card',
+    {
+      selected,
+      invalid: card.invalid,
+      failed: card.status === 'err' && !card.stale,
+      trigger: card.trigger,
+      named: card.named,
+      off: card.disabled,
+    },
+  ]}
   aria-invalid={card.invalid ? 'true' : undefined}
 >
   {#if !card.readonly}<div class="actions nodrag" role="toolbar" aria-label="Step actions">
@@ -51,7 +55,7 @@
         <button
           type="button"
           aria-label="Run step"
-          use:tooltip={'Run this step with its input rows'}
+          {@attach tooltip(() => 'Run this step with its input rows')}
           onclick={(e) => (e.stopPropagation(), card.run())}
         >
           <Play size={13} />
@@ -62,20 +66,25 @@
           type="button"
           aria-label={card.disabled ? 'Enable' : 'Disable'}
           aria-pressed={card.disabled}
-          use:tooltip={card.disabled ? 'Enable (D)' : 'Disable, rows pass through (D)'}
+          {@attach tooltip(() => (card.disabled ? 'Enable (D)' : 'Disable, rows pass through (D)'))}
           onclick={(e) => (e.stopPropagation(), card.toggle())}
         >
           <Power size={13} />
         </button>
       {/if}
-      <button type="button" aria-label="Duplicate" use:tooltip={'Duplicate'} onclick={(e) => (e.stopPropagation(), card.duplicate())}>
+      <button
+        type="button"
+        aria-label="Duplicate"
+        {@attach tooltip(() => 'Duplicate')}
+        onclick={(e) => (e.stopPropagation(), card.duplicate())}
+      >
         <Copy size={13} />
       </button>
       <button
         type="button"
         class="danger"
         aria-label="Delete"
-        use:tooltip={'Delete (Del)'}
+        {@attach tooltip(() => 'Delete (Del)')}
         onclick={(e) => (e.stopPropagation(), card.remove())}
       >
         <Trash2 size={13} />
@@ -93,7 +102,7 @@
   </div>
   {#if card.summary}<div class="body">{card.summary}</div>{/if}
   {#if card.status && card.result}
-    <div class="foot" class:stale={card.stale} use:tooltip={card.stale ? 'From the run before your changes' : card.error}>
+    <div class={['foot', { stale: card.stale }]} {@attach tooltip(() => (card.stale ? 'From the run before your changes' : card.error))}>
       <StatusMark kind={card.status} />
       <span class="text">{card.result}</span>
     </div>
@@ -108,7 +117,7 @@
             type="button"
             class="append nodrag"
             aria-label="Add a step after {port}"
-            use:tooltip={'Add a step here'}
+            {@attach tooltip(() => 'Add a step here')}
             onclick={(e) => (e.stopPropagation(), card.append(port))}
           >
             <Plus size={12} />

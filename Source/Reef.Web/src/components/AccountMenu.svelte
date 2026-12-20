@@ -32,7 +32,7 @@
   }
 </script>
 
-<button type="button" class="account" class:rail popovertarget="account-menu" aria-label="Account menu">
+<button type="button" class={['account', { rail }]} popovertarget="account-menu" aria-label="Account menu">
   <span class="avatar" aria-hidden="true">{initials}</span>
   {#if !rail}<span class="name">{displayName()}</span><ChevronsUpDown size={14} strokeWidth={1.75} />{/if}
 </button>

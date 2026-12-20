@@ -17,9 +17,7 @@
 </script>
 
 <div
-  class="bar"
-  class:restored={connection.state === 'restored'}
-  class:hidden={connection.state === 'online' || dismissed}
+  class={['bar', { restored: connection.state === 'restored', hidden: connection.state === 'online' || dismissed }]}
   role="status"
   aria-live="polite"
 >
@@ -30,7 +28,7 @@
     {:else}
       <span>Back online</span>
     {/if}
-    <button type="button" class="close" onclick={() => (dismissed = true)} aria-label="Dismiss" use:tooltip={'Dismiss'}>
+    <button type="button" class="close" onclick={() => (dismissed = true)} aria-label="Dismiss" {@attach tooltip(() => 'Dismiss')}>
       <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
         <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
       </svg>

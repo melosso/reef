@@ -178,9 +178,7 @@
         <tbody>
           {#each rows as w (w.id)}
             <tr
-              class="clickable"
-              class:failed={lastStatus(w) === 'Failed'}
-              class:inactive={!w.active}
+              class={['clickable', { failed: lastStatus(w) === 'Failed', inactive: !w.active }]}
               onclick={(e) => {
                 if (!(e.target as Element).closest('button, input, label, a')) navigate(`/workflows/${w.id}`);
               }}
@@ -195,15 +193,15 @@
               <td class="num secondary">{w.nodes.length}</td>
               <td>
                 {#if lastRuns[w.id!]}
-                  {@const run = lastRuns[w.id!]}
-                  <a class="run" href="/executions/{run.id}" use:tooltip={run.errorMessage ?? formatDateTime(run.startedAt)}>
+                  {const run = $derived(lastRuns[w.id!])}
+                  <a class="run" href="/executions/{run.id}" {@attach tooltip(() => run.errorMessage ?? formatDateTime(run.startedAt))}>
                     <StatusMark kind={statusKind(run.status)} label="{statusLabel(run.status)} {formatRelative(run.startedAt)}" />
                   </a>
                 {:else}<span class="muted">Never</span>{/if}
               </td>
-              <td class="secondary"><span use:tooltip={formatDateTime(w.updatedAt)}>{formatRelative(w.updatedAt)}</span></td>
+              <td class="secondary"><span {@attach tooltip(() => formatDateTime(w.updatedAt))}>{formatRelative(w.updatedAt)}</span></td>
               <td>
-                <span use:tooltip={triggerHint(w)}>
+                <span {@attach tooltip(() => triggerHint(w))}>
                   <StatusMark kind={w.active ? 'on' : 'off'} label={w.active ? 'Active' : 'Inactive'} />
                 </span>
               </td>
@@ -214,7 +212,7 @@
                   aria-label="Run {w.name}"
                   aria-busy={busy === w.id}
                   disabled={busy === w.id}
-                  use:tooltip={'Run from the manual trigger'}
+                  {@attach tooltip(() => 'Run from the manual trigger')}
                   onclick={() => run(w)}
                 >
                   <Play size={15} />

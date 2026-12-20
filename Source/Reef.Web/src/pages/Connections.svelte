@@ -257,7 +257,7 @@
         </thead>
         <tbody>
           {#each visible as c (c.id)}
-            {@const ok = c.lastTestResult?.startsWith('Success')}
+            {const ok = $derived(c.lastTestResult?.startsWith('Success'))}
             <tr
               class="clickable"
               onclick={(e) => {
@@ -276,7 +276,7 @@
               </td>
               <td>
                 {#if c.lastTestedAt}
-                  <span use:tooltip={c.lastTestResult ?? formatDateTime(c.lastTestedAt)}>
+                  <span {@attach tooltip(() => c.lastTestResult ?? formatDateTime(c.lastTestedAt))}>
                     <StatusMark kind={ok ? 'ok' : 'err'} label={`${ok ? 'Passed' : 'Failed'} ${formatRelative(c.lastTestedAt)}`} />
                   </span>
                 {:else}<span class="muted">Never tested</span>{/if}
@@ -287,7 +287,7 @@
                   type="button"
                   class="btn ghost icon"
                   aria-label="Edit {c.name}"
-                  use:tooltip={'Edit'}
+                  {@attach tooltip(() => 'Edit')}
                   onclick={() => records.open(c.id)}
                 >
                   <Pencil size={15} />
@@ -296,7 +296,7 @@
                   type="button"
                   class="btn ghost icon danger"
                   aria-label="Delete {c.name}"
-                  use:tooltip={'Delete'}
+                  {@attach tooltip(() => 'Delete')}
                   onclick={() => remove(c)}
                 >
                   <Trash2 size={15} />
@@ -363,7 +363,9 @@
             spellcheck="false"
             placeholder="orders"
             bind:value={form.table}
-            use:tooltip={'Query steps fetch this table and run SQL locally. Use SELECT * FROM records. Write steps support insert and append.'}
+            {@attach tooltip(
+              () => 'Query steps fetch this table and run SQL locally. Use SELECT * FROM records. Write steps support insert and append.',
+            )}
           />
         </div>
         <div class="field">
@@ -399,7 +401,7 @@
           id="c-tags"
           placeholder="production, erp"
           bind:value={form.tags}
-          use:tooltip={'Comma-separated'}
+          {@attach tooltip(() => 'Comma-separated')}
         />
       </div>
     </form>

@@ -12,7 +12,7 @@
   const Icon = $derived(icons[level] ?? Dot);
 </script>
 
-<span class="level" class:error={level === 'Error' || level === 'Fatal'} class:warning={level === 'Warning'}>
+<span class={['level', { error: level === 'Error' || level === 'Fatal', warning: level === 'Warning' }]}>
   <Icon size={14} />{level}
 </span>
 

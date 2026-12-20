@@ -30,14 +30,14 @@
     <dt>Run</dt>
     <dd>
       <a href="/executions/{hold.workflowExecutionId}">
-        Paused <span use:tooltip={formatDateTime(hold.createdAt)}>{formatRelative(hold.createdAt)}</span>
+        Paused <span {@attach tooltip(() => formatDateTime(hold.createdAt))}>{formatRelative(hold.createdAt)}</span>
       </a>
     </dd>
     <dt>Rows</dt>
     <dd class="num">{formatNumber(hold.rowCount)}</dd>
     {#if hold.decidedBy}
       <dt>{hold.status}</dt>
-      <dd>by {hold.decidedBy} <span use:tooltip={formatDateTime(hold.decidedAt)}>{formatRelative(hold.decidedAt)}</span></dd>
+      <dd>by {hold.decidedBy} <span {@attach tooltip(() => formatDateTime(hold.decidedAt))}>{formatRelative(hold.decidedAt)}</span></dd>
     {/if}
   </dl>
   {#if preview.sample}

@@ -45,14 +45,16 @@
   <form class="fields" onsubmit={submit}>
     <div class="field">
       <label for="a-current">Current password</label>
-      <input id="a-current" type="password" autocomplete="current-password" use:autofocus bind:value={current} />
+      <input id="a-current" type="password" autocomplete="current-password" {@attach autofocus} bind:value={current} />
     </div>
     <div class="field">
-      <label for="a-new" use:tooltip={'At least 6 characters, different from the current password'}>New password</label>
+      <label for="a-new" {@attach tooltip(() => 'At least 6 characters, different from the current password')}>New password</label>
       <input id="a-new" type="password" autocomplete="new-password" bind:value={next} />
     </div>
     <div class="row">
-      <button type="submit" class="btn primary" aria-busy={busy} disabled={busy} use:tooltip={'Signs you out'}>Change password</button>
+      <button type="submit" class="btn primary" aria-busy={busy} disabled={busy} {@attach tooltip(() => 'Signs you out')}>
+        Change password
+      </button>
       <button type="button" class="btn" onclick={close}>Cancel</button>
     </div>
   </form>

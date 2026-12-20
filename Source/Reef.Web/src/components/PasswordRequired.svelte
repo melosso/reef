@@ -48,7 +48,7 @@
         />
       </div>
       <div class="field">
-        <label for="pw-new" use:tooltip={'At least 6 characters, different from the current password'}>New password</label><input
+        <label for="pw-new" {@attach tooltip(() => 'At least 6 characters, different from the current password')}>New password</label><input
           id="pw-new"
           type="password"
           autocomplete="new-password"

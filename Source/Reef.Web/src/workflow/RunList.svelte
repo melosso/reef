@@ -49,7 +49,7 @@
     {#each shown as r (r.id)}
       <li class={statusKind(r.status)}>
         <button type="button" aria-current={r.id === current ? 'true' : undefined} onclick={() => onpick(r.id)}>
-          <span class="when" use:tooltip={formatRelative(r.startedAt)}>{formatMoment(r.startedAt)}</span>
+          <span class="when" {@attach tooltip(() => formatRelative(r.startedAt))}>{formatMoment(r.startedAt)}</span>
           <span class="what">{runOutcome(r)}</span>
         </button>
       </li>

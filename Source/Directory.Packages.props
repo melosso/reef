@@ -5,8 +5,8 @@
   </PropertyGroup>
   <!-- App Dependencies -->
   <ItemGroup Label="App Dependencies">
-    <PackageVersion Include="AWSSDK.Extensions.NETCore.Setup" Version="4.1.100" />
-    <PackageVersion Include="AWSSDK.S3" Version="4.1.100" />
+    <PackageVersion Include="AWSSDK.Extensions.NETCore.Setup" Version="4.1.100.1" />
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.100.2" />
     <PackageVersion Include="Azure.Storage.Blobs" Version="12.30.2" />
     <PackageVersion Include="Baseport.Client" Version="0.0.1-alpha.23" />
     <PackageVersion Include="BCrypt.Net-Next" Version="4.2.0" />
@@ -28,9 +28,9 @@
     <PackageVersion Include="NCrontab" Version="3.4.0" />
     <PackageVersion Include="Npgsql" Version="11.0.0" />
     <PackageVersion Include="Otp.NET" Version="1.4.1" />
-    <PackageVersion Include="QRCoder" Version="1.9.0" />
+    <PackageVersion Include="QRCoder" Version="1.10.0" />
     <PackageVersion Include="QuestPDF" Version="2026.9.2" />
-    <PackageVersion Include="Scriban" Version="7.6.1" />
+    <PackageVersion Include="Scriban" Version="7.7.0" />
     <PackageVersion Include="Serilog" Version="4.4.2" />
     <PackageVersion Include="Serilog.AspNetCore" Version="11.0.1" />
     <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.2" />

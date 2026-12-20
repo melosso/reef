@@ -73,7 +73,7 @@
   });
 </script>
 
-<div class="code" class:invalid bind:this={host} style:min-height="{rows * 20 + 14}px"></div>
+<div class={['code', { invalid }]} bind:this={host} style:min-height="{rows * 20 + 14}px"></div>
 
 <style>
   .code {

@@ -121,7 +121,7 @@
     </thead>
     <tbody>
       {#each users as u (u.id)}
-        {@const seen = u.lastLoginAt || u.lastSeenAt}
+        {const seen = $derived(u.lastLoginAt || u.lastSeenAt)}
         <tr>
           <td>
             <span class="who">
@@ -132,17 +132,23 @@
           </td>
           <td><span class="role">{u.role}</span></td>
           <td><StatusMark kind={u.isActive ? 'on' : 'off'} label={u.isActive ? 'Active' : 'Off'} /></td>
-          <td><span use:tooltip={formatDateTime(seen)}>{seen ? formatRelative(seen) : 'Never'}</span></td>
+          <td><span {@attach tooltip(() => formatDateTime(seen))}>{seen ? formatRelative(seen) : 'Never'}</span></td>
           <td>{formatDateTime(u.createdAt)}</td>
           <td class="actions">
-            <button type="button" class="btn ghost icon" aria-label="Edit {u.username}" use:tooltip={'Edit'} onclick={() => edit(u)}>
+            <button
+              type="button"
+              class="btn ghost icon"
+              aria-label="Edit {u.username}"
+              {@attach tooltip(() => 'Edit')}
+              onclick={() => edit(u)}
+            >
               <Pencil size={15} />
             </button>
             {#if !u.isFirstAdmin && u.username !== session.username}<button
                 type="button"
                 class="btn ghost icon danger"
                 aria-label="Delete {u.username}"
-                use:tooltip={'Delete'}
+                {@attach tooltip(() => 'Delete')}
                 onclick={() => remove(u)}
               >
                 <Trash2 size={15} />
@@ -172,7 +178,9 @@
       <div class="field">
         <label
           for="u-role"
-          use:tooltip={form.isFirstAdmin ? 'The first administrator keeps the Admin role' : 'Admins manage users, API keys and settings'}
+          {@attach tooltip(() =>
+            form?.isFirstAdmin ? 'The first administrator keeps the Admin role' : 'Admins manage users, API keys and settings',
+          )}
         >
           Role
         </label>
@@ -181,7 +189,7 @@
         </select>
       </div>
       <div class="field">
-        <label for="u-pass" use:tooltip={form.id ? 'Leave empty to keep the current password' : null}>
+        <label for="u-pass" {@attach tooltip(() => (form?.id ? 'Leave empty to keep the current password' : null))}>
           {form.id ? 'New password' : 'Password'}
         </label><input id="u-pass" type="password" autocomplete="new-password" bind:value={form.password} />
       </div>

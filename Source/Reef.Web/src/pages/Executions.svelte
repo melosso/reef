@@ -121,7 +121,7 @@
 
 <Page crumbs={[{ label: 'Overview' }, { label: 'Executions' }]} tabs={overviewTabs}>
   {#snippet actions()}
-    <button type="button" class="btn ghost icon" aria-label="Refresh" use:tooltip={'Refresh'} onclick={load}>
+    <button type="button" class="btn ghost icon" aria-label="Refresh" {@attach tooltip(() => 'Refresh')} onclick={load}>
       <RefreshCw size={15} />
     </button>
   {/snippet}
@@ -147,8 +147,7 @@
         <tbody>
           {#each runs as run (run.id)}
             <tr
-              class="clickable"
-              class:failed={run.status === 'Failed'}
+              class={['clickable', { failed: run.status === 'Failed' }]}
               onclick={() => navigate(`/executions/${run.id}${location.search}`)}
             >
               <td><a class="strong" href="/executions/{run.id}{location.search}">{run.workflowName ?? 'Deleted workflow'}</a></td>
@@ -159,12 +158,14 @@
                 )}
               </td>
               <td>
-                <span use:tooltip={run.errorMessage}><StatusMark kind={statusKind(run.status)} label={statusLabel(run.status)} /></span>
+                <span {@attach tooltip(() => run.errorMessage)}>
+                  <StatusMark kind={statusKind(run.status)} label={statusLabel(run.status)} />
+                </span>
               </td>
               <td class="muted trunc secondary">
                 {run.errorMessage?.split('\n')[0] ?? (run.status === 'Failed' ? 'No error message recorded' : '')}
               </td>
-              <td><span use:tooltip={formatDateTime(run.startedAt)}>{formatRelative(run.startedAt)}</span></td>
+              <td><span {@attach tooltip(() => formatDateTime(run.startedAt))}>{formatRelative(run.startedAt)}</span></td>
               <td class="num">{duration(run)}</td>
             </tr>
           {:else}
@@ -211,7 +212,7 @@
               <tr>
                 <td>{stepName(step.nodeId)}</td>
                 <td>
-                  <span use:tooltip={step.errorMessage}>
+                  <span {@attach tooltip(() => step.errorMessage)}>
                     <StatusMark kind={statusKind(step.status)} label={statusLabel(step.status)} />
                   </span>
                 </td>

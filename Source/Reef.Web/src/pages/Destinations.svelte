@@ -293,7 +293,7 @@
     </label>
   {:else}
     <div class="field">
-      <label for={fieldId(f)} use:tooltip={f.hint ?? null}>{f.label}</label>
+      <label for={fieldId(f)} {@attach tooltip(() => f.hint ?? null)}>{f.label}</label>
       {#if f.kind === 'select'}
         <select id={fieldId(f)} bind:value={form!.config[f.key]}>
           {#each f.options ?? [] as [value, label] (value)}<option {value}>{label}</option>{/each}
@@ -373,12 +373,18 @@
                   type="button"
                   class="btn ghost icon"
                   aria-label="Edit {d.name}"
-                  use:tooltip={'Edit'}
+                  {@attach tooltip(() => 'Edit')}
                   onclick={() => records.open(d.id)}
                 >
                   <Pencil size={15} />
                 </button>
-                <button type="button" class="btn ghost icon" aria-label="Delete {d.name}" use:tooltip={'Delete'} onclick={() => remove(d)}>
+                <button
+                  type="button"
+                  class="btn ghost icon"
+                  aria-label="Delete {d.name}"
+                  {@attach tooltip(() => 'Delete')}
+                  onclick={() => remove(d)}
+                >
                   <Trash2 size={15} />
                 </button>
               </td>
@@ -426,7 +432,7 @@
           id="d-tags"
           bind:value={form.tags}
           placeholder="production, client-a"
-          use:tooltip={'Comma-separated'}
+          {@attach tooltip(() => 'Comma-separated')}
         />
       </div>
 
@@ -518,7 +524,7 @@
         class="btn"
         aria-busy={busy === 'test'}
         disabled={form?.type === 'Http' && endpoints.length > 0}
-        use:tooltip={form?.type === 'Http' && endpoints.length > 0 ? 'Test each endpoint from its row' : null}
+        {@attach tooltip(() => (form?.type === 'Http' && endpoints.length > 0 ? 'Test each endpoint from its row' : null))}
         onclick={() => testConfig(toStored(form!.type, form!.config), form!.name || 'Destination')}
       >
         Test connection

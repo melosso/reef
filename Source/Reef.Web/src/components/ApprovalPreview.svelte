@@ -45,7 +45,9 @@
       <dd>
         <ul class="files">
           {#each files as att, i (i)}
-            {@const size = att.fileSize || att.FileSize || Math.floor(((att.contentBase64 || att.ContentBase64 || '').length * 3) / 4)}
+            {const size = $derived(
+              att.fileSize || att.FileSize || Math.floor(((att.contentBase64 || att.ContentBase64 || '').length * 3) / 4),
+            )}
             <li>
               <Paperclip size={13} />{att.fileName || att.filename || att.Filename || `Attachment ${i + 1}`}
               <span class="muted">{formatBytes(size)}</span>

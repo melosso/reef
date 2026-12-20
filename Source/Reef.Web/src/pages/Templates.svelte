@@ -413,7 +413,7 @@
 
 <Page crumbs={[{ label: 'Overview' }, { label: 'Templates' }]} tabs={overviewTabs}>
   {#snippet actions()}
-    <button type="button" class="btn" aria-label="Template gallery" use:tooltip={'Template gallery'} onclick={openGallery}>
+    <button type="button" class="btn" aria-label="Template gallery" {@attach tooltip(() => 'Template gallery')} onclick={openGallery}>
       <LibraryBig size={15} /><span class="wide-label">Template gallery</span>
     </button>
     <button type="button" class="btn primary" onclick={() => records.open('new')}><Plus size={15} />New template</button>
@@ -447,10 +447,11 @@
               }}
             >
               <td>
-                <span class="strong" use:tooltip={t.description}>{t.name}</span>
+                <span class="strong" {@attach tooltip(() => t.description)}>{t.name}</span>
               </td>
               <td>
-                {#if DB_LABEL[t.type]}<span use:tooltip={DB_LABEL[t.type]}>Database</span>{:else}{TYPE_LABEL[t.type] ?? t.type}{/if}
+                {#if DB_LABEL[t.type]}<span {@attach tooltip(() => DB_LABEL[t.type])}>Database</span>{:else}{TYPE_LABEL[t.type] ??
+                    t.type}{/if}
               </td>
               <td>{t.outputFormat}</td>
               <td class="secondary">
@@ -461,7 +462,12 @@
                   .join(', ')}
               </td>
               <td>
-                <button type="button" class="plain" use:tooltip={t.isActive ? 'Disable' : 'Enable'} onclick={() => toggleActive(t)}>
+                <button
+                  type="button"
+                  class="plain"
+                  {@attach tooltip(() => (t.isActive ? 'Disable' : 'Enable'))}
+                  onclick={() => toggleActive(t)}
+                >
                   <StatusMark kind={t.isActive ? 'on' : 'off'} label={t.isActive ? 'On' : 'Off'} />
                 </button>
               </td>
@@ -470,7 +476,7 @@
                   type="button"
                   class="btn ghost icon"
                   aria-label="Edit {t.name}"
-                  use:tooltip={'Edit'}
+                  {@attach tooltip(() => 'Edit')}
                   onclick={() => records.open(t.id)}
                 >
                   <Pencil size={15} />
@@ -479,7 +485,7 @@
                   type="button"
                   class="btn ghost icon"
                   aria-label="Export {t.name} as TOML"
-                  use:tooltip={'Export TOML'}
+                  {@attach tooltip(() => 'Export TOML')}
                   onclick={() => exportToml(t)}
                 >
                   <FileDown size={15} />
@@ -488,7 +494,7 @@
                   type="button"
                   class="btn ghost icon danger"
                   aria-label="Delete {t.name}"
-                  use:tooltip={'Delete'}
+                  {@attach tooltip(() => 'Delete')}
                   onclick={() => remove(t)}
                 >
                   <Trash2 size={15} />
@@ -542,9 +548,11 @@
       <div class="field">
         <label
           for="t-content"
-          use:tooltip={form.type === 'ScribanTemplate' || form.type === 'DocumentTemplate'
-            ? 'Insert row values with double braces around the column name'
-            : null}
+          {@attach tooltip(() =>
+            form?.type === 'ScribanTemplate' || form?.type === 'DocumentTemplate'
+              ? 'Insert row values with double braces around the column name'
+              : null,
+          )}
         >
           Template
         </label>
@@ -571,7 +579,7 @@
               disabled={!!busy}
               aria-busy={busy === 'preview'}
               onclick={runPreview}
-              use:tooltip={form.type === 'DocumentTemplate' ? 'Open a PDF preview in a new tab' : 'Preview in a new tab'}
+              {@attach tooltip(() => (form?.type === 'DocumentTemplate' ? 'Open a PDF preview in a new tab' : 'Preview in a new tab'))}
             >
               Preview
             </button>
@@ -607,7 +615,7 @@
             id="t-tags"
             bind:value={form.tags}
             placeholder="xml, finance"
-            use:tooltip={'Comma-separated'}
+            {@attach tooltip(() => 'Comma-separated')}
           />
         </div>
       </div>

@@ -118,50 +118,77 @@
 
 {#if catalog.length && showMap}<MiniMap position="bottom-right" pannable zoomable ariaLabel="Overview" />{/if}
 <Panel position="bottom-left">
-  <div class="bar" class:zoom={!readonly} role="toolbar" aria-label="Zoom">
+  <div class={['bar', { zoom: !readonly }]} role="toolbar" aria-label="Zoom">
     <button
       type="button"
       class="tb icon"
       aria-label="Fit"
-      use:tooltip={'Fit'}
+      {@attach tooltip(() => 'Fit')}
       onclick={() => flow.fitView({ padding: '48px', maxZoom: 1, minZoom: 0.4, duration: 200 })}
     >
       <Maximize size={15} />
     </button>
-    <button type="button" class="tb icon" aria-label="Zoom in" use:tooltip={'Zoom in'} onclick={() => flow.zoomIn({ duration: 150 })}>
+    <button
+      type="button"
+      class="tb icon"
+      aria-label="Zoom in"
+      {@attach tooltip(() => 'Zoom in')}
+      onclick={() => flow.zoomIn({ duration: 150 })}
+    >
       <ZoomIn size={15} />
     </button>
-    <button type="button" class="tb icon" aria-label="Zoom out" use:tooltip={'Zoom out'} onclick={() => flow.zoomOut({ duration: 150 })}>
+    <button
+      type="button"
+      class="tb icon"
+      aria-label="Zoom out"
+      {@attach tooltip(() => 'Zoom out')}
+      onclick={() => flow.zoomOut({ duration: 150 })}
+    >
       <ZoomOut size={15} />
     </button>
     <button
       type="button"
       class="tb num"
-      use:tooltip={'Reset zoom to 100%'}
+      {@attach tooltip(() => 'Reset zoom to 100%')}
       onclick={() => flow.setViewport({ ...flow.getViewport(), zoom: 1 }, { duration: 200 })}
     >
       {Math.round(zoom * 100)}%
     </button>
-    {#if !readonly}<button type="button" class="tb icon" aria-label="Tidy up" use:tooltip={'Tidy up (Shift Alt T)'} onclick={ontidy}>
+    {#if !readonly}<button
+        type="button"
+        class="tb icon"
+        aria-label="Tidy up"
+        {@attach tooltip(() => 'Tidy up (Shift Alt T)')}
+        onclick={ontidy}
+      >
         <Network size={15} />
       </button>{/if}
   </div>
 </Panel>
 {#if !readonly}<Panel position="bottom-center">
     <div class="bar" role="toolbar" aria-label="Canvas">
-      <button type="button" class="add" popovertarget={PALETTE_ID} use:tooltip={'Add step (/)'}><Plus size={14} />Add step</button>
-      <button type="button" class="tb icon" aria-label="Add note" use:tooltip={'Add note (Shift S)'} onclick={onnote}>
+      <button type="button" class="add" popovertarget={PALETTE_ID} {@attach tooltip(() => 'Add step (/)')}>
+        <Plus size={14} />Add step
+      </button>
+      <button type="button" class="tb icon" aria-label="Add note" {@attach tooltip(() => 'Add note (Shift S)')} onclick={onnote}>
         <StickyNote size={15} />
       </button>
       <span class="sep" aria-hidden="true"></span>
-      <button type="button" class="tb icon" aria-label="Undo" disabled={!canUndo} use:tooltip={'Undo (Ctrl Z)'} onclick={onundo}>
+      <button type="button" class="tb icon" aria-label="Undo" disabled={!canUndo} {@attach tooltip(() => 'Undo (Ctrl Z)')} onclick={onundo}>
         <Undo2 size={15} />
       </button>
-      <button type="button" class="tb icon" aria-label="Redo" disabled={!canRedo} use:tooltip={'Redo (Ctrl Shift Z)'} onclick={onredo}>
+      <button
+        type="button"
+        class="tb icon"
+        aria-label="Redo"
+        disabled={!canRedo}
+        {@attach tooltip(() => 'Redo (Ctrl Shift Z)')}
+        onclick={onredo}
+      >
         <Redo2 size={15} />
       </button>
       <span class="sep" aria-hidden="true"></span>
-      <button type="button" class="tb run" aria-busy={running} disabled={running} use:tooltip={runHint} onclick={onrun}>
+      <button type="button" class="tb run" aria-busy={running} disabled={running} {@attach tooltip(() => runHint)} onclick={onrun}>
         <Play size={14} />Run workflow
       </button>
     </div>
@@ -194,13 +221,13 @@
       {#each groups as group (group.name)}
         <h2>{group.name}</h2>
         {#each group.nodes as def (def.type)}
-          {@const Icon = stepIcon(def.icon)}
+          {const Icon = $derived(stepIcon(def.icon))}
           <button
             type="button"
             draggable="true"
-            class:active={flat[active]?.type === def.type}
+            class={{ active: flat[active]?.type === def.type }}
             onmouseenter={() => (active = flat.findIndex((f) => f.type === def.type))}
-            use:tooltip={{ text: def.tooltip, placement: 'right' }}
+            {@attach tooltip(() => ({ text: def.tooltip, placement: 'right' }))}
             ondragstart={(e) => {
               e.dataTransfer?.setData('application/x-reef-node', def.type);
               if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy';

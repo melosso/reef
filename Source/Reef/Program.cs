@@ -514,6 +514,11 @@ public partial class Program
                 context.Response.StatusCode = ex.StatusCode;
                 await context.Response.WriteAsJsonAsync(new { success = false, message = "The request is not valid." });
             }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+            {
+                // the client left, so nobody reads the response
+                if (!context.Response.HasStarted) context.Response.StatusCode = StatusCodes.Status499ClientClosedRequest;
+            }
             catch (Exception ex)
             {
                 Log.Error(ex, "Unhandled exception");

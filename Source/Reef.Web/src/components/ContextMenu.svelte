@@ -72,7 +72,7 @@
         type="button"
         role="menuitem"
         tabindex="-1"
-        class:danger={item.danger}
+        class={{ danger: item.danger }}
         disabled={item.disabled}
         onpointerenter={(e) => e.currentTarget.focus({ preventScroll: true })}
         onclick={() => pick(item)}

@@ -85,20 +85,25 @@
 
 <svelte:window {onkeydown} onpointerdown={(e) => overlay && !aside.contains(e.target as Node) && (peek = false)} />
 
-<aside bind:this={aside} class="side" class:settings class:rail class:overlay class:still={canvas}>
+<aside bind:this={aside} class={['side', { settings, rail, overlay, still: canvas }]}>
   {#if settings}
     <a class="back" href="/workflows"><ArrowLeft size={16} strokeWidth={1.75} /><span>Admin</span></a>
   {:else}
     <a class="brand" href="/workflows"><Logo /><span class="label">Reef</span></a>
     <div class="actions">
-      <button type="button" aria-label="New workflow" use:tooltip={hint('New workflow')} onclick={() => navigate('/workflows/new')}>
+      <button
+        type="button"
+        aria-label="New workflow"
+        {@attach tooltip(() => hint('New workflow'))}
+        onclick={() => navigate('/workflows/new')}
+      >
         <Plus size={16} strokeWidth={1.75} /><span class="label">New workflow</span>
       </button>
       <button
         type="button"
         aria-label="Search or run a command"
         aria-keyshortcuts="Control+K"
-        use:tooltip={hint('Search (Ctrl K)')}
+        {@attach tooltip(() => hint('Search (Ctrl K)'))}
         onclick={openCommandBar}
       >
         <Search size={16} strokeWidth={1.75} /><span class="label">Search</span><kbd class="label">Ctrl K</kbd>
@@ -129,7 +134,7 @@
           href={item.href}
           aria-current={item.paths.some(active) ? 'page' : undefined}
           aria-label={item.label}
-          use:tooltip={hint(item.label)}
+          {@attach tooltip(() => hint(item.label))}
         >
           <item.icon size={16} strokeWidth={1.75} />
           <span class="label">{item.label}</span>
@@ -158,7 +163,7 @@
       aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'}
       aria-expanded={!rail}
       aria-keyshortcuts="Control+B"
-      use:tooltip={rail ? hint('Expand sidebar (Ctrl B)') : 'Collapse sidebar (Ctrl B)'}
+      {@attach tooltip(() => (rail ? hint('Expand sidebar (Ctrl B)') : 'Collapse sidebar (Ctrl B)'))}
       onclick={toggle}
     >
       {#if rail}<PanelLeftOpen size={16} strokeWidth={1.75} />{:else}<PanelLeftClose size={16} strokeWidth={1.75} />{/if}
@@ -166,7 +171,7 @@
     </button>
   {/if}
   {#if isAdmin() && !settings}
-    <a href="/admin" aria-current={active('/admin') ? 'page' : undefined} aria-label="Admin" use:tooltip={hint('Admin')}>
+    <a href="/admin" aria-current={active('/admin') ? 'page' : undefined} aria-label="Admin" {@attach tooltip(() => hint('Admin'))}>
       <SlidersHorizontal size={16} strokeWidth={1.75} /><span class="label">Preferences</span>
     </a>
   {/if}

@@ -65,7 +65,7 @@
     </p>
     <label class="check"><input type="checkbox" role="switch" bind:checked={form.isEnabled} />OIDC sign-in enabled</label>
     <div class="field">
-      <label for="o-name" use:tooltip={'Displayed on the sign-in button'}>Provider name</label><input
+      <label for="o-name" {@attach tooltip(() => 'Displayed on the sign-in button')}>Provider name</label><input
         id="o-name"
         placeholder="Pocket ID"
         bind:value={form.name}
@@ -80,7 +80,7 @@
       />
     </div>
     <div class="field">
-      <label for="o-redirect" use:tooltip={'Register this URL at the provider'}>Redirect URL</label>
+      <label for="o-redirect" {@attach tooltip(() => 'Register this URL at the provider')}>Redirect URL</label>
       <div class="inline">
         <input id="o-redirect" readonly value={redirectUri} /><button
           type="button"
@@ -109,7 +109,7 @@
       <div class="field"><label for="o-user">Username claim</label><input id="o-user" bind:value={form.usernameClaim} /></div>
       <div class="field"><label for="o-email">Email claim</label><input id="o-email" bind:value={form.emailClaim} /></div>
     </div>
-    <label class="check" use:tooltip={'Create a User account for OIDC identities without a matching Reef account'}>
+    <label class="check" {@attach tooltip(() => 'Create a User account for OIDC identities without a matching Reef account')}>
       <input type="checkbox" role="switch" bind:checked={form.createAccounts} />Create accounts on first sign-in
     </label>
     <div><button type="submit" class="btn primary" aria-busy={busy}>Save settings</button></div>

@@ -49,7 +49,7 @@
 </script>
 
 {#if field.kind === 'bool'}
-  <label class="check" for={id} use:tooltip={error ? { text: error, placement: 'top-start' } : null}>
+  <label class="check" for={id} {@attach tooltip(() => (error ? { text: error, placement: 'top-start' } : null))}>
     <input
       {id}
       type="checkbox"
@@ -58,14 +58,18 @@
       aria-invalid={error ? 'true' : undefined}
       onchange={(e) => commit(e.currentTarget.checked, true)}
     />
-    <span class:invalid={!!error}>{field.label}</span>
-    {#if field.tooltip}<span class="hint" use:tooltip={{ text: field.tooltip, placement: 'left' }}><Info size={13} /></span>{/if}
+    <span class={{ invalid: !!error }}>{field.label}</span>
+    {#if field.tooltip}<span class="hint" {@attach tooltip(() => ({ text: field.tooltip, placement: 'left' }))}>
+        <Info size={13} />
+      </span>{/if}
   </label>
 {:else}
   <div class="field">
-    <label for={id} class:invalid={!!error} use:tooltip={error ? { text: error, placement: 'top-start' } : null}>
+    <label for={id} class={{ invalid: !!error }} {@attach tooltip(() => (error ? { text: error, placement: 'top-start' } : null))}>
       {field.label}{#if field.required}<span class="req" aria-hidden="true">*</span>{/if}
-      {#if field.tooltip}<span class="hint" use:tooltip={{ text: field.tooltip, placement: 'left' }}><Info size={13} /></span>{/if}
+      {#if field.tooltip}<span class="hint" {@attach tooltip(() => ({ text: field.tooltip, placement: 'left' }))}>
+          <Info size={13} />
+        </span>{/if}
     </label>
     {#if field.kind === 'select'}
       <select
@@ -145,7 +149,10 @@
         <table>
           <thead>
             <tr>
-              {#each field.columns ?? [] as column (column.key)}<th class:bool={column.kind === 'bool'} use:tooltip={column.tooltip}>
+              {#each field.columns ?? [] as column (column.key)}<th
+                  class={{ bool: column.kind === 'bool' }}
+                  {@attach tooltip(() => column.tooltip)}
+                >
                   {column.label}
                 </th>{/each}
               <th class="act"><span class="sr">Actions</span></th>
@@ -155,7 +162,7 @@
             {#each rows() as row, index (index)}
               <tr>
                 {#each field.columns ?? [] as column (column.key)}
-                  <td class:bool={column.kind === 'bool'}>
+                  <td class={{ bool: column.kind === 'bool' }}>
                     {#if column.kind === 'bool'}
                       <input
                         type="checkbox"
@@ -168,7 +175,7 @@
                         }}
                       />
                     {:else if column.kind === 'select'}
-                      {@const colChoices = column.optionsSource ? (options[column.optionsSource] ?? []) : (column.options ?? [])}
+                      {const colChoices = $derived(column.optionsSource ? (options[column.optionsSource] ?? []) : (column.options ?? []))}
                       <select
                         aria-label={column.label}
                         value={textOf(row[column.key])}

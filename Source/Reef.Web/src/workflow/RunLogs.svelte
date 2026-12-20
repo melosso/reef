@@ -77,13 +77,13 @@
   }
 </script>
 
-<section class="logs" class:open aria-label="Logs">
+<section class={['logs', { open }]} aria-label="Logs">
   {#if open}
     <button
       type="button"
       class="grip"
       aria-label="Resize logs"
-      use:tooltip={'Drag or use the arrow keys'}
+      {@attach tooltip(() => 'Drag or use the arrow keys')}
       onpointerdown={resize}
       onkeydown={(e) => {
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -95,12 +95,12 @@
     ></button>
   {/if}
   <header>
-    <button type="button" class="toggle" aria-expanded={open} onclick={() => (open = !open)} use:tooltip={'Logs (L)'}>
+    <button type="button" class="toggle" aria-expanded={open} onclick={() => (open = !open)} {@attach tooltip(() => 'Logs (L)')}>
       {#if open}<ChevronDown size={14} />{:else}<ChevronUp size={14} />{/if}Logs
     </button>
     {#if run}
       <span class="outcome"><StatusMark kind={statusKind(run.status)} />{runOutcome(run)}</span>
-      <span class="muted" use:tooltip={formatDateTime(run.startedAt)}>{formatRelative(run.startedAt)}</span>
+      <span class="muted" {@attach tooltip(() => formatDateTime(run.startedAt))}>{formatRelative(run.startedAt)}</span>
       {#if pinned}<button type="button" class="btn ghost" onclick={onlatest}>Latest run</button>{/if}
     {/if}
   </header>
@@ -109,7 +109,7 @@
       <div class="body">
         <ol aria-label="Steps of this run">
           {#each run.nodes as s (s.id)}
-            {@const Icon = stepIcon(iconOf(s.nodeId))}
+            {const Icon = $derived(stepIcon(iconOf(s.nodeId)))}
             <li>
               <button
                 type="button"
@@ -143,9 +143,8 @@
             {#if step.errorMessage}
               <button
                 type="button"
-                class="message"
-                class:err={step.status === 'Failed'}
-                use:tooltip={'Copy'}
+                class={['message', { err: step.status === 'Failed' }]}
+                {@attach tooltip(() => 'Copy')}
                 onclick={() => copyText(step.errorMessage ?? '')}
               >
                 {step.errorMessage}

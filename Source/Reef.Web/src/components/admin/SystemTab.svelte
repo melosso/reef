@@ -154,7 +154,7 @@
       </dl>
       {#if threshold && size != null}
         <div class="storage">
-          <progress aria-label="Database size relative to alert threshold" max={threshold} value={size} class:over={size >= threshold}
+          <progress aria-label="Database size relative to alert threshold" max={threshold} value={size} class={{ over: size >= threshold }}
           ></progress>
           <span class="muted">Alert threshold {formatNumber(threshold)} MB</span>
           {#if size >= threshold}<StatusMark kind="warn" label="Threshold reached" />{/if}

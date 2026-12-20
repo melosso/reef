@@ -57,7 +57,7 @@
       </div>
       <div class="foot">
         <button type="button" class="btn" onclick={() => settle(false)}>Cancel</button>
-        <button type="submit" class="btn primary" class:danger-fill={pending.request.danger} disabled={blocked}>
+        <button type="submit" class={['btn primary', { 'danger-fill': pending.request.danger }]} disabled={blocked}>
           {pending.request.confirm ?? 'Confirm'}
         </button>
       </div>

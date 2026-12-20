@@ -8,5 +8,5 @@ export function arrowTabs(list: HTMLElement) {
     next?.click();
   };
   list.addEventListener('keydown', onkeydown);
-  return { destroy: () => list.removeEventListener('keydown', onkeydown) };
+  return () => list.removeEventListener('keydown', onkeydown);
 }

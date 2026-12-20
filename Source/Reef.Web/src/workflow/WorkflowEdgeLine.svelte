@@ -14,13 +14,13 @@
 
 <BaseEdge path={geometry[0]} {markerEnd} class={selected ? 'picked' : ''} interactionWidth={24} />
 <EdgeLabel x={geometry[1]} y={geometry[2]} transparent>
-  {#if actions.rows}<span class="rows" class:above={!actions.readonly}>{actions.rows}</span>{/if}
-  {#if !actions.readonly}<div class="tools" class:shown={selected}>
+  {#if actions.rows}<span class={['rows', { above: !actions.readonly }]}>{actions.rows}</span>{/if}
+  {#if !actions.readonly}<div class={['tools', { shown: selected }]}>
       <button
         type="button"
         tabindex={selected ? 0 : -1}
         aria-label="Insert a step here"
-        use:tooltip={'Insert step'}
+        {@attach tooltip(() => 'Insert step')}
         onclick={() => actions.insert(id)}
       >
         <Plus size={13} />
@@ -29,7 +29,7 @@
         type="button"
         tabindex={selected ? 0 : -1}
         aria-label="Delete connection"
-        use:tooltip={'Delete connection'}
+        {@attach tooltip(() => 'Delete connection')}
         onclick={() => actions.remove(id)}
       >
         <X size={13} />

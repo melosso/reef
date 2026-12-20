@@ -34,7 +34,7 @@
   }
 </script>
 
-<label class="check" class:off={!workflow.active} use:tooltip={triggerHint(workflow)}>
+<label class={['check', { off: !workflow.active }]} {@attach tooltip(() => triggerHint(workflow))}>
   <input
     type="checkbox"
     role="switch"

@@ -39,7 +39,7 @@
 <svelte:window {onkeydown} />
 
 <div class="sheet-scrim" aria-hidden="true"></div>
-<aside bind:this={sheet} class="sheet" class:wide aria-label={title}>
+<aside bind:this={sheet} class={['sheet', { wide }]} aria-label={title}>
   <div class="sheet-head">
     <h2>{title}</h2>
     <button type="button" class="btn ghost icon" aria-label="Close panel" onclick={onclose}><X size={16} /></button>

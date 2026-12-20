@@ -31,25 +31,25 @@
 </script>
 
 <dl class="stats" aria-label="Last 24 hours">
-  <div use:tooltip={'Runs started in the last 24 hours'}>
+  <div {@attach tooltip(() => 'Runs started in the last 24 hours')}>
     <dt>Runs</dt>
     <dd>{attention ? formatNumber(runs) : ''}</dd>
   </div>
-  <div use:tooltip={'Failed runs in the last 24 hours'}>
+  <div {@attach tooltip(() => 'Failed runs in the last 24 hours')}>
     <dt>Failed</dt>
-    <dd class:err={failed > 0}><a href="/executions?status=Failed">{attention ? formatNumber(failed) : ''}</a></dd>
+    <dd class={{ err: failed > 0 }}><a href="/executions?status=Failed">{attention ? formatNumber(failed) : ''}</a></dd>
   </div>
-  <div use:tooltip={'Share of runs that failed in the last 24 hours'}>
+  <div {@attach tooltip(() => 'Share of runs that failed in the last 24 hours')}>
     <dt>Failure rate</dt>
     <dd>{attention ? (runs ? `${((failed / runs) * 100).toFixed(1)}%` : '0%') : ''}</dd>
   </div>
-  <div use:tooltip={next ? formatDateTime(next) : 'Nothing scheduled in the next 24 hours'}>
+  <div {@attach tooltip(() => (next ? formatDateTime(next) : 'Nothing scheduled in the next 24 hours'))}>
     <dt>Next run</dt>
     <dd>{attention ? (next ? formatRelative(next) : 'None') : ''}</dd>
   </div>
-  <div use:tooltip={'Emails waiting for approval'}>
+  <div {@attach tooltip(() => 'Emails waiting for approval')}>
     <dt>Inbox</dt>
-    <dd class:warn={approvals > 0}><a href="/inbox">{formatNumber(approvals)}</a></dd>
+    <dd class={{ warn: approvals > 0 }}><a href="/inbox">{formatNumber(approvals)}</a></dd>
   </div>
 </dl>
 

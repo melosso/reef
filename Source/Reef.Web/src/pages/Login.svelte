@@ -110,7 +110,7 @@
     {/if}
     <form onsubmit={signIn} class="fields">
       <div class="field">
-        <label for="username" use:tooltip={'Email address or username'}>Email</label>
+        <label for="username" {@attach tooltip(() => 'Email address or username')}>Email</label>
         <input
           id="username"
           bind:value={username}
@@ -120,7 +120,7 @@
           autocomplete="username"
           autocapitalize="none"
           spellcheck="false"
-          use:focus
+          {@attach focus}
         />
       </div>
       <div class="field">

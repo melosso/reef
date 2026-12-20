@@ -1,4 +1,5 @@
 import { computePosition, flip, offset, shift, type Placement } from '@floating-ui/dom';
+import { fromAction } from 'svelte/attachments';
 
 type Param = string | null | undefined | { text: string | null | undefined; placement?: Placement };
 
@@ -22,7 +23,7 @@ function normalize(param: Param): { text: string; placement: Placement } {
   return { text: param ?? '', placement: 'top' };
 }
 
-export function tooltip(node: HTMLElement, param: Param) {
+function tooltipAction(node: HTMLElement, param: Param) {
   let current = normalize(param);
 
   const show = async () => {
@@ -68,3 +69,5 @@ export function tooltip(node: HTMLElement, param: Param) {
     },
   };
 }
+
+export const tooltip = (param: () => Param) => fromAction(tooltipAction, param);

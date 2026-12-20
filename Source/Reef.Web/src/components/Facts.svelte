@@ -6,7 +6,7 @@
   {#each items.filter(([, v]) => v !== null && v !== undefined && v !== '') as [label, value] (label)}
     <div>
       <dt>{label}</dt>
-      <dd class:num={typeof value === 'number'}>{value}</dd>
+      <dd class={{ num: typeof value === 'number' }}>{value}</dd>
     </div>
   {/each}
 </dl>

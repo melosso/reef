@@ -467,29 +467,28 @@
         </thead>
         <tbody>
           {#each visible as j (j.id)}
-            {@const h = health(j)}
-            {@const s = STATUS[num(j.status, STATUS_NAMES)] ?? ['Unknown', 'idle']}
+            {const h = $derived(health(j))}
+            {const s = $derived(STATUS[num(j.status, STATUS_NAMES)] ?? ['Unknown', 'idle'])}
             <tr
-              class="clickable"
-              class:failed={s[1] === 'err' || h.kind === 'err'}
+              class={['clickable', { failed: s[1] === 'err' || h.kind === 'err' }]}
               onclick={(e) => {
                 if (!(e.target as Element).closest('button, a')) records.open(j.id);
               }}
             >
               <td>
-                <span class="strong" use:tooltip={j.description}>{j.name}</span>
+                <span class="strong" {@attach tooltip(() => j.description)}>{j.name}</span>
                 {#if taskOf(j) !== j.name}<span class="muted small">{taskOf(j)}</span>{/if}
                 <span class="compact muted small">{schedule(j)}</span>
               </td>
               <td class="schedule">{schedule(j)}</td>
               <td><StatusMark kind={s[1]} label={s[0]} /></td>
-              <td><span use:tooltip={h.hint}><StatusMark kind={h.kind} label={h.label} /></span></td>
+              <td><span {@attach tooltip(() => h.hint)}><StatusMark kind={h.kind} label={h.label} /></span></td>
               <td class="times">
-                <div use:tooltip={formatDateTime(j.lastRunTime)}>
+                <div {@attach tooltip(() => formatDateTime(j.lastRunTime))}>
                   <span class="muted">Last</span>
                   {j.lastRunTime ? formatRelative(j.lastRunTime) : 'Never'}
                 </div>
-                <div use:tooltip={formatDateTime(j.nextRunTime)}>
+                <div {@attach tooltip(() => formatDateTime(j.nextRunTime))}>
                   <span class="muted">Next</span>
                   {j.nextRunTime ? formatRelative(j.nextRunTime) : '—'}
                 </div>
@@ -498,13 +497,13 @@
                 <div class="job-actions">
                   <button
                     type="button"
-                    class="btn ghost icon run"
-                    class:ok={outcomes[j.id] === 'success'}
-                    class:warn={outcomes[j.id] === 'partial'}
-                    class:err={outcomes[j.id] === 'failed'}
+                    class={[
+                      'btn ghost icon run',
+                      { ok: outcomes[j.id] === 'success', warn: outcomes[j.id] === 'partial', err: outcomes[j.id] === 'failed' },
+                    ]}
                     aria-label={outcomes[j.id] ? `${j.name}: ${OUTCOME_LABEL[outcomes[j.id]]}` : `Run ${j.name}`}
                     aria-busy={busy === `run-${j.id}`}
-                    use:tooltip={outcomes[j.id] ? OUTCOME_LABEL[outcomes[j.id]] : 'Run now'}
+                    {@attach tooltip(() => (outcomes[j.id] ? OUTCOME_LABEL[outcomes[j.id]] : 'Run now'))}
                     onclick={() => trigger(j)}
                   >
                     {#if outcomes[j.id] === 'success'}<CircleCheck size={15} />{:else if outcomes[j.id] === 'partial'}<TriangleAlert
@@ -515,7 +514,7 @@
                       type="button"
                       class="btn ghost icon"
                       aria-label="Resume {j.name}"
-                      use:tooltip={'Resume'}
+                      {@attach tooltip(() => 'Resume')}
                       onclick={() => act(j, 'resume', `${j.name} resumed`)}
                     >
                       <RotateCcw size={15} />
@@ -524,7 +523,7 @@
                       type="button"
                       class="btn ghost icon"
                       aria-label="Acknowledge failures of {j.name}"
-                      use:tooltip={'Acknowledge failures'}
+                      {@attach tooltip(() => 'Acknowledge failures')}
                       onclick={() => act(j, 'acknowledge-failures', 'Failures acknowledged')}
                     >
                       <CircleCheck size={15} />
@@ -533,7 +532,7 @@
                     type="button"
                     class="btn ghost icon"
                     aria-label="History of {j.name}"
-                    use:tooltip={'Execution history'}
+                    {@attach tooltip(() => 'Execution history')}
                     onclick={() => navigate(`/executions?job=${j.id}`)}
                   >
                     <History size={15} />
@@ -542,7 +541,7 @@
                     type="button"
                     class="btn ghost icon"
                     aria-label="Edit {j.name}"
-                    use:tooltip={'Edit'}
+                    {@attach tooltip(() => 'Edit')}
                     onclick={() => records.open(j.id)}
                   >
                     <Pencil size={15} />
@@ -551,7 +550,7 @@
                     type="button"
                     class="btn ghost icon danger"
                     aria-label="Delete {j.name}"
-                    use:tooltip={'Delete'}
+                    {@attach tooltip(() => 'Delete')}
                     onclick={() => remove(j)}
                   >
                     <Trash2 size={15} />
@@ -609,7 +608,7 @@
         </div>
         {#if form.scheduleType === 1}
           <div class="field">
-            <label for="j-cron" use:tooltip={'0 2 * * * runs daily at 02:00'}>Cron expression</label><input
+            <label for="j-cron" {@attach tooltip(() => '0 2 * * * runs daily at 02:00')}>Cron expression</label><input
               id="j-cron"
               class="number"
               placeholder="0 2 * * *"
@@ -641,7 +640,7 @@
             </div>
           {/if}
           <div class="field">
-            <label for="j-time" use:tooltip={'Server time'}>Start time</label><input
+            <label for="j-time" {@attach tooltip(() => 'Server time')}>Start time</label><input
               id="j-time"
               type="time"
               class="number"
@@ -663,11 +662,11 @@
           <label for="j-timeout">Timeout in minutes</label><input id="j-timeout" type="number" bind:value={form.timeoutMinutes} />
         </div>
         <div class="field">
-          <label for="j-tags">Tags</label><input id="j-tags" bind:value={form.tags} use:tooltip={'Comma-separated'} />
+          <label for="j-tags">Tags</label><input id="j-tags" bind:value={form.tags} {@attach tooltip(() => 'Comma-separated')} />
         </div>
         <label class="check"><input type="checkbox" role="switch" bind:checked={form.allowConcurrent} />Allow concurrent runs</label>
         <label class="check"><input type="checkbox" role="switch" bind:checked={form.isEnabled} />Enable job</label>
-        <label class="check" use:tooltip={'Pause the job after 10 consecutive failures'}>
+        <label class="check" {@attach tooltip(() => 'Pause the job after 10 consecutive failures')}>
           <input type="checkbox" role="switch" bind:checked={form.autoPauseEnabled} />Auto-pause on repeated failures
         </label>
       </form>

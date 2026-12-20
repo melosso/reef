@@ -152,7 +152,7 @@
               {/if}
             </div>
             <div class="field">
-              <label for="n-to" use:tooltip={'Comma-separated email addresses'}>Recipients</label>
+              <label for="n-to" {@attach tooltip(() => 'Comma-separated email addresses')}>Recipients</label>
               <input id="n-to" bind:value={s.recipientEmails} placeholder="ops@example.com" />
             </div>
             <label class="check">Add a link button to Reef<input type="checkbox" role="switch" bind:checked={s.enableCTA} /></label>
@@ -183,7 +183,7 @@
             </label>
             {#if s.notifyOnNewEmailApproval}
               <div class="limit">
-                <label for="n-cool" use:tooltip={'Minimum time between two approval alerts'}>Cooldown in hours</label>
+                <label for="n-cool" {@attach tooltip(() => 'Minimum time between two approval alerts')}>Cooldown in hours</label>
                 <input id="n-cool" type="number" bind:value={s.newEmailApprovalCooldownHours} />
               </div>
             {/if}

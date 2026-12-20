@@ -253,7 +253,7 @@
           type="button"
           class="btn icon danger"
           aria-label="Reject selected"
-          use:tooltip={'Reject'}
+          {@attach tooltip(() => 'Reject')}
           onclick={() => ask('reject', [...selected])}
         >
           <X size={15} />
@@ -262,7 +262,7 @@
           type="button"
           class="btn icon primary"
           aria-label="Approve selected"
-          use:tooltip={'Approve and send'}
+          {@attach tooltip(() => 'Approve and send')}
           onclick={() => ask('approve', [...selected])}
         >
           <Check size={15} />
@@ -271,7 +271,7 @@
     {/if}
     <ul class="rows" bind:this={rows}>
       {#each current as a, i (a.guid)}
-        <li class:open={open === a.guid}>
+        <li class={{ open: open === a.guid }}>
           {#if tab === 'pending' && a.kind === 'email'}
             <input type="checkbox" aria-label="Select email" checked={selected.has(a.guid)} onchange={() => toggle(a.guid)} />
           {:else if tab === 'pending'}
@@ -287,7 +287,7 @@
           >
             <span class="line">
               <span class="subject">{a.title}</span>
-              <span class="when" use:tooltip={formatDateTime(a.at)}>{formatRelative(a.at)}</span>
+              <span class="when" {@attach tooltip(() => formatDateTime(a.at))}>{formatRelative(a.at)}</span>
             </span>
             <span class="line sub">
               {#if tab === 'history'}<StatusMark kind={statusKind(a.status)} label={statusLabel(a.status)} />{/if}

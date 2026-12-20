@@ -22,9 +22,9 @@
 </script>
 
 <NodeResizer isVisible={selected} minWidth={160} minHeight={80} onResizeEnd={(_, p) => note.onresize(p)} />
-<div class="note" class:selected role="note" ondblclick={() => (editing = true)}>
+<div class={['note', { selected }]} role="note" ondblclick={() => (editing = true)}>
   {#if selected}
-    <button type="button" class="remove nodrag" aria-label="Delete note" use:tooltip={'Delete note'} onclick={note.onremove}>
+    <button type="button" class="remove nodrag" aria-label="Delete note" {@attach tooltip(() => 'Delete note')} onclick={note.onremove}>
       <Trash2 size={13} />
     </button>
   {/if}

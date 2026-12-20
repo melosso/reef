@@ -205,7 +205,7 @@
   }
 </script>
 
-<aside class="inspector" class:wide aria-label="{def.label} step">
+<aside class={['inspector', { wide }]} aria-label="{def.label} step">
   {#if !wide}<InspectorGrip {onresize} />{/if}
   <div class="ihead">
     <span class="iicon"><Icon size={16} /></span>
@@ -215,7 +215,7 @@
         aria-label="Step name"
         value={node.name ?? ''}
         placeholder={def.label}
-        use:autofocus
+        {@attach autofocus}
         onblur={(e) => rename(e.currentTarget)}
         onkeydown={(e) => {
           if (e.key === 'Enter') rename(e.currentTarget);
@@ -231,7 +231,7 @@
           role="button"
           tabindex="0"
           aria-keyshortcuts="F2"
-          use:tooltip={{ text: `${def.tooltip}. Double-click to rename`, placement: 'bottom-start' }}
+          {@attach tooltip(() => ({ text: `${def.tooltip}. Double-click to rename`, placement: 'bottom-start' }))}
           ondblclick={() => (renaming = true)}
           onkeydown={(e) => {
             if (e.key === 'F2') renaming = true;
@@ -241,14 +241,20 @@
         </span>
       </h2>
     {/if}
-    <button type="button" class="btn ghost icon" aria-label="Delete {labelOf(node.id)}" use:tooltip={'Delete step'} onclick={onremove}>
+    <button
+      type="button"
+      class="btn ghost icon"
+      aria-label="Delete {labelOf(node.id)}"
+      {@attach tooltip(() => 'Delete step')}
+      onclick={onremove}
+    >
       <Trash2 size={15} />
     </button>
     <button
       type="button"
       class="btn ghost icon"
       aria-label={wide ? 'Show tabs' : 'Show input, settings and output side by side'}
-      use:tooltip={wide ? 'Show tabs' : 'Input, settings and output side by side'}
+      {@attach tooltip(() => (wide ? 'Show tabs' : 'Input, settings and output side by side'))}
       onclick={() => (wide = !wide)}
     >
       {#if wide}<Minimize2 size={15} />{:else}<Maximize2 size={15} />{/if}
@@ -279,7 +285,13 @@
           {#if hookUrl}
             <div class="url">
               <code>{hookUrl}</code>
-              <button type="button" class="btn ghost icon" aria-label="Copy URL" use:tooltip={'Copy'} onclick={() => copyText(hookUrl!)}>
+              <button
+                type="button"
+                class="btn ghost icon"
+                aria-label="Copy URL"
+                {@attach tooltip(() => 'Copy')}
+                onclick={() => copyText(hookUrl!)}
+              >
                 <Copy size={14} />
               </button>
             </div>
@@ -288,11 +300,13 @@
             type="button"
             class="btn"
             disabled={!workflow.id || dirty}
-            use:tooltip={!workflow.id || dirty
-              ? 'Save the workflow first'
-              : node.config.TokenHash
-                ? 'Replaces the current URL. Callers of the old URL get 404.'
-                : 'POST JSON to this URL to start the workflow'}
+            {@attach tooltip(() =>
+              !workflow.id || dirty
+                ? 'Save the workflow first'
+                : node.config.TokenHash
+                  ? 'Replaces the current URL. Callers of the old URL get 404.'
+                  : 'POST JSON to this URL to start the workflow',
+            )}
             onclick={createUrl}
           >
             <Link size={14} />{node.config.TokenHash ? 'Replace URL' : 'Create URL'}
@@ -308,7 +322,7 @@
                 type="button"
                 class="btn ghost icon"
                 aria-label="Remove connection to {nameOf(edge.to)}"
-                use:tooltip={'Remove connection'}
+                {@attach tooltip(() => 'Remove connection')}
                 onclick={() => ondisconnect(edge.fromPort, edge.to)}
               >
                 <X size={14} />
@@ -340,7 +354,7 @@
   {#snippet outputView()}
     <div class="testbar">
       {#if latest && !test}
-        <span class="muted run" class:stale use:tooltip={stale ? 'From the run before your changes' : latest.status}>
+        <span class={['muted run', { stale }]} {@attach tooltip(() => (stale ? 'From the run before your changes' : latest.status))}>
           <StatusMark kind={latest.status === 'Failed' ? 'err' : latest.status === 'Skipped' ? 'off' : 'ok'} />{runLine}
         </span>
       {:else}<span></span>{/if}
@@ -350,7 +364,7 @@
           class="btn"
           aria-busy={testing}
           disabled={!!testBlocked || testing}
-          use:tooltip={testBlocked ?? 'Run this step with current input'}
+          {@attach tooltip(() => testBlocked ?? 'Run this step with current input')}
           onclick={runTest}
         >
           <FlaskConical size={14} />Test step
@@ -364,7 +378,7 @@
     {/if}
   {/snippet}
   {#if wide}
-    <div class="trio" class:trigger={!def.inputs.length}>
+    <div class={['trio', { trigger: !def.inputs.length }]}>
       {#if def.inputs.length}
         <section aria-label="Input">
           <h3>Input</h3>
@@ -381,13 +395,16 @@
       </section>
     </div>
   {:else}
-    <div class="tabs" role="tablist" aria-label="Step" use:arrowTabs>
+    <div class="tabs" role="tablist" aria-label="Step" {@attach arrowTabs}>
       <button
         type="button"
         role="tab"
         aria-selected={tab === 'settings'}
         aria-controls="inspector-panel"
-        use:tooltip={'Text fields accept {{ }} expressions: json.Column for the current row, node.stepid.first for an earlier step, run_index for the pass'}
+        {@attach tooltip(
+          () =>
+            'Text fields accept {{ }} expressions: json.Column for the current row, node.stepid.first for an earlier step, run_index for the pass',
+        )}
         onclick={() => (tab = 'settings')}
       >
         Settings

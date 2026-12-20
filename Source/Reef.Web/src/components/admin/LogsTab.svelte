@@ -93,9 +93,9 @@
     </thead>
     <tbody>
       {#each entries as entry, index (`${result?.fileName}-${entry.line ?? index}`)}
-        {@const severity = severityOf(entry)}
-        <tr class:failed={severity === 'Error' || severity === 'Fatal'}>
-          <td class="time"><span use:tooltip={entry.timestamp}>{entry.timestamp?.slice(0, 19) ?? 'Unknown'}</span></td>
+        {const severity = $derived(severityOf(entry))}
+        <tr class={{ failed: severity === 'Error' || severity === 'Fatal' }}>
+          <td class="time"><span {@attach tooltip(() => entry.timestamp)}>{entry.timestamp?.slice(0, 19) ?? 'Unknown'}</span></td>
           <td><LogLevel level={severity} /></td>
           <td>
             {#if entry.details || entry.message.length > 180}
@@ -112,7 +112,7 @@
               type="button"
               class="btn ghost icon"
               aria-label="Copy log entry"
-              use:tooltip={'Copy log entry'}
+              {@attach tooltip(() => 'Copy log entry')}
               onclick={() => copy(entry)}
             >
               <Copy size={14} />
