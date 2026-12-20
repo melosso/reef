@@ -3,8 +3,7 @@ using Reef.Core.Models;
 namespace Reef.Legacy.Models;
 
 /// <summary>
-/// Result from writing rows to a single fan-out output target.
-/// Serialised into ImportProfileExecution.OutputTargetsJson.
+/// Result from writing rows to a single fan-out output target.; serialised into ImportProfileExecution.OutputTargetsJson.
 /// </summary>
 public record ImportOutputTargetResult(
     int DestinationId,

@@ -8,8 +8,7 @@ namespace Reef.Core.Sources;
 public interface IImportSource
 {
     /// <summary>
-    /// Fetch one or more files from the source.
-    /// The caller is responsible for disposing each ImportSourceFile.Content stream.
+    /// Fetch one or more files from the source.; the caller is responsible for disposing each ImportSourceFile.Content stream.
     /// </summary>
     Task<List<ImportSourceFile>> FetchAsync(
         ImportSourceOptions options,

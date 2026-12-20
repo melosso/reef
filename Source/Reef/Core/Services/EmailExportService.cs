@@ -13,8 +13,7 @@ using Reef.Legacy.Models;
 namespace Reef.Core.Services;
 
 /// <summary>
-/// Service for exporting query results as templated emails
-/// Converts query result rows to Scriban template context and sends via SMTP
+/// Service for exporting query results as templated emails; converts query result rows to Scriban template context and sends via SMTP
 /// </summary>
 public class EmailExportService
 {
@@ -63,8 +62,7 @@ public class EmailExportService
     }
 
     /// <summary>
-    /// Parse email address with optional display name using ";" separator
-    /// Supports formats: "email@example.com" or "Display Name;email@example.com"
+    /// Parse email address with optional display name using ";" separator; supports formats: "email@example.com" or "Display Name;email@example.com"
     /// </summary>
     private static MailboxAddress ParseEmailWithAlias(string emailString)
     {
@@ -150,8 +148,7 @@ public class EmailExportService
     }
 
     /// <summary>
-    /// Export query results as templated emails
-    /// Extracts recipients from query results, renders subject/body via Scriban, and sends via SMTP
+    /// Export query results as templated emails; extracts recipients from query results, renders subject/body via Scriban, and sends via SMTP
     /// </summary>
     /// <param name="profile">Profile configuration (must have IsEmailExport=true)</param>
     /// <param name="emailDestination">Email destination for SMTP configuration</param>
@@ -872,10 +869,7 @@ public class EmailExportService
     }
 
     /// <summary>
-    /// Resolves DocumentTemplate attachments - generates PDF/DOCX from template for rows
-    /// Supports two modes:
-    /// 1. GeneratePerRow=false (default): One document with all rows (e.g., picklist with all items)
-    /// 2. GeneratePerRow=true: One document per row (e.g., one invoice PDF per row for approval emails)
+    /// Resolves DocumentTemplate attachments - generates PDF/DOCX from template for rows; supports two modes: 1. GeneratePerRow=false (default): One document with all rows (e.g., picklist with all items) 2. GeneratePerRow=true: One document per row (e.g., one invoice PDF per row for approval emails)
     /// </summary>
     private List<EmailAttachment> ResolveDocumentTemplateAttachments(
         List<Dictionary<string, object>> rows,
@@ -1096,8 +1090,7 @@ public class EmailExportService
     }
 
     /// <summary>
-    /// Generates document template attachments for approval flow and returns them as base64-encoded PreGeneratedAttachment objects
-    /// This is called during approval creation so documents can be stored with the approval record
+    /// Generates document template attachments for approval flow and returns them as base64-encoded PreGeneratedAttachment objects; this is called during approval creation so documents can be stored with the approval record
     /// </summary>
     // held emails are sent later without the query rows, every attachment is stored with the approval
     private List<PreGeneratedAttachment> PreGenerateAttachments(List<Dictionary<string, object>> rows, AttachmentConfig attachmentConfig, EmailExportConfig profile) =>
@@ -1383,8 +1376,7 @@ public class EmailExportService
     }
 
     /// <summary>
-    /// Render email details for approval workflow without actually sending
-    /// Returns recipients, subject, HTML body, and attachment config
+    /// Render email details for approval workflow without actually sending; returns recipients, subject, HTML body, and attachment config
     /// </summary>
     public async Task<(List<(string Recipients, string Subject, string HtmlBody, string? CcAddresses, string? AttachmentConfigJson, string? ReefId, string? DeltaSyncHash)> RenderedEmails, List<string> Errors)> RenderEmailsForApprovalAsync(
         EmailExportConfig profile,
@@ -1708,8 +1700,7 @@ public class EmailExportService
     }
 
     /// <summary>
-    /// Normalize ReefId value using the same logic as DeltaSyncService
-    /// This ensures consistency between email approval and delta sync state
+    /// Normalize ReefId value using the same logic as DeltaSyncService; this ensures consistency between email approval and delta sync state
     /// </summary>
     private static string NormalizeReefId(object reefIdValue, string normalization)
     {

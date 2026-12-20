@@ -4,8 +4,7 @@ using Serilog;
 namespace Reef.Core.Services;
 
 /// <summary>
-/// Resolves variables in attachment filenames (e.g., {profile_name}, {timestamp})
-/// Supports both predefined variables and row data variables with safety validation
+/// Resolves variables in attachment filenames (e.g., {profile_name}, {timestamp}); supports both predefined variables and row data variables with safety validation
 /// </summary>
 public class AttachmentVariableResolver
 {

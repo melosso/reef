@@ -7,9 +7,7 @@ using Serilog;
 namespace Reef.Core.Services;
 
 /// <summary>
-/// Background service that monitors database size and sends notifications
-/// Runs every 30 minutes to check if database exceeds configured threshold
-/// Only sends notification if size exceeds threshold (max once per hour via throttling)
+/// Background service that monitors database size and sends notifications; runs every 30 minutes to check if database exceeds configured threshold; only sends notification if size exceeds threshold (max once per hour via throttling)
 /// </summary>
 public class DatabaseSizeMonitorService : BackgroundService
 {

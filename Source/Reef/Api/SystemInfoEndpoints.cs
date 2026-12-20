@@ -9,8 +9,7 @@ using System.Reflection;
 namespace Reef.Api;
 
 /// <summary>
-/// API endpoints for system information
-/// These endpoints are accessible to all authenticated users (non-sensitive data only)
+/// API endpoints for system information; these endpoints are accessible to all authenticated users (non-sensitive data only)
 /// </summary>
 public static class SystemInfoEndpoints
 {
@@ -22,8 +21,7 @@ public static class SystemInfoEndpoints
     }
 
     /// <summary>
-    /// GET /api/system/info - Get public system information
-    /// Returns non-sensitive information accessible to all authenticated users
+    /// GET /api/system/info - Get public system information; returns non-sensitive information accessible to all authenticated users
     /// </summary>
     private static async Task<IResult> GetSystemInfo(
         HttpContext context,

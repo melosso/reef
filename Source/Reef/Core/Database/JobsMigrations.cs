@@ -5,8 +5,7 @@ using Serilog;
 namespace Reef.Core.Database;
 
 /// <summary>
-/// Database migration to fix Jobs table and ensure correct schema
-/// Run this on application startup
+/// Database migration to fix Jobs table and ensure correct schema; run this on application startup
 /// </summary>
 public class JobsMigration
 {

@@ -10,8 +10,7 @@ using Serilog;
 namespace Reef.Core.Services;
 
 /// <summary>
-/// Service for managing delta sync operations
-/// Handles hash calculation, comparison, and state management
+/// Service for managing delta sync operations; handles hash calculation, comparison, and state management
 /// </summary>
 public class DeltaSyncService
 {
@@ -139,8 +138,7 @@ public class DeltaSyncService
     }
 
     /// <summary>
-    /// Commit delta sync hash state after successful execution
-    /// This should ONLY be called AFTER transformation and destination write have completed successfully
+    /// Commit delta sync hash state after successful execution; this should ONLY be called AFTER transformation and destination write have completed successfully
     /// </summary>
     public async Task CommitDeltaSyncAsync(
         int profileId,
@@ -306,8 +304,7 @@ public class DeltaSyncService
 
 
     /// <summary>
-    /// Normalize a row's column keys to handle case-insensitive matching
-    /// Ensures the ReefId column can be found regardless of case
+    /// Normalize a row's column keys to handle case-insensitive matching; ensures the ReefId column can be found regardless of case
     /// </summary>
     private Dictionary<string, object> NormalizeRowColumnKeys(Dictionary<string, object> row, string reefIdColumn)
     {

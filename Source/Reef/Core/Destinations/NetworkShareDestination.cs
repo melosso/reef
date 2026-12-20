@@ -5,8 +5,7 @@ using Serilog;
 namespace Reef.Core.Destinations;
 
 /// <summary>
-/// Network share destination - copies files to UNC paths (Windows SMB/CIFS shares)
-/// Supports both Windows network shares and NFS mounts
+/// Network share destination - copies files to UNC paths (Windows SMB/CIFS shares); supports both Windows network shares and NFS mounts
 /// </summary>
 public class NetworkShareDestination : IDestination
 {
@@ -167,9 +166,7 @@ public class NetworkShareDestination : IDestination
     }
 
     /// <summary>
-    /// Extract relative path from temp file path
-    /// E.g., "C:\Temp\1\csv\file.csv" -> "csv\file.csv" (strips process folder)
-    /// E.g., "C:\Temp\reef_splits\orders\order_A.csv" -> "orders\order_A.csv"
+    /// Extract relative path from temp file path E.g., "C:\Temp\1\csv\file.csv" -> "csv\file.csv" (strips process folder) E.g., "C:\Temp\reef_splits\orders\order_A.csv" -> "orders\order_A.csv"
     /// </summary>
     private string ExtractRelativePathFromTemp(string sourcePath)
     {

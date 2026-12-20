@@ -123,9 +123,7 @@ public class JobExecutorService
     }
 
     /// <summary>
-    /// Internal method to execute the job with retry logic
-    /// MaxRetries applies per-cycle: retries happen within one scheduled execution
-    /// Only after ALL retries fail does it count as 1 failure for the circuit breaker
+    /// Internal method to execute the job with retry logic; maxRetries applies per-cycle: retries happen within one scheduled execution; only after ALL retries fail does it count as 1 failure for the circuit breaker
     /// </summary>
     public async Task RunAsync(
         Job job,

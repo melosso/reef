@@ -15,8 +15,7 @@ using Reef.Core.PublicIds;
 namespace Reef.Api;
 
 /// <summary>
-/// API endpoints for system administration
-/// All endpoints require Admin role authorization
+/// API endpoints for system administration; all endpoints require Admin role authorization
 /// </summary>
 public static class AdminEndpoints
 {
@@ -119,8 +118,7 @@ public static class AdminEndpoints
     }
 
     /// <summary>
-    /// POST /api/admin/notifications - Update system notification settings
-    /// Body: { "isEnabled": true, "destinationId": 1, "recipientEmails": "admin@example.com", ... }
+    /// POST /api/admin/notifications - Update system notification settings; body: { "isEnabled": true, "destinationId": 1, "recipientEmails": "admin@example.com", ... }
     /// </summary>
     private static async Task<IResult> UpdateNotificationSettings(
         HttpContext context,
@@ -163,8 +161,7 @@ public static class AdminEndpoints
     }
 
     /// <summary>
-    /// GET /api/admin/oidc-settings - Get the single-provider OIDC SSO configuration.
-    /// Never returns the client secret, only whether one is set.
+    /// GET /api/admin/oidc-settings - Get the single-provider OIDC SSO configuration.; never returns the client secret, only whether one is set.
     /// </summary>
     private static async Task<IResult> GetOidcSettings(
         HttpContext context,
@@ -190,9 +187,7 @@ public static class AdminEndpoints
     }
 
     /// <summary>
-    /// PUT /api/admin/oidc-settings - Save the single-provider OIDC SSO configuration.
-    /// Validates the authority against its live discovery document before saving, same as
-    /// baseport's provider save path, so a bad issuer URL is rejected here, not at sign-in time.
+    /// PUT /api/admin/oidc-settings - Save the single-provider OIDC SSO configuration.; validates the authority against its live discovery document before saving, same as; baseport's provider save path, so a bad issuer URL is rejected here, not at sign-in time.
     /// </summary>
     private static async Task<IResult> UpdateOidcSettings(
         HttpContext context,
@@ -256,8 +251,7 @@ public static class AdminEndpoints
     }
 
     /// <summary>
-    /// POST /api/admin/notifications/test - Send a test notification
-    /// Body: { "destinationId": 1, "recipientEmails": "test@example.com" }
+    /// POST /api/admin/notifications/test - Send a test notification; body: { "destinationId": 1, "recipientEmails": "test@example.com" }
     /// </summary>
     private static async Task<IResult> TestNotificationSettings(
         HttpContext context,
@@ -737,8 +731,7 @@ public static class AdminEndpoints
     }
 
     /// <summary>
-    /// GET /api/admin/audit-logs - Get audit logs with pagination
-    /// Query parameters: page, pageSize, entityType, action, username, startDate, endDate
+    /// GET /api/admin/audit-logs - Get audit logs with pagination; query parameters: page, pageSize, entityType, action, username, startDate, endDate
     /// </summary>
     private static async Task<IResult> GetAuditLogs(
         HttpContext context,
@@ -834,8 +827,7 @@ public static class AdminEndpoints
     }
 
     /// <summary>
-    /// POST /api/admin/users - Create new user
-    /// Body: { "username": "newuser", "password": "password123", "role": "User" }
+    /// POST /api/admin/users - Create new user; body: { "username": "newuser", "password": "password123", "role": "User" }
     /// </summary>
     private static async Task<IResult> CreateUser(
         HttpContext context,
@@ -894,8 +886,7 @@ public static class AdminEndpoints
     }
 
     /// <summary>
-    /// PUT /api/admin/users/{id} - Update user
-    /// Body: { "role": "Admin", "isActive": true }
+    /// PUT /api/admin/users/{id} - Update user; body: { "role": "Admin", "isActive": true }
     /// </summary>
     private static async Task<IResult> UpdateUser(
         int id,
@@ -979,9 +970,7 @@ public static class AdminEndpoints
     }
 
     /// <summary>
-    /// PUT /api/admin/users/{id}/username - Change username
-    /// Body: { "newUsername": "newname" }
-    /// Returns new JWT token if user changes their own username
+    /// PUT /api/admin/users/{id}/username - Change username; body: { "newUsername": "newname" }; returns new JWT token if user changes their own username
     /// </summary>
     private static async Task<IResult> ChangeUsername(
         int id,
@@ -1200,8 +1189,7 @@ public static class AdminEndpoints
     }
 
     /// <summary>
-    /// POST /api/admin/api-keys - Create new API key
-    /// Body: { "name": "Integration Key", "permissions": "{...}", "expiresAt": "2025-12-31" }
+    /// POST /api/admin/api-keys - Create new API key; body: { "name": "Integration Key", "permissions": "{...}", "expiresAt": "2025-12-31" }
     /// </summary>
     private static async Task<IResult> CreateApiKey(
         HttpContext context,
@@ -1393,8 +1381,7 @@ public static class AdminEndpoints
     }
 
     /// <summary>
-    /// POST /api/admin/danger/reset-database - Reset database completely
-    /// Body: { "confirmationString": "word_word_word" }
+    /// POST /api/admin/danger/reset-database - Reset database completely; body: { "confirmationString": "word_word_word" }
     /// </summary>
     private static async Task<IResult> ResetDatabase(
         HttpContext context,
@@ -1441,8 +1428,7 @@ public static class AdminEndpoints
     }
 
     /// <summary>
-    /// POST /api/admin/danger/clear-old-audits - Clear audit logs older than N days
-    /// Body: { "retentionDays": 90 }
+    /// POST /api/admin/danger/clear-old-audits - Clear audit logs older than N days; body: { "retentionDays": 90 }
     /// </summary>
     private static async Task<IResult> ClearOldAudits(
         HttpContext context,
@@ -1488,8 +1474,7 @@ public static class AdminEndpoints
     }
 
     /// <summary>
-    /// POST /api/admin/danger/clear-old-executions - Clear execution logs older than N days
-    /// Body: { "retentionDays": 30 }
+    /// POST /api/admin/danger/clear-old-executions - Clear execution logs older than N days; body: { "retentionDays": 30 }
     /// </summary>
     private static async Task<IResult> ClearOldExecutions(
         HttpContext context,
@@ -1531,8 +1516,7 @@ public static class AdminEndpoints
     }
 
     /// <summary>
-    /// POST /api/admin/danger/clear-all-executions - Clear ALL execution logs
-    /// Body: { "confirmationString": "word_word_word" }
+    /// POST /api/admin/danger/clear-all-executions - Clear ALL execution logs; body: { "confirmationString": "word_word_word" }
     /// </summary>
     private static async Task<IResult> ClearAllExecutions(
         HttpContext context,

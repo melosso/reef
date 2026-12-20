@@ -5,8 +5,7 @@ using Reef.Core.Models;
 namespace Reef.Core.Services;
 
 /// <summary>
-/// Resolves email attachments from binary data embedded in query results
-/// Handles filename validation, deduplication, and content type inference
+/// Resolves email attachments from binary data embedded in query results; handles filename validation, deduplication, and content type inference
 /// </summary>
 public class BinaryAttachmentResolver
 {

@@ -992,11 +992,7 @@ public class DatabaseInitializer
     }
 
     /// <summary>
-    /// Apply schema migrations for existing databases
-    ///
-    /// NOTE: Legacy column migrations have been consolidated into base table schemas.
-    /// Since there are no production customers yet, all new installations start with a
-    /// complete schema. The AddColumnIfNotExistsAsync helper is retained for future use.
+    /// Apply schema migrations for existing databases NOTE: Legacy column migrations have been consolidated into base table schemas.; since there are no production customers yet, all new installations start with a; complete schema. The AddColumnIfNotExistsAsync helper is retained for future use.
     /// </summary>
     private async Task ApplyMigrationsAsync(SqliteConnection connection)
     {
@@ -1125,9 +1121,7 @@ public class DatabaseInitializer
     }
 
     /// <summary>
-    /// Migrate CreatedBy columns from username strings to User IDs
-    /// This converts existing string values to integer IDs in-place
-    /// Note: AuditLog.PerformedBy remains a string (username) as it's a historical record
+    /// Migrate CreatedBy columns from username strings to User IDs; this converts existing string values to integer IDs in-place; note: AuditLog.PerformedBy remains a string (username) as it's a historical record
     /// </summary>
     private async Task MigrateCreatedByToUserIdsAsync(SqliteConnection connection)
     {
@@ -1313,8 +1307,7 @@ public class DatabaseInitializer
     // Import Profile Tables
 
     /// <summary>
-    /// Seed import profile notification templates for existing databases that already have other templates.
-    /// Uses INSERT OR IGNORE so it's safe to run on every startup.
+    /// Seed import profile notification templates for existing databases that already have other templates.; uses INSERT OR IGNORE so it's safe to run on every startup.
     /// </summary>
     private static async Task SeedImportProfileNotificationTemplatesAsync(SqliteConnection connection)
     {

@@ -5,8 +5,7 @@ using System.Text.RegularExpressions;
 namespace Reef.Core.DocumentGeneration;
 
 /// <summary>
-/// Document template engine that orchestrates hybrid Scriban + layout document generation
-/// Parses template metadata, renders data bindings with Scriban, and routes to appropriate generator
+/// Document template engine that orchestrates hybrid Scriban + layout document generation; parses template metadata, renders data bindings with Scriban, and routes to appropriate generator
 /// </summary>
 public class DocumentTemplateEngine
 {
@@ -203,8 +202,7 @@ public class DocumentTemplateEngine
     }
 
     /// <summary>
-    /// Parse template string into DocumentLayout
-    /// Extracts directives and sections
+    /// Parse template string into DocumentLayout; extracts directives and sections
     /// </summary>
     private DocumentLayout ParseTemplate(string template)
     {

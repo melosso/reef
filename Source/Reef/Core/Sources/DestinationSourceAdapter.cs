@@ -6,10 +6,7 @@ using Serilog;
 namespace Reef.Core.Sources;
 
 /// <summary>
-/// Bridges a saved Destination record to the source config required by IImportSource.
-/// When a profile has SourceDestinationId set, this adapter loads the destination,
-/// translates its config into the matching source JSON shape, and returns an updated profile.
-/// Profile-level overrides (SourceFilePath, HttpMethod, etc.) take precedence.
+/// Bridges a saved Destination record to the source config required by IImportSource.; when a profile has SourceDestinationId set, this adapter loads the destination,; translates its config into the matching source JSON shape, and returns an updated profile.; profile-level overrides (SourceFilePath, HttpMethod, etc.) take precedence.
 /// </summary>
 public class DestinationSourceAdapter(DestinationService destinationService)
 {
@@ -54,8 +51,7 @@ public class DestinationSourceAdapter(DestinationService destinationService)
     };
 
     /// <summary>
-    /// Translate a Destination's ConfigurationJson into the JSON shape expected by the
-    /// matching IImportSource.ParseConfig(). Profile-level overrides are merged on top.
+    /// Translate a Destination's ConfigurationJson into the JSON shape expected by the; matching IImportSource.ParseConfig(). Profile-level overrides are merged on top.
     /// </summary>
     private static string TranslateToSourceConfig(
         DestinationType destType,

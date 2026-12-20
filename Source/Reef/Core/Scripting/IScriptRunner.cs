@@ -1,9 +1,7 @@
 namespace Reef.Core.Scripting;
 
 /// <summary>
-/// Request to execute a script as a child process.
-/// The script receives <see cref="StdinJson"/> on stdin and is expected to
-/// write its result to stdout. Stderr is captured for diagnostics only.
+/// Request to execute a script as a child process.; the script receives <see cref="StdinJson"/> on stdin and is expected to; write its result to stdout. Stderr is captured for diagnostics only.
 /// </summary>
 public class ScriptExecutionRequest
 {
@@ -13,14 +11,12 @@ public class ScriptExecutionRequest
     public required string Interpreter { get; init; }
 
     /// <summary>
-    /// Either a path to an existing script file, or the inline script source
-    /// (see <see cref="IsInline"/>).
+    /// Either a path to an existing script file, or the inline script source (see <see cref="IsInline"/>).
     /// </summary>
     public required string ScriptPathOrInline { get; init; }
 
     /// <summary>
-    /// When true, <see cref="ScriptPathOrInline"/> is the script source and is
-    /// written to a temp file before execution. When false it is a path.
+    /// When true, <see cref="ScriptPathOrInline"/> is the script source and is; written to a temp file before execution. When false it is a path.
     /// </summary>
     public bool IsInline { get; init; }
 
@@ -35,8 +31,7 @@ public class ScriptExecutionRequest
     public int TimeoutSeconds { get; init; } = 30;
 
     /// <summary>
-    /// Names of environment variables to copy from the current process into the
-    /// child process. The child otherwise gets a minimal environment (PATH only).
+    /// Names of environment variables to copy from the current process into the; child process. The child otherwise gets a minimal environment (PATH only).
     /// </summary>
     public List<string>? EnvAllowlist { get; init; }
 
@@ -46,13 +41,7 @@ public class ScriptExecutionRequest
     public string? WorkingDirectory { get; init; }
 
     /// <summary>
-    /// Whether to log a warning when the interpreter binary itself can't be
-    /// started (missing on this host). Real Profile/Import Script steps
-    /// always want this (a missing interpreter is the cause of a real
-    /// failure). InterpreterService's routine availability probe - run on
-    /// every Profile editor page load - sets this false to avoid logging the
-    /// same "pwsh not installed" warning on every load; it logs its own
-    /// summary once instead.
+    /// Whether to log a warning when the interpreter binary itself can't be; started (missing on this host). Real Profile/Import Script steps; always want this (a missing interpreter is the cause of a real; failure). InterpreterService's routine availability probe - run on; every Profile editor page load - sets this false to avoid logging the; same "pwsh not installed" warning on every load; it logs its own; summary once instead.
     /// </summary>
     public bool LogIfUnavailable { get; init; } = true;
 }

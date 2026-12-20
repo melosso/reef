@@ -8,8 +8,7 @@ using YamlDotNet.Serialization.NamingConventions;
 namespace Reef.Core.Parsers;
 
 /// <summary>
-/// Parses YAML data streams. Supports both a list of objects and a single object.
-/// Uses YamlDotNet (already a project dependency).
+/// Parses YAML data streams. Supports both a list of objects and a single object.; uses YamlDotNet (already a project dependency).
 /// </summary>
 public class YamlImportParser : IImportParser
 {

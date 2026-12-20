@@ -7,8 +7,7 @@ using System.Text.Json;
 namespace Reef.Core.Sources;
 
 /// <summary>
-/// Reads files from an AWS S3 bucket (or S3-compatible storage).
-/// Configuration is read from options.SourceConfig JSON using the same shape as S3Config / DestinationConfiguration.
+/// Reads files from an AWS S3 bucket (or S3-compatible storage).; configuration is read from options.SourceConfig JSON using the same shape as S3Config / DestinationConfiguration.
 /// </summary>
 public class S3ImportSource : IImportSource
 {

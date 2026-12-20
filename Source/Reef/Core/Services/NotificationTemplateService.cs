@@ -8,8 +8,7 @@ using System.Text.Json;
 namespace Reef.Core.Services;
 
 /// <summary>
-/// Service for managing email templates stored in database
-/// Supports CRUD operations, seeding defaults, and template retrieval
+/// Service for managing email templates stored in database; supports CRUD operations, seeding defaults, and template retrieval
 /// </summary>
 public class NotificationTemplateService
 {
@@ -202,9 +201,7 @@ public class NotificationTemplateService
     }
 
     /// <summary>
-    /// Seed default templates if the table is empty
-    /// NOTE: Template seeding is now handled by DatabaseInitializer.SeedNotificationEmailTemplatesAsync()
-    /// This method is kept for backward compatibility but delegates to DatabaseInitializer
+    /// Seed default templates if the table is empty NOTE: Template seeding is now handled by DatabaseInitializer.SeedNotificationEmailTemplatesAsync(); this method is kept for backward compatibility but delegates to DatabaseInitializer
     /// </summary>
     [Obsolete("Template seeding is now handled by DatabaseInitializer. This method is kept for backward compatibility.")]
     public async Task SeedDefaultTemplatesAsync()

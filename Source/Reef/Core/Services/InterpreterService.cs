@@ -5,12 +5,7 @@ using Serilog;
 namespace Reef.Core.Services;
 
 /// <summary>
-/// Probes whether the script interpreters used by Profile pre/post-process
-/// Script steps are actually runnable on this host. Runs each interpreter
-/// through the real IScriptRunner path with a trivial "print ok" script -
-/// the same execution path production Script steps use - rather than just
-/// checking PATH for the binary name, so a "yes" here means scripts will
-/// actually run, not just that something with that name exists.
+/// Probes whether the script interpreters used by Profile pre/post-process; script steps are actually runnable on this host. Runs each interpreter; through the real IScriptRunner path with a trivial "print ok" script -; the same execution path production Script steps use - rather than just; checking PATH for the binary name, so a "yes" here means scripts will; actually run, not just that something with that name exists.
 /// </summary>
 public class InterpreterService(IScriptRunner scriptRunner)
 {

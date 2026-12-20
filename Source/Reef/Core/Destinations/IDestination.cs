@@ -1,8 +1,7 @@
 namespace Reef.Core.Destinations;
 
 /// <summary>
-/// Interface for destination handlers
-/// Implementations handle saving exported files to different destinations
+/// Interface for destination handlers; implementations handle saving exported files to different destinations
 /// </summary>
 public interface IDestination
 {

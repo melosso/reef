@@ -7,8 +7,7 @@ using Serilog;
 namespace Reef.Core.Parsers;
 
 /// <summary>
-/// Parses JSON and JSONL (newline-delimited JSON) data streams.
-/// Supports a DataRootPath expression to locate the array within the document.
+/// Parses JSON and JSONL (newline-delimited JSON) data streams.; supports a DataRootPath expression to locate the array within the document.
 /// </summary>
 public class JsonImportParser : IImportParser
 {

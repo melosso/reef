@@ -4,8 +4,7 @@ using System.Text;
 namespace Reef.Core.Formatters;
 
 /// <summary>
-/// CSV formatter for query results
-/// Outputs data as CSV with header row and proper escaping
+/// CSV formatter for query results; outputs data as CSV with header row and proper escaping
 /// </summary>
 public class CsvFormatter : IFormatter
 {
@@ -105,8 +104,7 @@ public class CsvFormatter : IFormatter
     }
 
     /// <summary>
-    /// Escape CSV value by wrapping in quotes if needed
-    /// Handles commas, quotes, and newlines
+    /// Escape CSV value by wrapping in quotes if needed; handles commas, quotes, and newlines
     /// </summary>
     private string EscapeCsvValue(string value)
     {

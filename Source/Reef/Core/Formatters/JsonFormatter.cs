@@ -6,8 +6,7 @@ using System.Text.Json.Serialization;
 namespace Reef.Core.Formatters;
 
 /// <summary>
-/// JSON formatter for query results
-/// Outputs data as a formatted JSON array with proper type handling
+/// JSON formatter for query results; outputs data as a formatted JSON array with proper type handling
 /// </summary>
 public class JsonFormatter : IFormatter
 {
@@ -65,8 +64,7 @@ public class JsonFormatter : IFormatter
     }
 
     /// <summary>
-    /// Convert value to JSON-compatible type
-    /// Handles DBNull, DateTime, and other special types
+    /// Convert value to JSON-compatible type; handles DBNull, DateTime, and other special types
     /// </summary>
     private object? ConvertValueForJson(object value)
     {

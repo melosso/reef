@@ -7,8 +7,7 @@ using System.Text.Json;
 namespace Reef.Core.Sources;
 
 /// <summary>
-/// Reads files from an Azure Blob Storage container.
-/// Configuration is read from options.SourceConfig JSON using the same shape as AzureBlobConfig.
+/// Reads files from an Azure Blob Storage container.; configuration is read from options.SourceConfig JSON using the same shape as AzureBlobConfig.
 /// </summary>
 public class AzureBlobImportSource : IImportSource
 {

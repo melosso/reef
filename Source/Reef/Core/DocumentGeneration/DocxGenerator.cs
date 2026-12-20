@@ -7,8 +7,7 @@ using Serilog;
 namespace Reef.Core.DocumentGeneration;
 
 /// <summary>
-/// DOCX document generator using Open XML SDK
-/// License: MIT (DocumentFormat.OpenXml)
+/// DOCX document generator using Open XML SDK; license: MIT (DocumentFormat.OpenXml)
 /// </summary>
 public class DocxGenerator : IDocumentGenerator
 {

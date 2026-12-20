@@ -7,10 +7,7 @@ using Serilog;
 namespace Reef.Core.Services;
 
 /// <summary>
-/// Hybrid RSA+AES encryption service for securing sensitive data
-/// - RSA 2048-bit for key encryption
-/// - AES 256-bit for data encryption
-/// - Encrypted content prefix: "PWENC:"
+/// Hybrid RSA+AES encryption service for securing sensitive data - RSA 2048-bit for key encryption - AES 256-bit for data encryption - Encrypted content prefix: "PWENC:"
 /// </summary>
 public class EncryptionService
 {
@@ -103,9 +100,7 @@ public class EncryptionService
     }
 
     /// <summary>
-    /// Decrypt a general sensitive field (not a connection string).
-    /// Returns null for null/empty input. Returns plaintext as-is for
-    /// unencrypted legacy values so existing data can be migrated gradually.
+    /// Decrypt a general sensitive field (not a connection string).; returns null for null/empty input. Returns plaintext as-is for; unencrypted legacy values so existing data can be migrated gradually.
     /// </summary>
     public string? DecryptField(string? value)
     {

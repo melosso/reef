@@ -4,14 +4,12 @@ using System.Xml.Linq;
 namespace Reef.Core.Formatters;
 
 /// <summary>
-/// XML formatter for query results
-/// Outputs data as XML with row and column structure
+/// XML formatter for query results; outputs data as XML with row and column structure
 /// </summary>
 public class XmlFormatter : IFormatter
 {
     /// <summary>
-    /// Format data as XML and write to file
-    /// Format: <rows><row><columnName>value</columnName></row></rows>
+    /// Format data as XML and write to file; format: <rows><row><columnName>value</columnName></row></rows>
     /// </summary>
     public async Task<(bool Success, long FileSizeBytes, string? ErrorMessage)> FormatAsync(
         List<Dictionary<string, object>> data,
@@ -104,8 +102,7 @@ public class XmlFormatter : IFormatter
     }
 
     /// <summary>
-    /// Sanitize column name to be valid XML element name
-    /// XML names must start with letter or underscore, and contain only letters, digits, hyphens, underscores, and periods
+    /// Sanitize column name to be valid XML element name XML names must start with letter or underscore, and contain only letters, digits, hyphens, underscores, and periods
     /// </summary>
     private string SanitizeXmlName(string name)
     {

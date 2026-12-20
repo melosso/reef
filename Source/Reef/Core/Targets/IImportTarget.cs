@@ -9,8 +9,7 @@ namespace Reef.Core.Targets;
 public interface IImportTarget
 {
     /// <summary>
-    /// Write a batch of rows to the target table.
-    /// Respects LoadStrategy (Insert/Upsert/Append) set in the context.
+    /// Write a batch of rows to the target table.; respects LoadStrategy (Insert/Upsert/Append) set in the context.
     /// </summary>
     Task<ImportBatchResult> WriteBatchAsync(
         IReadOnlyList<Dictionary<string, object?>> rows,
@@ -26,8 +25,7 @@ public interface IImportTarget
         CancellationToken ct = default);
 
     /// <summary>
-    /// Apply a delete strategy to rows that disappeared from the source.
-    /// Used by delta sync when DeltaSyncTrackDeletes = true.
+    /// Apply a delete strategy to rows that disappeared from the source.; used by delta sync when DeltaSyncTrackDeletes = true.
     /// </summary>
     Task<int> ApplyDeletesAsync(
         IReadOnlyList<string> deletedReefIds,
@@ -37,8 +35,7 @@ public interface IImportTarget
         CancellationToken ct = default);
 
     /// <summary>
-    /// Retrieve the column schema of the target table.
-    /// Used to drive auto-mapping and the UI schema preview.
+    /// Retrieve the column schema of the target table.; used to drive auto-mapping and the UI schema preview.
     /// </summary>
     Task<List<TargetColumnInfo>> GetTableSchemaAsync(
         Connection connection,

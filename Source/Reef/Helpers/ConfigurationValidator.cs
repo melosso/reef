@@ -7,8 +7,7 @@ using Serilog;
 namespace Reef.Core.Services;
 
 /// <summary>
-/// Validates application configuration on startup
-/// Ensures all required settings are present and valid
+/// Validates application configuration on startup; ensures all required settings are present and valid
 /// </summary>
 public static class ConfigurationValidator
 {

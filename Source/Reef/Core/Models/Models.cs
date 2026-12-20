@@ -97,8 +97,7 @@ public class AuditLog
 }
 
 /// <summary>
-/// Configuration for pre-processing or post-processing execution
-/// Stored as JSON in Profile.PreProcessConfig or Profile.PostProcessConfig
+/// Configuration for pre-processing or post-processing execution; stored as JSON in Profile.PreProcessConfig or Profile.PostProcessConfig
 /// </summary>
 public class ProcessingConfig
 {
@@ -108,10 +107,7 @@ public class ProcessingConfig
     public required string Type { get; set; } // Query, StoredProcedure, Script
 
     /// <summary>
-    /// SQL command to execute (can contain {placeholder} variables)
-    /// For Query: SELECT, UPDATE, DELETE, INSERT, etc.
-    /// For StoredProcedure: Procedure name (without EXEC/CALL)
-    /// Not used when Type is Script.
+    /// SQL command to execute (can contain {placeholder} variables); for Query: SELECT, UPDATE, DELETE, INSERT, etc.; for StoredProcedure: Procedure name (without EXEC/CALL); not used when Type is Script.
     /// </summary>
     public string? Command { get; set; }
 
@@ -136,20 +132,17 @@ public class ProcessingConfig
     public string? Interpreter { get; set; }
 
     /// <summary>
-    /// When Type is Script: either the inline script source or a path to a script
-    /// file, depending on <see cref="ScriptIsInline"/>.
+    /// When Type is Script: either the inline script source or a path to a script; file, depending on <see cref="ScriptIsInline"/>.
     /// </summary>
     public string? ScriptPathOrInline { get; set; }
 
     /// <summary>
-    /// When Type is Script: whether ScriptPathOrInline holds inline source (true)
-    /// or a file path (false).
+    /// When Type is Script: whether ScriptPathOrInline holds inline source (true); or a file path (false).
     /// </summary>
     public bool ScriptIsInline { get; set; }
 
     /// <summary>
-    /// When Type is Script: names of environment variables to pass through to
-    /// the script process. Everything else is withheld to avoid leaking secrets.
+    /// When Type is Script: names of environment variables to pass through to; the script process. Everything else is withheld to avoid leaking secrets.
     /// </summary>
     public List<string>? EnvAllowlist { get; set; }
 }
@@ -170,120 +163,99 @@ public class ProcessingParameter
     public required string Value { get; set; }
 
     /// <summary>
-    /// SQL data type (e.g., "INT", "VARCHAR(50)", "DATETIME")
-    /// Optional - used for explicit type casting
+    /// SQL data type (e.g., "INT", "VARCHAR(50)", "DATETIME"); optional - used for explicit type casting
     /// </summary>
     public string? Type { get; set; }
 }
 
 /// <summary>
-/// Context data available for variable substitution in processing commands
-/// Variables can be used in ProcessingConfig.Command and ProcessingParameter.Value
-/// Example: "UPDATE log SET row_count = {rowcount}, exec_id = {executionid}"
+/// Context data available for variable substitution in processing commands; variables can be used in ProcessingConfig.Command and ProcessingParameter.Value; example: "UPDATE log SET row_count = {rowcount}, exec_id = {executionid}"
 /// </summary>
 public class ProcessingContext
 {
     /// <summary>
-    /// Current execution ID
-    /// Available as: {executionid}
+    /// Current execution ID; available as: {executionid}
     /// </summary>
     public int ExecutionId { get; set; }
 
     /// <summary>
-    /// Profile ID being executed
-    /// Available as: {profileid}
+    /// Profile ID being executed; available as: {profileid}
     /// </summary>
     public int ProfileId { get; set; }
 
     /// <summary>
-    /// Number of rows returned by main query
-    /// Available as: {rowcount}
+    /// Number of rows returned by main query; available as: {rowcount}
     /// </summary>
     public int RowCount { get; set; }
 
     /// <summary>
-    /// Output file path (for Local destinations)
-    /// Available as: {outputpath}
+    /// Output file path (for Local destinations); available as: {outputpath}
     /// </summary>
     public string? OutputPath { get; set; }
 
     /// <summary>
-    /// File size in bytes
-    /// Available as: {filesizebytes}
+    /// File size in bytes; available as: {filesizebytes}
     /// </summary>
     public long? FileSizeBytes { get; set; }
 
     /// <summary>
-    /// Main query execution time in milliseconds
-    /// Available as: {executiontimems}
+    /// Main query execution time in milliseconds; available as: {executiontimems}
     /// </summary>
     public long ExecutionTimeMs { get; set; }
 
     /// <summary>
-    /// Output format (JSON, CSV, XML, etc.)
-    /// Available as: {outputformat}
+    /// Output format (JSON, CSV, XML, etc.); available as: {outputformat}
     /// </summary>
     public string OutputFormat { get; set; } = "JSON";
 
     /// <summary>
-    /// Who/what triggered the execution
-    /// Available as: {triggeredby}
+    /// Who/what triggered the execution; available as: {triggeredby}
     /// </summary>
     public string? TriggeredBy { get; set; }
 
     /// <summary>
-    /// Execution start timestamp (ISO 8601 UTC)
-    /// Available as: {startedat}
+    /// Execution start timestamp (ISO 8601 UTC); available as: {startedat}
     /// </summary>
     public DateTime StartedAt { get; set; }
 
     /// <summary>
-    /// Execution completion timestamp (ISO 8601 UTC)
-    /// Available as: {completedat}
+    /// Execution completion timestamp (ISO 8601 UTC); available as: {completedat}
     /// </summary>
     public DateTime? CompletedAt { get; set; }
 
     /// <summary>
-    /// Main query execution status (Success, Failed)
-    /// Available as: {status}
+    /// Main query execution status (Success, Failed); available as: {status}
     /// </summary>
     public string Status { get; set; } = "Running";
 
     /// <summary>
-    /// Error message from main query (if failed)
-    /// Available as: {errormessage}
+    /// Error message from main query (if failed); available as: {errormessage}
     /// </summary>
     public string? ErrorMessage { get; set; }
 
     /// <summary>
-    /// Delta Sync ReefId Column (if enabled)
-    /// Available as: {deltasyncreefidcolumn}
+    /// Delta Sync ReefId Column (if enabled); available as: {deltasyncreefidcolumn}
     /// </summary>
     public string? DeltaSyncReefIdColumn { get; set; }
 
     /// <summary>
-    /// Split Key Column (if enabled)
-    /// Available as: {splitkeycolumn}
+    /// Split Key Column (if enabled); available as: {splitkeycolumn}
     /// </summary>
     public string? SplitKeyColumn { get; set; }
 
     /// <summary>
-    /// Split Key Value (if per-split)
-    /// Available as: {splitkey}
+    /// Split Key Value (if per-split); available as: {splitkey}
     /// </summary>
     public string? SplitKey { get; set; }
 
     /// <summary>
-    /// Webhook/job trigger parameters passed into ExecuteProfileAsync.
-    /// Forwarded to Script-type processing steps as part of the stdin JSON
-    /// context, so a post-process webhook script can see what triggered the run.
+    /// Webhook/job trigger parameters passed into ExecuteProfileAsync.; forwarded to Script-type processing steps as part of the stdin JSON; context, so a post-process webhook script can see what triggered the run.
     /// </summary>
     public Dictionary<string, string>? WebhookParameters { get; set; }
 }
 
 /// <summary>
-/// Pending email approval entity for manual approval workflow
-/// Emails requiring approval are stored here before sending
+/// Pending email approval entity for manual approval workflow; emails requiring approval are stored here before sending
 /// </summary>
 public class PendingEmailApproval
 {
@@ -509,9 +481,7 @@ public class EmailAttachment
 }
 
 /// <summary>
-/// System notification settings entity
-/// Stored in database with hybrid encryption for sensitive config
-/// References an EmailDestination for message delivery
+/// System notification settings entity; stored in database with hybrid encryption for sensitive config; references an EmailDestination for message delivery
 /// </summary>
 public class NotificationSettings
 {
@@ -550,8 +520,7 @@ public class NotificationSettings
 }
 
 /// <summary>
-/// Single-provider generic OIDC SSO configuration (works with Pocket ID, Azure Entra ID,
-/// or any standard discovery-compliant provider). One row max.
+/// Single-provider generic OIDC SSO configuration (works with Pocket ID, Azure Entra ID,; or any standard discovery-compliant provider). One row max.
 /// </summary>
 public class OidcSettings
 {
@@ -569,8 +538,7 @@ public class OidcSettings
 }
 
 /// <summary>
-/// Admin request body for saving OIDC SSO settings. ClientSecret is plaintext and optional;
-/// omit it (null) to keep whatever secret is already stored.
+/// Admin request body for saving OIDC SSO settings. ClientSecret is plaintext and optional; omit it (null) to keep whatever secret is already stored.
 /// </summary>
 public class OidcSettingsRequest
 {
@@ -595,8 +563,7 @@ public class TestNotificationRequest
 }
 
 /// <summary>
-/// Email template for notifications - stored in database for admin customization
-/// Allows users to customize email subjects and HTML bodies for each notification type
+/// Email template for notifications - stored in database for admin customization; allows users to customize email subjects and HTML bodies for each notification type
 /// </summary>
 public class NotificationEmailTemplate
 {

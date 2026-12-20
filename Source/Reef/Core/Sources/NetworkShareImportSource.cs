@@ -6,11 +6,7 @@ using System.Text.Json;
 namespace Reef.Core.Sources;
 
 /// <summary>
-/// Reads files from a network share (UNC path / SMB / NFS mount).
-/// On Linux the path is assumed to already be mounted.
-/// On Windows, the source path is accessed directly; Windows impersonation
-/// is not required when the process already runs under a service account with
-/// the necessary share permissions.
+/// Reads files from a network share (UNC path / SMB / NFS mount).; on Linux the path is assumed to already be mounted.; on Windows, the source path is accessed directly; Windows impersonation; is not required when the process already runs under a service account with; the necessary share permissions.
 /// </summary>
 public class NetworkShareImportSource : IImportSource
 {

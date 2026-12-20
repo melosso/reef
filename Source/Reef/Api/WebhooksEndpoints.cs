@@ -7,8 +7,7 @@ using Reef.Core.PublicIds;
 namespace Reef.Api;
 
 /// <summary>
-/// API endpoints for webhook triggers
-/// Includes both authenticated management and public trigger endpoints
+/// API endpoints for webhook triggers; includes both authenticated management and public trigger endpoints
 /// </summary>
 public static class WebhooksEndpoints
 {
@@ -119,8 +118,7 @@ public static class WebhooksEndpoints
     }
 
     /// <summary>
-    /// POST /api/webhooks - Create new webhook trigger
-    /// Body: { "profileId": 123 } OR { "jobId": 456 } OR { "importProfileId": 789 }
+    /// POST /api/webhooks - Create new webhook trigger; body: { "profileId": 123 } OR { "jobId": 456 } OR { "importProfileId": 789 }
     /// </summary>
     private static async Task<IResult> Create(
         HttpContext context,
@@ -279,9 +277,7 @@ public static class WebhooksEndpoints
     }
 
     /// <summary>
-    /// POST /webhooks/{token} - PUBLIC endpoint to trigger profile or job execution via webhook
-    /// NO AUTHENTICATION REQUIRED - token-based access
-    /// Body (optional): { "parameters": { "key": "value" } }
+    /// POST /webhooks/{token} - PUBLIC endpoint to trigger profile or job execution via webhook NO AUTHENTICATION REQUIRED - token-based access; body (optional): { "parameters": { "key": "value" } }
     /// </summary>
     private static async Task<IResult> TriggerWebhook(
         string token,

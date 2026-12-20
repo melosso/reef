@@ -14,44 +14,7 @@ using Serilog;
 namespace Reef.Core.Services;
 
 /// <summary>
-/// Service for managing and applying query transformation templates
-/// 
-/// ARCHITECTURE OVERVIEW:
-/// This service supports TWO distinct transformation paths for production-ready data exports:
-/// 
-/// 1. SQL SERVER NATIVE TRANSFORMATIONS (Types 4-9: ForXml*, ForJson*)
-///    - Uses SQL Server's native FOR XML/JSON capabilities for maximum performance
-///    - Configuration via strongly-typed Options (ForXmlOptions, ForJsonOptions)
-///    - Template string field is for reference only - actual config from Profile.TransformationOptionsJson
-///    - Executes directly on SQL Server before data leaves the database
-///    - Ideal for: Standard JSON/XML outputs, high-volume exports, API integrations
-///    
-///    Priority chain for options:
-///    a) Runtime Options (from ApplyTransformationAsync request.Options) - highest priority
-///    b) Profile TransformationOptionsJson (parsed from Profile at execution time)
-///    c) Template string parsing (fallback for backward compatibility)
-///    d) Defaults (no configuration)
-/// 
-/// 2. CUSTOM SCRIBAN TEMPLATES (Types 1-3: XmlTemplate, JsonTemplate, XsltTransform)
-///    - Uses Scriban template engine for complex custom formats
-///    - Template string field contains actual transformation logic
-///    - Ideal for: EDI files, SOAP XML, fixed-width formats, legacy system integrations
-/// 
-/// USAGE IN PROFILES:
-/// - Profile.TemplateId: References QueryTemplates.Id
-/// - Profile.TransformationOptionsJson: Stores serialized ForXmlOptions/ForJsonOptions for native types
-/// - ExecutionService routes to correct path based on template type
-/// 
-/// BACKWARD COMPATIBILITY:
-/// - Existing templates with populated Template field still work
-/// - Parser extracts options from template strings as fallback
-/// - New profiles should use TransformationOptionsJson for native types
-/// 
-/// MAINTAINABILITY:
-/// - Clear separation between native (performance) and custom (flexibility)
-/// - Strongly typed options prevent runtime errors
-/// - Fallback parsing ensures no breaking changes
-/// - Comprehensive logging for production debugging
+/// Service for managing and applying query transformation templates ARCHITECTURE OVERVIEW: This service supports TWO distinct transformation paths for production-ready data exports: 1. SQL SERVER NATIVE TRANSFORMATIONS (Types 4-9: ForXml*, ForJson*) - Uses SQL Server's native FOR XML/JSON capabilities for maximum performance - Configuration via strongly-typed Options (ForXmlOptions, ForJsonOptions) - Template string field is for reference only - actual config from Profile.TransformationOptionsJson - Executes directly on SQL Server before data leaves the database - Ideal for: Standard JSON/XML outputs, high-volume exports, API integrations; priority chain for options: a) Runtime Options (from ApplyTransformationAsync request.Options) - highest priority; b) Profile TransformationOptionsJson (parsed from Profile at execution time); c) Template string parsing (fallback for backward compatibility); d) Defaults (no configuration) 2. CUSTOM SCRIBAN TEMPLATES (Types 1-3: XmlTemplate, JsonTemplate, XsltTransform) - Uses Scriban template engine for complex custom formats - Template string field contains actual transformation logic - Ideal for: EDI files, SOAP XML, fixed-width formats, legacy system integrations USAGE IN PROFILES: - Profile.TemplateId: References QueryTemplates.Id - Profile.TransformationOptionsJson: Stores serialized ForXmlOptions/ForJsonOptions for native types - ExecutionService routes to correct path based on template type BACKWARD COMPATIBILITY: - Existing templates with populated Template field still work - Parser extracts options from template strings as fallback - New profiles should use TransformationOptionsJson for native types MAINTAINABILITY: - Clear separation between native (performance) and custom (flexibility) - Strongly typed options prevent runtime errors - Fallback parsing ensures no breaking changes - Comprehensive logging for production debugging
 /// </summary>
 public class QueryTemplateService
 {

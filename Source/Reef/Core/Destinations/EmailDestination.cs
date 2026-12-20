@@ -51,8 +51,7 @@ public class EmailDestination : IDestination
     }
 
     /// <summary>
-    /// Parse email address with optional display name using ";" separator
-    /// Supports formats: "email@example.com" or "Display Name;email@example.com"
+    /// Parse email address with optional display name using ";" separator; supports formats: "email@example.com" or "Display Name;email@example.com"
     /// </summary>
     private static MailboxAddress ParseEmailWithAlias(string emailString)
     {

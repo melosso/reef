@@ -9,8 +9,7 @@ using Serilog;
 namespace Reef.Core.Services;
 
 /// <summary>
-/// Background service that polls for approved emails and sends them
-/// Runs periodically to process emails that have been approved via the approval workflow
+/// Background service that polls for approved emails and sends them; runs periodically to process emails that have been approved via the approval workflow
 /// </summary>
 public class ApprovedEmailSenderService : BackgroundService
 {

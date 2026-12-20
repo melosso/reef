@@ -3,8 +3,7 @@ using Serilog;
 namespace Reef.Core.Services;
 
 /// <summary>
-/// Token bucket rate limiter for managing API request rate limits.
-/// Allows for controlled request throttling with support for burst requests.
+/// Token bucket rate limiter for managing API request rate limits.; allows for controlled request throttling with support for burst requests.
 /// </summary>
 public class RateLimiter
 {

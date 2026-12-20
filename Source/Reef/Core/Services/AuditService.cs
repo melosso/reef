@@ -9,8 +9,7 @@ using System.Text.Json;
 namespace Reef.Core.Services;
 
 /// <summary>
-/// Service for audit logging
-/// Tracks all entity changes for compliance and security
+/// Service for audit logging; tracks all entity changes for compliance and security
 /// </summary>
 public class AuditService
 {

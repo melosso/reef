@@ -10,8 +10,7 @@ using System.Linq;
 namespace Reef.Core.Destinations;
 
 /// <summary>
-/// Upload files to SFTP servers using SSH.NET library
-/// Provides secure file transfer over SSH
+/// Upload files to SFTP servers using SSH.NET library; provides secure file transfer over SSH
 /// </summary>
 public class SftpDestination : IDestination
 {
@@ -66,8 +65,7 @@ public class SftpDestination : IDestination
     public string Type => "SFTP";
 
     /// <summary>
-    /// Upload file to SFTP server
-    /// Config must contain: host, port (optional, default 22), username, password or privateKey, path
+    /// Upload file to SFTP server; config must contain: host, port (optional, default 22), username, password or privateKey, path
     /// </summary>
     public async Task UploadAsync(byte[] data, string filename, Dictionary<string, object> config)
     {
@@ -293,9 +291,7 @@ public class SftpDestination : IDestination
     }
 
     /// <summary>
-    /// Extract relative path from temp file path
-    /// E.g., "C:\Temp\1\csv\file.csv" -> "csv\file.csv" (strips process folder)
-    /// E.g., "C:\Temp\reef_splits\orders\order_A.csv" -> "orders\order_A.csv"
+    /// Extract relative path from temp file path E.g., "C:\Temp\1\csv\file.csv" -> "csv\file.csv" (strips process folder) E.g., "C:\Temp\reef_splits\orders\order_A.csv" -> "orders\order_A.csv"
     /// </summary>
     private string ExtractRelativePathFromTemp(string sourcePath)
     {

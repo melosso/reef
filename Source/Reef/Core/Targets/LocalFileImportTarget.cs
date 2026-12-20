@@ -7,8 +7,7 @@ using Reef.Legacy.Models;
 namespace Reef.Core.Targets;
 
 /// <summary>
-/// Writes imported rows to a local file (CSV, JSON, or JSONL).
-/// Used when ImportProfile.TargetType = "LocalFile".
+/// Writes imported rows to a local file (CSV, JSON, or JSONL).; used when ImportProfile.TargetType = "LocalFile".
 /// </summary>
 public class LocalFileImportTarget : IImportTarget
 {
@@ -181,9 +180,7 @@ public class LocalFileImportTarget : IImportTarget
     }
 
     /// <summary>
-    /// Resolves the output format. When the configured format is the default CSV,
-    /// infers JSON or JSONL from the file extension so users don't have to set both.
-    /// An explicitly configured non-CSV format always wins.
+    /// Resolves the output format. When the configured format is the default CSV,; infers JSON or JSONL from the file extension so users don't have to set both.; an explicitly configured non-CSV format always wins.
     /// </summary>
     private static string ResolveFormat(string? configuredFormat, string? filePath)
     {

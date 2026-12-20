@@ -6,8 +6,7 @@ using Reef.Core.Services;
 namespace Reef.Core.Sources;
 
 /// <summary>
-/// Fetches data from an HTTP/HTTPS REST API.
-/// Supports all common methods, various auth types, and offset/page/cursor/link pagination.
+/// Fetches data from an HTTP/HTTPS REST API.; supports all common methods, various auth types, and offset/page/cursor/link pagination.
 /// </summary>
 public class HttpApiSource : IImportSource
 {

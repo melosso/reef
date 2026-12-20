@@ -6,8 +6,7 @@ using Serilog;
 namespace Reef.Core.Services;
 
 /// <summary>
-/// Handles selective encryption of sensitive fields within destination configurations
-/// Ensures secrets like passwords, tokens, and keys are encrypted at rest
+/// Handles selective encryption of sensitive fields within destination configurations; ensures secrets like passwords, tokens, and keys are encrypted at rest
 /// </summary>
 public class DestinationConfigEncryption
 {
@@ -35,8 +34,7 @@ public class DestinationConfigEncryption
     }
 
     /// <summary>
-    /// Encrypt secret fields within a destination configuration JSON
-    /// Only encrypts fields that are marked as secrets for the given destination type
+    /// Encrypt secret fields within a destination configuration JSON; only encrypts fields that are marked as secrets for the given destination type
     /// </summary>
     public string EncryptSecretFields(string configJson, DestinationType type)
     {
@@ -97,8 +95,7 @@ public class DestinationConfigEncryption
     }
 
     /// <summary>
-    /// Mask secret fields for display in the UI
-    /// Replaces secret values with a placeholder to prevent exposure
+    /// Mask secret fields for display in the UI; replaces secret values with a placeholder to prevent exposure
     /// </summary>
     public string MaskSecretFields(string configJson, DestinationType type)
     {
@@ -129,8 +126,7 @@ public class DestinationConfigEncryption
     }
 
     /// <summary>
-    /// Merge incoming configuration from UI with existing encrypted configuration
-    /// Only updates fields that have changed (not masked values)
+    /// Merge incoming configuration from UI with existing encrypted configuration; only updates fields that have changed (not masked values)
     /// </summary>
     public string MergeWithExisting(string incomingConfigJson, string existingConfigJson, DestinationType type)
     {

@@ -1,8 +1,7 @@
 namespace Reef.Core.Formatters;
 
 /// <summary>
-/// Interface for data formatters
-/// Implementations convert query results to various output formats
+/// Interface for data formatters; implementations convert query results to various output formats
 /// </summary>
 public interface IFormatter
 {

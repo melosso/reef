@@ -9,8 +9,7 @@ using System.Text.Json;
 namespace Reef.Core.Destinations;
 
 /// <summary>
-/// Destination for posting files to HTTP/HTTPS REST APIs
-/// Supports various authentication methods and custom headers
+/// Destination for posting files to HTTP/HTTPS REST APIs; supports various authentication methods and custom headers
 /// </summary>
 public class HttpDestination : IDestination
 {
@@ -308,8 +307,7 @@ public class HttpDestination : IDestination
     }
 
     /// <summary>
-    /// Intelligently convert file content to JSON format
-    /// Handles JSON, XML, CSV, HTML, and other text formats
+    /// Intelligently convert file content to JSON format; handles JSON, XML, CSV, HTML, and other text formats
     /// </summary>
     private bool TryConvertToJson(string fileName, byte[] fileBytes, string contentType,
         HttpConfig config, out string jsonString)
@@ -424,9 +422,7 @@ public class HttpDestination : IDestination
     }
 
     /// <summary>
-    /// Extract relative path from temp file path
-    /// E.g., "C:\Temp\1\csv\file.csv" -> "csv\file.csv" (strips process folder)
-    /// E.g., "C:\Temp\reef_splits\orders\order_A.csv" -> "orders\order_A.csv"
+    /// Extract relative path from temp file path E.g., "C:\Temp\1\csv\file.csv" -> "csv\file.csv" (strips process folder) E.g., "C:\Temp\reef_splits\orders\order_A.csv" -> "orders\order_A.csv"
     /// </summary>
     private string ExtractRelativePathFromTemp(string sourcePath)
     {
@@ -511,8 +507,7 @@ public class HttpConfig
     public string? Method { get; set; }
 
     /// <summary>
-    /// Upload format: "multipart" (form-data), "json", "raw"/"binary"
-    /// Default: "raw"
+    /// Upload format: "multipart" (form-data), "json", "raw"/"binary"; default: "raw"
     /// </summary>
     public string? UploadFormat { get; set; } = "raw";
 

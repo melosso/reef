@@ -4,8 +4,7 @@ using System.Text.Json;
 namespace Reef.Core.Destinations;
 
 /// <summary>
-/// Local file system destination handler
-/// Saves exported files to the local file system with configurable paths
+/// Local file system destination handler; saves exported files to the local file system with configurable paths
 /// </summary>
 public class LocalDestination : IDestination
 {
@@ -110,16 +109,7 @@ public class LocalDestination : IDestination
     }
 
     /// <summary>
-    /// Replace placeholders in destination path
-    /// Supported placeholders:
-    /// - {date}: yyyy-MM-dd
-    /// - {time}: HHmmss
-    /// - {timestamp}: HHmmss
-    /// - {datetime}: yyyyMMdd_HHmmss
-    /// - {profile}: profile name (from source filename)
-    /// - {format}: file extension
-    /// - {guid}: new GUID
-    /// - {year}, {month}, {day}, {hour}, {minute}, {second}
+    /// Replace placeholders in destination path; supported placeholders: - {date}: yyyy-MM-dd - {time}: HHmmss - {timestamp}: HHmmss - {datetime}: yyyyMMdd_HHmmss - {profile}: profile name (from source filename) - {format}: file extension - {guid}: new GUID - {year}, {month}, {day}, {hour}, {minute}, {second}
     /// </summary>
     private string ReplacePlaceholders(string path, string extension, string profileName)
     {

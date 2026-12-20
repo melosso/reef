@@ -9,8 +9,7 @@ using Serilog;
 namespace Reef.Api;
 
 /// <summary>
-/// Single-provider generic OIDC SSO sign-in (Pocket ID, Azure Entra ID, or any standard
-/// discovery-compliant provider). Configuration lives in AdminEndpoints (/api/admin/oidc-settings).
+/// Single-provider generic OIDC SSO sign-in (Pocket ID, Azure Entra ID, or any standard; discovery-compliant provider). Configuration lives in AdminEndpoints (/api/admin/oidc-settings).
 /// </summary>
 public static class OidcEndpoints
 {
@@ -24,8 +23,7 @@ public static class OidcEndpoints
     }
 
     /// <summary>
-    /// GET /api/auth/oidc/status - Whether SSO is enabled and what to label the login button.
-    /// Public and cheap; the login page polls this to decide whether to render the button.
+    /// GET /api/auth/oidc/status - Whether SSO is enabled and what to label the login button.; public and cheap; the login page polls this to decide whether to render the button.
     /// </summary>
     private static async Task<IResult> Status([FromServices] AdminService service)
     {
@@ -116,8 +114,7 @@ public static class OidcEndpoints
     }
 
     /// <summary>
-    /// Decide which Reef user an incoming SSO identity maps to: an existing link by subject,
-    /// then an auto-link by username or verified email, then optional first-time provisioning.
+    /// Decide which Reef user an incoming SSO identity maps to: an existing link by subject,; then an auto-link by username or verified email, then optional first-time provisioning.
     /// </summary>
     internal static async Task<(User? User, string Problem)> ResolveAccountAsync(
         SqliteConnection connection,

@@ -3,8 +3,7 @@ using Reef.Core.Models;
 namespace Reef.Legacy.Models;
 
 /// <summary>
-/// Import Profile - reads data from a source (Local/SFTP/HTTP) and writes into a database Connection.
-/// The inverse of an Export Profile.
+/// Import Profile - reads data from a source (Local/SFTP/HTTP) and writes into a database Connection.; the inverse of an Export Profile.
 /// </summary>
 public class ImportProfile
 {

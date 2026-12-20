@@ -17,9 +17,7 @@ using Reef.Legacy.Models;
 namespace Reef.Core.Services;
 
 /// <summary>
-/// Service for sending system notifications via configured email destinations
-/// All notifications are routed through EmailDestination for maximum flexibility
-/// Notification settings are database-persisted with encryption
+/// Service for sending system notifications via configured email destinations; all notifications are routed through EmailDestination for maximum flexibility; notification settings are database-persisted with encryption
 /// </summary>
 public class NotificationService
 {
@@ -100,8 +98,7 @@ public class NotificationService
     }
 
     /// <summary>
-    /// Update the email approval cooldown timestamp in the database after sending notification
-    /// This persists the cooldown across application restarts
+    /// Update the email approval cooldown timestamp in the database after sending notification; this persists the cooldown across application restarts
     /// </summary>
     private async Task UpdateEmailApprovalCooldownTimestampAsync(int settingsId, CancellationToken ct = default)
     {
@@ -153,8 +150,7 @@ public class NotificationService
     }
 
     /// <summary>
-    /// Send notification for successful profile execution
-    /// Uses throttling to prevent excessive emails (max once per 30 minutes per profile)
+    /// Send notification for successful profile execution; uses throttling to prevent excessive emails (max once per 30 minutes per profile)
     /// </summary>
     public async Task SendExecutionSuccessAsync(ProfileExecution execution, Profile profile, CancellationToken ct = default)
     {
@@ -193,8 +189,7 @@ public class NotificationService
     }
 
     /// <summary>
-    /// Send notification for failed profile execution
-    /// Uses throttling to prevent excessive emails (max once per 5 minutes per profile)
+    /// Send notification for failed profile execution; uses throttling to prevent excessive emails (max once per 5 minutes per profile)
     /// </summary>
     public async Task SendExecutionFailureAsync(ProfileExecution execution, Profile profile, CancellationToken ct = default)
     {
@@ -235,8 +230,7 @@ public class NotificationService
 
 
     /// <summary>
-    /// Send notification for job success
-    /// Uses throttling to prevent excessive emails (max once per 30 minutes per job)
+    /// Send notification for job success; uses throttling to prevent excessive emails (max once per 30 minutes per job)
     /// </summary>
     public async Task SendJobSuccessAsync(int jobId, string jobName, Dictionary<string, object> jobDetails, CancellationToken ct = default)
     {
@@ -274,8 +268,7 @@ public class NotificationService
     }
 
     /// <summary>
-    /// Send notification for job failure
-    /// Uses throttling to prevent excessive emails (max once per 5 minutes per job)
+    /// Send notification for job failure; uses throttling to prevent excessive emails (max once per 5 minutes per job)
     /// </summary>
     public async Task SendJobFailureAsync(int jobId, string jobName, string errorMessage, CancellationToken ct = default)
     {
@@ -406,9 +399,7 @@ public class NotificationService
     }
 
     /// <summary>
-    /// Queue an email approval notification with debouncing to prevent spam from rapid batch imports
-    /// This method implements a 10-second debounce window - if multiple approvals are created within 10 seconds,
-    /// only ONE notification is sent after the delay with the current total count
+    /// Queue an email approval notification with debouncing to prevent spam from rapid batch imports; this method implements a 10-second debounce window - if multiple approvals are created within 10 seconds,; only ONE notification is sent after the delay with the current total count
     /// </summary>
     public async Task QueueEmailApprovalNotificationAsync()
     {
@@ -462,9 +453,7 @@ public class NotificationService
     }
 
     /// <summary>
-    /// Send notification for new email approval items
-    /// Uses database-persisted throttling to prevent excessive emails (cooldown configurable, default once per 24 hours)
-    /// This ensures cooldown persists across application restarts
+    /// Send notification for new email approval items; uses database-persisted throttling to prevent excessive emails (cooldown configurable, default once per 24 hours); this ensures cooldown persists across application restarts
     /// </summary>
     public async Task SendNewEmailApprovalNotificationAsync(int pendingCount, CancellationToken ct = default)
     {
@@ -528,8 +517,7 @@ public class NotificationService
     }
 
     /// <summary>
-    /// Send notification for database size threshold exceeded
-    /// Uses throttling to prevent excessive emails (max once per hour)
+    /// Send notification for database size threshold exceeded; uses throttling to prevent excessive emails (max once per hour)
     /// </summary>
     public async Task SendDatabaseSizeNotificationAsync(long currentSizeBytes, CancellationToken ct = default)
     {
@@ -577,8 +565,7 @@ public class NotificationService
     }
 
     /// <summary>
-    /// Send a two-factor authentication OTP code to a specific user email address.
-    /// Uses the configured system notification destination but overrides the recipient.
+    /// Send a two-factor authentication OTP code to a specific user email address.; uses the configured system notification destination but overrides the recipient.
     /// </summary>
     public async Task<bool> SendMfaOtpEmailAsync(string recipientEmail, string otp, CancellationToken ct = default)
     {
@@ -787,8 +774,7 @@ public class NotificationService
     }
 
     /// <summary>
-    /// Load template from database or fall back to hardcoded template
-    /// Returns (subject, body, ctaButtonText, ctaUrlOverride)
+    /// Load template from database or fall back to hardcoded template; returns (subject, body, ctaButtonText, ctaUrlOverride)
     /// </summary>
     private async Task<(string subject, string body, string? ctaButtonText, string? ctaUrlOverride)> LoadTemplateAsync(string templateType)
     {

@@ -5,8 +5,7 @@ using System.Collections.Concurrent;
 namespace Reef.Core.Services;
 
 /// <summary>
-/// Thread-safe priority queue for job execution with bounded concurrency
-/// Provides backpressure control and priority-based scheduling
+/// Thread-safe priority queue for job execution with bounded concurrency; provides backpressure control and priority-based scheduling
 /// </summary>
 public class JobQueue
 {
@@ -67,8 +66,7 @@ public class JobQueue
     }
 
     /// <summary>
-    /// Dequeue the highest priority job when a slot is available
-    /// This blocks until both a slot is available AND a job is in the queue
+    /// Dequeue the highest priority job when a slot is available; this blocks until both a slot is available AND a job is in the queue
     /// </summary>
     /// <param name="ct">Cancellation token</param>
     /// <returns>Next job to execute, or null if cancelled</returns>
@@ -117,8 +115,7 @@ public class JobQueue
     }
 
     /// <summary>
-    /// Try to dequeue a job without waiting for a slot (non-blocking check)
-    /// Used for polling scenarios
+    /// Try to dequeue a job without waiting for a slot (non-blocking check); used for polling scenarios
     /// </summary>
     public async Task<(bool HasSlot, Job? Job)> TryDequeueAsync()
     {
@@ -149,8 +146,7 @@ public class JobQueue
     }
 
     /// <summary>
-    /// Release an execution slot after job completes
-    /// CRITICAL: Must be called after every successful dequeue
+    /// Release an execution slot after job completes CRITICAL: Must be called after every successful dequeue
     /// </summary>
     public void ReleaseSlot()
     {

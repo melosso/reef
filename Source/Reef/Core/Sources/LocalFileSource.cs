@@ -5,8 +5,7 @@ using Serilog;
 namespace Reef.Core.Sources;
 
 /// <summary>
-/// Reads files from the local filesystem.
-/// Supports exact path, glob pattern matching, and file selection strategies.
+/// Reads files from the local filesystem.; supports exact path, glob pattern matching, and file selection strategies.
 /// </summary>
 public class LocalFileSource : IImportSource
 {

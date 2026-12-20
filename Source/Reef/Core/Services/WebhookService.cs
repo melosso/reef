@@ -9,20 +9,7 @@ using System.Collections.Concurrent;
 namespace Reef.Core.Services;
 
 /// <summary>
-/// Service for managing webhook triggers for profiles and jobs
-///
-/// Features:
-/// - Secure token generation (CSPRNG-based)
-/// - Flexible rate limiting (requests per time window)
-/// - "Only once per period" mode (maxRequests=1)
-/// - Unlimited access mode (maxRequests=0)
-///
-/// Rate Limiting Examples:
-/// - Default: 100 requests per hour
-/// - Once per day: CheckRateLimit(webhookId, 1, 24)
-/// - Once per hour: CheckRateLimit(webhookId, 1, 1)
-/// - 10 requests per 6 hours: CheckRateLimit(webhookId, 10, 6)
-/// - Unlimited: CheckRateLimit(webhookId, 0, 0)
+/// Service for managing webhook triggers for profiles and jobs; features: - Secure token generation (CSPRNG-based) - Flexible rate limiting (requests per time window) - "Only once per period" mode (maxRequests=1) - Unlimited access mode (maxRequests=0); rate Limiting Examples: - Default: 100 requests per hour - Once per day: CheckRateLimit(webhookId, 1, 24) - Once per hour: CheckRateLimit(webhookId, 1, 1) - 10 requests per 6 hours: CheckRateLimit(webhookId, 10, 6) - Unlimited: CheckRateLimit(webhookId, 0, 0)
 /// </summary>
 public class WebhookService
 {
@@ -488,8 +475,7 @@ public class WebhookService
     }
 
     /// <summary>
-    /// Generate secure webhook token
-    /// Format: reef_wh_<base64url>
+    /// Generate secure webhook token; format: reef_wh_<base64url>
     /// </summary>
     public static string MaskToken(string token) => token.Length > 12 ? $"...{token[^4..]}" : "***";
 

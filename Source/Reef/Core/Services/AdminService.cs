@@ -14,8 +14,7 @@ using System.Text.Json;
 namespace Reef.Core.Services;
 
 /// <summary>
-/// Service for system administration and monitoring
-/// Handles user management, API keys, system metrics, and audit logs
+/// Service for system administration and monitoring; handles user management, API keys, system metrics, and audit logs
 /// </summary>
 public class AdminService
 {
@@ -651,8 +650,7 @@ public class AdminService
     }
 
     /// <summary>
-    /// Create a new API key
-    /// Returns tuple of (keyId, apiKeyValue)
+    /// Create a new API key; returns tuple of (keyId, apiKeyValue)
     /// </summary>
     public async Task<(int KeyId, string ApiKeyValue)> CreateApiKeyAsync(
         string name,
@@ -749,8 +747,7 @@ public class AdminService
 
 
     /// <summary>
-    /// Generate a random confirmation string for dangerous operations
-    /// Format: word_word_word (e.g., donald_duck_carrot)
+    /// Generate a random confirmation string for dangerous operations; format: word_word_word (e.g., donald_duck_carrot)
     /// </summary>
     public string GenerateConfirmationString()
     {
@@ -775,8 +772,7 @@ public class AdminService
     }
 
     /// <summary>
-    /// Reset the database completely
-    /// Deletes the database file and recreates it with initial data
+    /// Reset the database completely; deletes the database file and recreates it with initial data
     /// </summary>
     public async Task<bool> ResetDatabaseAsync()
     {
@@ -815,8 +811,7 @@ public class AdminService
     }
 
     /// <summary>
-    /// Clear audit logs older than specified days
-    /// Minimum retention period is 90 days
+    /// Clear audit logs older than specified days; minimum retention period is 90 days
     /// </summary>
     public async Task<int> ClearOldAuditLogsAsync(int retentionDays)
     {
@@ -921,8 +916,7 @@ public class AdminService
     }
 
     /// <summary>
-    /// Update system notification settings
-    /// Creates new settings if none exist
+    /// Update system notification settings; creates new settings if none exist
     /// </summary>
     public async Task<bool> UpdateNotificationSettingsAsync(NotificationSettings settings)
     {
@@ -1033,8 +1027,7 @@ public class AdminService
     }
 
     /// <summary>
-    /// Update the single-provider OIDC SSO configuration. Leaves the stored client secret untouched
-    /// when <paramref name="newClientSecret"/> is null (the admin UI never echoes the secret back).
+    /// Update the single-provider OIDC SSO configuration. Leaves the stored client secret untouched; when <paramref name="newClientSecret"/> is null (the admin UI never echoes the secret back).
     /// </summary>
     public async Task<bool> UpdateOidcSettingsAsync(OidcSettings settings, string? newClientSecret)
     {

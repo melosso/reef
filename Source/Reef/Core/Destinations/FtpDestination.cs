@@ -10,8 +10,7 @@ using FluentFTP.Exceptions;
 namespace Reef.Core.Destinations;
 
 /// <summary>
-/// Upload files to FTP/FTPS servers
-/// Supports both FTP and FTPS (explicit SSL/TLS)
+/// Upload files to FTP/FTPS servers; supports both FTP and FTPS (explicit SSL/TLS)
 /// </summary>
 public class FtpDestination : IDestination
 {
@@ -66,8 +65,7 @@ public class FtpDestination : IDestination
     public string Type => "FTP";
 
     /// <summary>
-    /// Upload file to FTP server
-    /// Config must contain: host, port (optional, default 21), username, password, path, useSsl (optional, default false)
+    /// Upload file to FTP server; config must contain: host, port (optional, default 21), username, password, path, useSsl (optional, default false)
     /// </summary>
     public async Task UploadAsync(byte[] data, string filename, Dictionary<string, object> config)
     {
@@ -176,9 +174,7 @@ public class FtpDestination : IDestination
     }
 
     /// <summary>
-    /// Extract relative path from temp file path
-    /// E.g., "C:\Temp\1\csv\file.csv" -> "csv\file.csv" (strips process folder)
-    /// E.g., "C:\Temp\reef_splits\orders\order_A.csv" -> "orders\order_A.csv"
+    /// Extract relative path from temp file path E.g., "C:\Temp\1\csv\file.csv" -> "csv\file.csv" (strips process folder) E.g., "C:\Temp\reef_splits\orders\order_A.csv" -> "orders\order_A.csv"
     /// </summary>
     private string ExtractRelativePathFromTemp(string sourcePath)
     {

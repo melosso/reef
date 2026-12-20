@@ -209,8 +209,7 @@ public static class AuthEndpoints
     }
 
     /// <summary>
-    /// Login endpoint - validates credentials and returns JWT token
-    /// POST /api/auth/login
+    /// Login endpoint - validates credentials and returns JWT token POST /api/auth/login
     /// </summary>
     private static async Task<IResult> Login(
         [FromBody] LoginRequest request,
@@ -316,8 +315,7 @@ public static class AuthEndpoints
     }
 
     /// <summary>
-    /// Second factor verification. Accepts the mfaSessionId from the login response + the OTP/TOTP code.
-    /// POST /api/auth/mfa
+    /// Second factor verification. Accepts the mfaSessionId from the login response + the OTP/TOTP code. POST /api/auth/mfa
     /// </summary>
     private static async Task<IResult> VerifyMfa(
         [FromBody] MfaVerifyRequest request,
@@ -490,8 +488,7 @@ public static class AuthEndpoints
     }
 
     /// <summary>
-    /// Refresh token endpoint - generates a new JWT token
-    /// POST /api/auth/refresh
+    /// Refresh token endpoint - generates a new JWT token POST /api/auth/refresh
     /// </summary>
     private static async Task<IResult> RefreshToken(
         HttpContext httpContext,
@@ -548,8 +545,7 @@ public static class AuthEndpoints
     }
 
     /// <summary>
-    /// Validate token endpoint - checks if a token is valid and returns user info
-    /// POST /api/auth/validate
+    /// Validate token endpoint - checks if a token is valid and returns user info POST /api/auth/validate
     /// </summary>
     private static async Task<IResult> ValidateToken(
         [FromBody] ValidateTokenRequest request,
@@ -598,8 +594,7 @@ public static class AuthEndpoints
     }
 
     /// <summary>
-    /// Change password endpoint - allows users to change their password
-    /// POST /api/auth/change-password
+    /// Change password endpoint - allows users to change their password POST /api/auth/change-password
     /// </summary>
     private static async Task<IResult> ChangePassword(
         [FromBody] ChangePasswordRequest request,
@@ -692,8 +687,7 @@ public static class AuthEndpoints
     }
 
     /// <summary>
-    /// Logout endpoint - clears the authentication cookie
-    /// POST /api/auth/logout
+    /// Logout endpoint - clears the authentication cookie POST /api/auth/logout
     /// </summary>
     private static IResult Logout(HttpContext httpContext)
     {
@@ -720,8 +714,7 @@ public static class AuthEndpoints
     }
 
     /// <summary>
-    /// Resend OTP endpoint - generates and sends a new OTP code for email MFA
-    /// POST /api/auth/resend-otp
+    /// Resend OTP endpoint - generates and sends a new OTP code for email MFA POST /api/auth/resend-otp
     /// </summary>
     private static async Task<IResult> ResendOtp(
         [FromBody] ResendOtpRequest request,

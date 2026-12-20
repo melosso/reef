@@ -9,8 +9,7 @@ using Microsoft.Extensions.Configuration;
 namespace Reef.Core.TemplateEngines;
 
 /// <summary>
-/// Scriban-based template engine for flexible data transformation
-/// Uses native Scriban syntax for full feature support including whitespace control
+/// Scriban-based template engine for flexible data transformation; uses native Scriban syntax for full feature support including whitespace control
 /// </summary>
 public class ScribanTemplateEngine : ITemplateEngine
 {
@@ -324,14 +323,12 @@ TEST Loop Type: {% for row in data limit:1 %}{{ row | object.typeof }}{% endfor 
 }
 
 /// <summary>
-/// Helper functions available in Scriban templates
-/// Helps prevent empty structures in output
+/// Helper functions available in Scriban templates; helps prevent empty structures in output
 /// </summary>
 public class TemplateHelpers : ScriptObject
 {
     /// <summary>
-    /// Convert any object to JSON string
-    /// Usage in template: {{ row | to_json }}
+    /// Convert any object to JSON string; usage in template: {{ row | to_json }}
     /// </summary>
     public static string ToJson(object obj)
     {
@@ -367,8 +364,7 @@ public class TemplateHelpers : ScriptObject
     }
 
     /// <summary>
-    /// Check if a value is not null, empty, or whitespace
-    /// Usage: {{ if has_value row.ColumnName }}...{{ end }}
+    /// Check if a value is not null, empty, or whitespace; usage: {{ if has_value row.ColumnName }}...{{ end }}
     /// </summary>
     public static bool HasValue(object? value)
     {
@@ -379,8 +375,7 @@ public class TemplateHelpers : ScriptObject
     }
 
     /// <summary>
-    /// Get a value or return a default if null/empty
-    /// Usage: {{ row.ColumnName | default "N/A" }}
+    /// Get a value or return a default if null/empty; usage: {{ row.ColumnName | default "N/A" }}
     /// </summary>
     public static object Default(object? value, object defaultValue)
     {
@@ -388,8 +383,7 @@ public class TemplateHelpers : ScriptObject
     }
 
     /// <summary>
-    /// Check if any row in data has a non-empty value for a specific key
-    /// Usage: {{ if any_has_value data "ColumnName" }}...{{ end }}
+    /// Check if any row in data has a non-empty value for a specific key; usage: {{ if any_has_value data "ColumnName" }}...{{ end }}
     /// </summary>
     public static bool AnyHasValue(List<Dictionary<string, object>> data, string key)
     {
@@ -397,8 +391,7 @@ public class TemplateHelpers : ScriptObject
     }
 
     /// <summary>
-    /// Filter rows to only those where a specific key has a value
-    /// Usage: {{ filtered = data | filter_by_value "ColumnName" }}
+    /// Filter rows to only those where a specific key has a value; usage: {{ filtered = data | filter_by_value "ColumnName" }}
     /// </summary>
     public static List<Dictionary<string, object>> FilterByValue(List<Dictionary<string, object>> data, string key)
     {
@@ -406,8 +399,7 @@ public class TemplateHelpers : ScriptObject
     }
 
     /// <summary>
-    /// Check if a dictionary has any non-empty values
-    /// Usage: {{ if row_has_any_value row }}...{{ end }}
+    /// Check if a dictionary has any non-empty values; usage: {{ if row_has_any_value row }}...{{ end }}
     /// </summary>
     public static bool RowHasAnyValue(Dictionary<string, object> row)
     {
@@ -415,8 +407,7 @@ public class TemplateHelpers : ScriptObject
     }
 
     /// <summary>
-    /// Get only non-empty key-value pairs from a dictionary
-    /// Usage: {% for pair in row | non_empty_pairs %}...{% endfor %}
+    /// Get only non-empty key-value pairs from a dictionary; usage: {% for pair in row | non_empty_pairs %}...{% endfor %}
     /// </summary>
     public static Dictionary<string, object> NonEmptyPairs(Dictionary<string, object> row)
     {
@@ -425,8 +416,7 @@ public class TemplateHelpers : ScriptObject
     }
 
     /// <summary>
-    /// Safe string conversion that handles nulls
-    /// Usage: {{ row.ColumnName | safe_string }}
+    /// Safe string conversion that handles nulls; usage: {{ row.ColumnName | safe_string }}
     /// </summary>
     public static string SafeString(object? value)
     {
@@ -435,8 +425,7 @@ public class TemplateHelpers : ScriptObject
     }
 
     /// <summary>
-    /// XML escape a value
-    /// Usage: {{ row.ColumnName | xml_escape }}
+    /// XML escape a value; usage: {{ row.ColumnName | xml_escape }}
     /// </summary>
     public static string XmlEscape(object? value)
     {
@@ -446,8 +435,7 @@ public class TemplateHelpers : ScriptObject
     }
 
     /// <summary>
-    /// HTML escape a value
-    /// Usage: {{ row.ColumnName | html_escape }}
+    /// HTML escape a value; usage: {{ row.ColumnName | html_escape }}
     /// </summary>
     public static string HtmlEscape(object? value)
     {
@@ -457,8 +445,7 @@ public class TemplateHelpers : ScriptObject
     }
 
     /// <summary>
-    /// CSV escape a value (handles quotes and commas)
-    /// Usage: {{ row.ColumnName | csv_escape }}
+    /// CSV escape a value (handles quotes and commas); usage: {{ row.ColumnName | csv_escape }}
     /// </summary>
     public static string CsvEscape(object? value)
     {
@@ -475,8 +462,7 @@ public class TemplateHelpers : ScriptObject
     }
 
     /// <summary>
-    /// Check if data array is empty
-    /// Usage: {% if is_empty data %}No data available{% endif %}
+    /// Check if data array is empty; usage: {% if is_empty data %}No data available{% endif %}
     /// </summary>
     public static bool IsEmpty(List<Dictionary<string, object>>? data)
     {
@@ -484,8 +470,7 @@ public class TemplateHelpers : ScriptObject
     }
 
     /// <summary>
-    /// Check if data array has items
-    /// Usage: {% if has_data data %}...{% endif %}
+    /// Check if data array has items; usage: {% if has_data data %}...{% endif %}
     /// </summary>
     public static bool HasData(List<Dictionary<string, object>>? data)
     {

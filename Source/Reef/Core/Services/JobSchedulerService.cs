@@ -8,13 +8,7 @@ using System.Collections.Concurrent;
 namespace Reef.Core.Services;
 
 /// <summary>
-/// Production-ready job scheduler with priority queue and bounded concurrency
-/// Handles job execution, concurrency control, and error recovery
-/// 
-/// Architecture:
-/// - Producer loop: Polls database for due jobs and enqueues them
-/// - Consumer workers: Dequeue and execute jobs with priority-based ordering
-/// - Concurrency control: Bounded by MaxConcurrentJobs setting from configuration
+/// Production-ready job scheduler with priority queue and bounded concurrency; handles job execution, concurrency control, and error recovery; architecture: - Producer loop: Polls database for due jobs and enqueues them - Consumer workers: Dequeue and execute jobs with priority-based ordering - Concurrency control: Bounded by MaxConcurrentJobs setting from configuration
 /// </summary>
 public class JobScheduler : BackgroundService
 {

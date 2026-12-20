@@ -7,8 +7,7 @@ using System.Security.Claims;
 namespace Reef.Api;
 
 /// <summary>
-/// API endpoints for email approval workflow management
-/// Provides REST operations for viewing pending approvals and approving/rejecting emails
+/// API endpoints for email approval workflow management; provides REST operations for viewing pending approvals and approving/rejecting emails
 /// </summary>
 public static class EmailApprovalsEndpoints
 {
@@ -346,8 +345,7 @@ public static class EmailApprovalsEndpoints
     }
 
     /// <summary>
-    /// Extract user ID from JWT token in HttpContext
-    /// Returns 0 if not found or invalid
+    /// Extract user ID from JWT token in HttpContext; returns 0 if not found or invalid
     /// </summary>
     private static int GetUserIdFromContext(HttpContext context)
     {

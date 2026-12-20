@@ -155,8 +155,7 @@ public class ConnectionService
         WorkflowUse.DeleteAsync(_connectionString, "Connections", id, ct);
 
     /// <summary>
-    /// Create a database connection for production use by connection ID
-    /// Includes enhanced error handling for decryption failures
+    /// Create a database connection for production use by connection ID; includes enhanced error handling for decryption failures
     /// </summary>
     public async Task<DbConnection> CreateDatabaseConnectionAsync(int connectionId, CancellationToken ct = default)
     {
@@ -190,8 +189,7 @@ public class ConnectionService
     }
 
     /// <summary>
-    /// Create a database connection for production use by connection name
-    /// Includes enhanced error handling for decryption failures
+    /// Create a database connection for production use by connection name; includes enhanced error handling for decryption failures
     /// </summary>
     public async Task<DbConnection> CreateDatabaseConnectionAsync(string connectionName, CancellationToken ct = default)
     {

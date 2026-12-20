@@ -8,8 +8,7 @@ using System.Collections.Concurrent;
 namespace Reef.Core.Services;
 
 /// <summary>
-/// Manages notification throttling and deduplication to prevent mail server flooding
-/// Tracks the last time a notification was sent for each event type/key combination
+/// Manages notification throttling and deduplication to prevent mail server flooding; tracks the last time a notification was sent for each event type/key combination
 /// </summary>
 public class NotificationThrottler
 {

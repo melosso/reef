@@ -16,8 +16,7 @@ public static class NotificationIntegrationHelper
     private static Serilog.ILogger Log => Serilog.Log.ForContext<NotificationService>();
 
     /// <summary>
-    /// Send profile execution completion notification (called from ExecutionService)
-    /// Place this call after UpdateExecutionRecordAsync() completes
+    /// Send profile execution completion notification (called from ExecutionService); place this call after UpdateExecutionRecordAsync() completes
     /// </summary>
     /// <example>
     /// In ExecutionService.ExecuteProfileAsync():
@@ -75,8 +74,7 @@ public static class NotificationIntegrationHelper
     }
 
     /// <summary>
-    /// Send job execution completion notification (called from JobService/JobExecutorService)
-    /// Place this call after job execution completes
+    /// Send job execution completion notification (called from JobService/JobExecutorService); place this call after job execution completes
     /// </summary>
     /// <example>
     /// In JobExecutorService or job completion handler:
@@ -125,8 +123,7 @@ public static class NotificationIntegrationHelper
     }
 
     /// <summary>
-    /// Send user creation notification (called from AdminService.CreateUserAsync)
-    /// Place this call after user creation succeeds
+    /// Send user creation notification (called from AdminService.CreateUserAsync); place this call after user creation succeeds
     /// </summary>
     /// <example>
     /// In AdminService.CreateUserAsync():
@@ -160,8 +157,7 @@ public static class NotificationIntegrationHelper
     }
 
     /// <summary>
-    /// Send API key creation notification (called from AdminService.CreateApiKeyAsync)
-    /// Place this call after API key creation succeeds
+    /// Send API key creation notification (called from AdminService.CreateApiKeyAsync); place this call after API key creation succeeds
     /// </summary>
     /// <example>
     /// In AdminService.CreateApiKeyAsync():
@@ -194,8 +190,7 @@ public static class NotificationIntegrationHelper
     }
 
     /// <summary>
-    /// Send webhook creation notification (called from WebhookService.CreateWebhookAsync)
-    /// Place this call after webhook creation succeeds
+    /// Send webhook creation notification (called from WebhookService.CreateWebhookAsync); place this call after webhook creation succeeds
     /// </summary>
     /// <example>
     /// In WebhookService or WebhookEndpoints:
@@ -228,8 +223,7 @@ public static class NotificationIntegrationHelper
     }
 
     /// <summary>
-    /// Check database size and send notification if threshold exceeded
-    /// Called from a background task (recommended: run every 10-60 minutes)
+    /// Check database size and send notification if threshold exceeded; called from a background task (recommended: run every 10-60 minutes)
     /// </summary>
     /// <example>
     /// In a hosted background service:
@@ -253,77 +247,6 @@ public static class NotificationIntegrationHelper
 }
 
 /// <summary>
-/// Integration notes for wiring up notifications in your services:
-///
-/// 1. EXECUTIONSERVICE (Profile Execution Notifications)
-///    - Add NotificationService to constructor
-///    - After UpdateExecutionRecordAsync() call in ExecuteProfileAsync():
-///
-///      // Get the execution record and profile
-///      var execution = await ... // Query ProfileExecutions table
-///      var profile = await _profileService.GetByIdAsync(profileId);
-///
-///      // Send notification
-///      await _notificationService.NotifyProfileExecutionAsync(
-///          executionId, profileId, success, execution, profile);
-///
-///    - Throttling: Handled automatically (5 min for failures, 30 min for success)
-///    - Best practice: Use fire-and-forget (_ = Task.Run()) to not block response
-///
-/// 2. JOBSERVICE / JOBEXECUTORSERVICE (Job Execution Notifications)
-///    - Add NotificationService to constructor
-///    - After job completes (success or failure):
-///
-///      await _notificationService.NotifyJobExecutionAsync(
-///          jobId, jobName, isSuccess, errorMessage, jobDetails);
-///
-///    - Throttling: 5 min for failures, 30 min for success per job
-///    - Best practice: Use fire-and-forget pattern
-///
-/// 3. ADMINSERVICE (User Creation Notifications)
-///    - Add NotificationService to constructor
-///    - After CreateUserAsync() succeeds:
-///
-///      var userId = await CreateUserAsync(username, password, role);
-///      await _notificationService.NotifyUserCreationAsync(username, email);
-///
-///    - Throttling: None (users are created rarely)
-///    - Can await directly (low frequency)
-///
-/// 4. ADMINSERVICE (API Key Creation Notifications)
-///    - Add NotificationService to constructor
-///    - After CreateApiKeyAsync() succeeds:
-///
-///      var (keyId, apiKey) = await CreateApiKeyAsync(name, permissions, expiresAt);
-///      await _notificationService.NotifyApiKeyCreationAsync(name);
-///
-///    - Throttling: None (API keys created rarely)
-///    - Can await directly (low frequency)
-///
-/// 5. WEBHOOKSERVICE (Webhook Creation Notifications)
-///    - Add NotificationService to constructor
-///    - After webhook creation succeeds:
-///
-///      var webhookId = await CreateWebhookAsync(name, triggerType, url);
-///      await _notificationService.NotifyWebhookCreationAsync(webhookName);
-///
-///    - Throttling: None (webhooks created rarely)
-///    - Can await directly (low frequency)
-///
-/// 6. BACKGROUND TASK (Database Size Monitoring)
-///    - Create a HostedService that runs every 10-60 minutes
-///    - Check database file size
-///    - Call: await _notificationService.NotifyDatabaseSizeAsync(dbSizeBytes);
-///    - Throttling: Once per hour (automatic)
-///    - Keep this lightweight - avoid blocking main thread
-///
-/// BEST PRACTICES IMPLEMENTED:
-/// ✓ Rate limiting: Configurable cooldown periods per event type
-/// ✓ Fire-and-forget: Execution/job notifications don't block API response
-/// ✓ Error handling: All exceptions caught and logged, never throw
-/// ✓ Idempotent: Safe to call multiple times (throttler prevents duplicates)
-/// ✓ Async: Non-blocking I/O for email operations
-/// ✓ Configurable: All settings in database, no app restart needed
-/// ✓ Graceful: If notifications disabled or destination missing, silently skips
+/// Integration notes for wiring up notifications in your services: 1. EXECUTIONSERVICE (Profile Execution Notifications) - Add NotificationService to constructor - After UpdateExecutionRecordAsync() call in ExecuteProfileAsync(): // Get the execution record and profile; var execution = await ... // Query ProfileExecutions table; var profile = await _profileService.GetByIdAsync(profileId); // Send notification; await _notificationService.NotifyProfileExecutionAsync(; executionId, profileId, success, execution, profile); - Throttling: Handled automatically (5 min for failures, 30 min for success) - Best practice: Use fire-and-forget (_ = Task.Run()) to not block response 2. JOBSERVICE / JOBEXECUTORSERVICE (Job Execution Notifications) - Add NotificationService to constructor - After job completes (success or failure): await _notificationService.NotifyJobExecutionAsync(; jobId, jobName, isSuccess, errorMessage, jobDetails); - Throttling: 5 min for failures, 30 min for success per job - Best practice: Use fire-and-forget pattern 3. ADMINSERVICE (User Creation Notifications) - Add NotificationService to constructor - After CreateUserAsync() succeeds: var userId = await CreateUserAsync(username, password, role); await _notificationService.NotifyUserCreationAsync(username, email); - Throttling: None (users are created rarely) - Can await directly (low frequency) 4. ADMINSERVICE (API Key Creation Notifications) - Add NotificationService to constructor - After CreateApiKeyAsync() succeeds: var (keyId, apiKey) = await CreateApiKeyAsync(name, permissions, expiresAt); await _notificationService.NotifyApiKeyCreationAsync(name); - Throttling: None (API keys created rarely) - Can await directly (low frequency) 5. WEBHOOKSERVICE (Webhook Creation Notifications) - Add NotificationService to constructor - After webhook creation succeeds: var webhookId = await CreateWebhookAsync(name, triggerType, url); await _notificationService.NotifyWebhookCreationAsync(webhookName); - Throttling: None (webhooks created rarely) - Can await directly (low frequency) 6. BACKGROUND TASK (Database Size Monitoring) - Create a HostedService that runs every 10-60 minutes - Check database file size - Call: await _notificationService.NotifyDatabaseSizeAsync(dbSizeBytes); - Throttling: Once per hour (automatic) - Keep this lightweight - avoid blocking main thread BEST PRACTICES IMPLEMENTED: ✓ Rate limiting: Configurable cooldown periods per event type ✓ Fire-and-forget: Execution/job notifications don't block API response ✓ Error handling: All exceptions caught and logged, never throw ✓ Idempotent: Safe to call multiple times (throttler prevents duplicates) ✓ Async: Non-blocking I/O for email operations ✓ Configurable: All settings in database, no app restart needed ✓ Graceful: If notifications disabled or destination missing, silently skips
 /// </summary>
 public class NotificationIntegrationGuide { }

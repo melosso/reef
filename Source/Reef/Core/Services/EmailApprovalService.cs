@@ -10,8 +10,7 @@ using Serilog;
 namespace Reef.Core.Services;
 
 /// <summary>
-/// Service for managing email approval workflow
-/// Handles creating pending approvals, approving/rejecting, and sending approved emails
+/// Service for managing email approval workflow; handles creating pending approvals, approving/rejecting, and sending approved emails
 /// </summary>
 public class EmailApprovalService
 {
@@ -34,8 +33,7 @@ public class EmailApprovalService
     }
 
     /// <summary>
-    /// Check if an identical pending approval already exists
-    /// Returns the existing approval ID if found, null otherwise
+    /// Check if an identical pending approval already exists; returns the existing approval ID if found, null otherwise
     /// </summary>
     public async Task<int?> FindExistingPendingApprovalAsync(
         int profileId,
@@ -70,8 +68,7 @@ public class EmailApprovalService
     }
 
     /// <summary>
-    /// Create a new pending email approval from rendered email details
-    /// Stores the email details for later approval/rejection
+    /// Create a new pending email approval from rendered email details; stores the email details for later approval/rejection
     /// </summary>
     public async Task<int> CreatePendingApprovalAsync(
         int? profileId,
@@ -287,8 +284,7 @@ public class EmailApprovalService
     }
 
     /// <summary>
-    /// Skip a pending email approval - commits delta sync hash without sending email
-    /// This marks the row as "seen" in delta sync but doesn't send the email
+    /// Skip a pending email approval - commits delta sync hash without sending email; this marks the row as "seen" in delta sync but doesn't send the email
     /// </summary>
     public async Task<PendingEmailApproval?> SkipPendingEmailAsync(
         int approvalId,
@@ -351,8 +347,7 @@ public class EmailApprovalService
     }
 
     /// <summary>
-    /// Get paginated pending approvals for dashboard display
-    /// Optionally filter by profile ID
+    /// Get paginated pending approvals for dashboard display; optionally filter by profile ID
     /// </summary>
     public async Task<(List<PendingEmailApproval>, int totalCount)> GetPendingApprovalsAsync(
         int pageNumber = 1,
@@ -555,8 +550,7 @@ public class EmailApprovalService
     }
 
     /// <summary>
-    /// Purge expired approvals (soft delete - mark as archived)
-    /// Called by scheduled background job
+    /// Purge expired approvals (soft delete - mark as archived); called by scheduled background job
     /// </summary>
     public async Task<int> PurgeExpiredApprovalsAsync(int daysToKeep = 30)
     {
@@ -588,8 +582,7 @@ public class EmailApprovalService
     }
 
     /// <summary>
-    /// Check if a user has permission to approve emails for a specific profile
-    /// Validates against EmailApprovalRoles in profile configuration
+    /// Check if a user has permission to approve emails for a specific profile; validates against EmailApprovalRoles in profile configuration
     /// </summary>
     public async Task<bool> UserCanApproveAsync(PendingEmailApproval approval, int userId)
     {

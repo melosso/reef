@@ -5,8 +5,7 @@ using Serilog;
 namespace Reef.Core.Sources;
 
 /// <summary>
-/// Reads files from an SFTP server using SSH.NET.
-/// Reuses credential patterns from SftpDestination.
+/// Reads files from an SFTP server using SSH.NET.; reuses credential patterns from SftpDestination.
 /// </summary>
 public class SftpImportSource : IImportSource
 {

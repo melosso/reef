@@ -14,9 +14,7 @@ namespace Reef.Core.Services;
 public class DestinationService
 {
     /// <summary>
-    /// Saves a file to the specified destination type using the provided configuration.
-    /// Returns (success, finalPath, errorMessage)
-    /// IMPORTANT: This method now includes retry logic with exponential backoff for resilience
+    /// Saves a file to the specified destination type using the provided configuration.; returns (success, finalPath, errorMessage) IMPORTANT: This method now includes retry logic with exponential backoff for resilience
     /// </summary>
     public async Task<(bool Success, string? FinalPath, string? ErrorMessage)> SaveToDestinationAsync(
         string sourceFilePath,
@@ -28,8 +26,7 @@ public class DestinationService
     }
 
     /// <summary>
-    /// Internal method with retry logic and exponential backoff for destination uploads
-    /// Handles transient network failures automatically
+    /// Internal method with retry logic and exponential backoff for destination uploads; handles transient network failures automatically
     /// </summary>
     private async Task<(bool Success, string? FinalPath, string? ErrorMessage)> SaveToDestinationWithRetryAsync(
         string sourceFilePath,
@@ -87,8 +84,7 @@ public class DestinationService
     }
 
     /// <summary>
-    /// Core destination save logic (single attempt, no retry)
-    /// NOTE: destinationConfigJson should already be decrypted when passed from GetByIdForExecutionAsync
+    /// Core destination save logic (single attempt, no retry) NOTE: destinationConfigJson should already be decrypted when passed from GetByIdForExecutionAsync
     /// </summary>
     private async Task<(bool Success, string? FinalPath, string? ErrorMessage)> SaveToDestinationCoreAsync(
         string sourceFilePath,
@@ -336,8 +332,7 @@ public class DestinationService
     }
 
     /// <summary>
-    /// Compensation logic: Delete/rollback an exported file from destination
-    /// Implements saga pattern for distributed transaction compensation
+    /// Compensation logic: Delete/rollback an exported file from destination; implements saga pattern for distributed transaction compensation
     /// </summary>
     public async Task<(bool Success, string? ErrorMessage)> CompensateExportAsync(
         string filePath,
@@ -518,8 +513,7 @@ public class DestinationService
     }
 
     /// <summary>
-    /// Get destination by ID for execution (without masking secrets)
-    /// Used internally when destinations need to be used for actual operations
+    /// Get destination by ID for execution (without masking secrets); used internally when destinations need to be used for actual operations
     /// </summary>
     public async Task<Destination?> GetByIdForExecutionAsync(int id, CancellationToken ct = default)
     {
@@ -527,9 +521,7 @@ public class DestinationService
     }
 
     /// <summary>
-    /// Internal method to get destination
-    /// maskSecrets=true: For API responses (decrypt then mask secrets)
-    /// maskSecrets=false: For internal execution (fully decrypted, in-memory only)
+    /// Internal method to get destination; maskSecrets=true: For API responses (decrypt then mask secrets); maskSecrets=false: For internal execution (fully decrypted, in-memory only)
     /// </summary>
     private async Task<Destination?> GetByIdAsync(int id, bool maskSecrets, CancellationToken ct = default)
     {
@@ -798,8 +790,7 @@ public class DestinationService
     }
 
     /// <summary>
-    /// Test a destination configuration without saving it to the database
-    /// Note: configurationJson comes from frontend as plaintext (not yet encrypted)
+    /// Test a destination configuration without saving it to the database; note: configurationJson comes from frontend as plaintext (not yet encrypted)
     /// </summary>
     public async Task<DestinationTestResult> TestDestinationConfigurationAsync(
         DestinationType type,
@@ -1418,8 +1409,7 @@ public class DestinationService
         WorkflowUse.DeleteAsync(_connectionString, "DestinationEndpoints", id, ct);
 
     /// <summary>
-    /// Returns a modified ConfigurationJson that merges the base Destination config with the
-    /// Endpoint's overrides. The returned JSON can be passed directly to SaveToDestinationAsync.
+    /// Returns a modified ConfigurationJson that merges the base Destination config with the; endpoint's overrides. The returned JSON can be passed directly to SaveToDestinationAsync.
     /// </summary>
     private static readonly System.Text.Json.JsonSerializerOptions SkipNulls = new() { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 

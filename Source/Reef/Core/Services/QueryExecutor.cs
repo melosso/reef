@@ -207,8 +207,7 @@ public class QueryExecutor(DatabaseConnections databases, ValidationService vali
     }
 
     /// <summary>
-    /// Execute a non-query command (UPDATE, INSERT, DELETE, stored procedure) against a database connection
-    /// Returns number of rows affected instead of result rows
+    /// Execute a non-query command (UPDATE, INSERT, DELETE, stored procedure) against a database connection; returns number of rows affected instead of result rows
     /// </summary>
     /// <param name="connection">Database connection configuration</param>
     /// <param name="command">SQL command to execute</param>

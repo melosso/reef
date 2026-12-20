@@ -561,16 +561,7 @@ public class JobService
     }
 
     /// <summary>
-    /// Update job after failed execution AND recalculate NextRunTime.
-    /// Implements circuit breaker pattern: disables jobs after excessive failures
-    ///
-    /// Logic:
-    /// - Each job run counts as ONE failure if it fails (even after all retries are exhausted)
-    /// - The circuit breaker triggers after 10 consecutive JOB FAILURES, not total retry attempts
-    /// - Example: If MaxRetries=3 and a job fails 10 times, that's 10 job runs with up to 3 retries each
-    ///   (potentially 30 total attempts), but the circuit breaker counts it as 10 failures
-    /// - This design prevents infinite retry loops and gives the job multiple chances before pausing
-    /// - When auto-paused, the job is disabled (IsEnabled=0) and requires manual resume
+    /// Update job after failed execution AND recalculate NextRunTime.; implements circuit breaker pattern: disables jobs after excessive failures; logic: - Each job run counts as ONE failure if it fails (even after all retries are exhausted) - The circuit breaker triggers after 10 consecutive JOB FAILURES, not total retry attempts - Example: If MaxRetries=3 and a job fails 10 times, that's 10 job runs with up to 3 retries each (potentially 30 total attempts), but the circuit breaker counts it as 10 failures - This design prevents infinite retry loops and gives the job multiple chances before pausing - When auto-paused, the job is disabled (IsEnabled=0) and requires manual resume
     /// </summary>
     private async Task UpdateJobFailureAsync(int jobId)
     {
@@ -699,9 +690,7 @@ public class JobService
     }
 
     /// <summary>
-    /// Re-enable jobs that were disabled by circuit breaker after cooldown period
-    /// Call this method periodically from scheduler
-    /// NOTE: Only runs if AutoResumeAfterPause is enabled in configuration
+    /// Re-enable jobs that were disabled by circuit breaker after cooldown period; call this method periodically from scheduler NOTE: Only runs if AutoResumeAfterPause is enabled in configuration
     /// </summary>
     public async Task ReEnableCircuitBreakerJobsAsync()
     {
@@ -863,7 +852,7 @@ public class JobService
     }
 
     /// <summary>
-    ///  Recalculate and update NextRunTime for a job
+    /// Recalculate and update NextRunTime for a job
     /// </summary>
     public async Task<IEnumerable<JobExecution>> GetExecutionHistoryAsync(int jobId, int limit = 50)
     {
@@ -1278,8 +1267,7 @@ public class JobService
     }
 
     /// <summary>
-    /// Startup cleanup: Fix any jobs with NextRunTime in the past
-    /// Call this on application startup
+    /// Startup cleanup: Fix any jobs with NextRunTime in the past; call this on application startup
     /// </summary>
     public async Task FixCorruptedNextRunTimesAsync()
     {

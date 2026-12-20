@@ -5,10 +5,7 @@ using Serilog;
 namespace Reef.Core.Scripting;
 
 /// <summary>
-/// Runs scripts as child processes (no shell), feeding context as JSON on stdin
-/// and capturing stdout/stderr/exit code. Cross-platform interpreter resolution,
-/// process-tree kill on timeout, and a minimal inherited environment so secrets
-/// in the host process env don't leak into the script unless explicitly allowed.
+/// Runs scripts as child processes (no shell), feeding context as JSON on stdin; and capturing stdout/stderr/exit code. Cross-platform interpreter resolution,; process-tree kill on timeout, and a minimal inherited environment so secrets; in the host process env don't leak into the script unless explicitly allowed.
 /// </summary>
 public class ProcessScriptRunner : IScriptRunner
 {

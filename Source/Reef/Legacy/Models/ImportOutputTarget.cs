@@ -3,8 +3,7 @@ using Reef.Core.Models;
 namespace Reef.Legacy.Models;
 
 /// <summary>
-/// A destination to which parsed import rows are fanned out after the primary DB write.
-/// Mirrors the ImportOutputTargets table.
+/// A destination to which parsed import rows are fanned out after the primary DB write.; mirrors the ImportOutputTargets table.
 /// </summary>
 public class ImportOutputTarget
 {
