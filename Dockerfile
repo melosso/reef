@@ -1,13 +1,13 @@
 # syntax=docker/dockerfile:1.4
 
-FROM node:26-alpine AS web
+FROM --platform=$BUILDPLATFORM node:26-alpine AS web
 WORKDIR /src/Reef.Web
 COPY Source/Reef.Web/package.json Source/Reef.Web/package-lock.json ./
 RUN --mount=type=cache,id=npm,target=/root/.npm npm ci --no-audit --no-fund
 COPY Source/Reef.Web/ ./
 RUN npx vite build --outDir /web/app --emptyOutDir
 
-FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 # Copy solution and project files first to leverage layer caching

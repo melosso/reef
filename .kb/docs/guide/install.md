@@ -1,6 +1,6 @@
 ---
 title: Install
-description: "Install Reef with Docker or on Windows Server"
+description: "Install Reef with Docker, on Linux or on Windows Server"
 ---
 
 # Install
@@ -46,9 +46,28 @@ Start the container:
 mkdir -p exports && docker compose up -d
 ```
 
+## Linux
+
+The `.deb` and `.rpm` packages on [Releases](https://github.com/melosso/reef/releases) include the .NET runtime. Install the package for your distribution and architecture:
+
+```bash
+sudo apt install ./reef_<version>_amd64.deb
+sudo dnf install ./reef-<version>-1.x86_64.rpm
+```
+
+The first install generates `ENCRYPTION_KEY` in `/opt/reef/.env`. Back up this file. Then start the service:
+
+```bash
+sudo systemctl enable --now reef
+```
+
+To upgrade, install the newer package. Removal keeps `.env`, the database, `.core` and `exports` in `/opt/reef`.
+
+The `linux` and `osx` archives require the [ASP.NET Core 11 runtime](https://get.dot.net/11).
+
 ## Windows Server
 
-Download `Reef-<tag>-Windows_x64.zip` from [Releases](https://github.com/melosso/reef/releases) and extract it. Open PowerShell as Administrator in the Reef folder.
+Download `Reef-<tag>-win-x64.zip` from [Releases](https://github.com/melosso/reef/releases) and extract it. Open PowerShell as Administrator in the Reef folder.
 
 1. Install the ASP.NET Core 11 runtime:
 

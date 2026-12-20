@@ -10,6 +10,7 @@ description: "Sign in to Reef and run the first workflow"
 Open `http://localhost:8085`. The first start creates the account `admin-<random>@reef.local` and writes a one-time password to the log:
 
 - Docker: `docker compose logs reef`
+- Linux: `sudo journalctl -u reef`
 - Windows: the `log` folder
 
 Reef requires a new password at the first sign-in.

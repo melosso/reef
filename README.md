@@ -9,7 +9,7 @@
 
 Reef is a low-code, API-first integration platform. Build workflows on a canvas that read from databases, files and APIs, transform the rows, and deliver them to files, email, databases and HTTP endpoints.
 
-- [Install](https://melosso.github.io/reef/guide/install/): Docker or Windows Server
+- [Install](https://melosso.github.io/reef/guide/install/): Docker, Linux or Windows Server
 - [First workflow](https://melosso.github.io/reef/guide/getting-started/): sign in and run a workflow
 
 > [!WARNING]

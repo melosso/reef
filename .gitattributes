@@ -15,7 +15,7 @@ Documentation/* linguist-vendored
 *.js linguist-vendored=true
 *.sql linguist-vendored=true
 *.ps1 linguist-vendored=true
-*.bat linguist-vendored=true
+*.bat linguist-vendored=true text eol=crlf
 *.cmd linguist-vendored=true
 *.pack filter=lfs diff=lfs merge=lfs -text
 *.idx filter=lfs diff=lfs merge=lfs -text
