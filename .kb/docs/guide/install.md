@@ -6,7 +6,7 @@ description: "Install Reef with Docker, on Linux or on Windows Server"
 # Install
 
 > [!IMPORTANT]
-> Do not expose Reef to the internet. For external access, publish only the `/api` routes through a reverse proxy. See the [IIS example](https://github.com/melosso/reef/blob/main/web.config.md).
+> Do not expose Reef to the internet. For external access, publish only the routes you need through a reverse proxy. See [IIS reverse proxy](/guide/iis).
 
 ## Docker
 

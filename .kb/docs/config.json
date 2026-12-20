@@ -27,6 +27,7 @@
         "collapsed": false,
         "items": [
           { "title": "Configuration", "path": "guide/configuration" },
+          { "title": "IIS reverse proxy", "path": "guide/iis" },
           { "title": "Migrations", "path": "guide/migrations" }
         ]
       }

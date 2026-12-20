@@ -1,68 +1,51 @@
-## Using IIS As Proxy (to Reef)
-
-As mentioned in the README.md, Reef isn't secure enough (yet) to expose the application directly to the internet. This document demonstrates how to set up an IIS reverse proxy for Reef using ARR and URL Rewrite. It assumes IIS is installed and the script is run from the proxy folder.
-
+---
+title: IIS reverse proxy
+description: "Publish the Reef API and webhooks through IIS"
 ---
 
-### Prerequisites
+# IIS reverse proxy
 
-* IIS installed with URL Rewrite + Static Content features.
-* Administrator privileges.
-* ARR 3.0 (will be installed by script if missing).
-* `web.config` file from the git repository.
+This setup publishes `/api`, `/health` and `/webhooks/workflows`. Every other path, including the web UI and `/mcp`, returns an error.
 
-Please make sure to create a Reverse Proxy folder (e.g. C:\Apps\Reef Proxy) and run these scripts in that location.
+You need IIS with the URL Rewrite and Static Content features, and administrator rights. Create an IIS site with its own folder, such as `C:\Apps\Reef Proxy`, and run the scripts in that folder.
 
-### 1. Install ARR & Enable Proxy
+## 1. Install ARR
 
 ```powershell
-# Download and install ARR 3.0 if not present
 $arrUrl = "https://download.microsoft.com/download/E/9/8/E9849D6A-020E-47E4-9FD0-A023E99B54EB/requestRouter_amd64.msi"
 $arrInstaller = "$env:TEMP\arr_installer.msi"
 
 Invoke-WebRequest -Uri $arrUrl -OutFile $arrInstaller
 Start-Process msiexec.exe -ArgumentList "/i", $arrInstaller, "/quiet", "/norestart" -Wait
 iisreset
-Write-Host "✓ ARR installation complete"
 ```
 
-```powershell
-# Enable ARR proxy functionality and configure server variables
-Import-Module WebAdministration
-Set-WebConfigurationProperty -pspath 'MACHINE/WEBROOT/APPHOST' -filter "system.webServer/proxy" -name "enabled" -value "True"
+See [Application Request Routing](https://www.iis.net/downloads/microsoft/application-request-routing) for other versions.
 
-$serverVars = @('HTTP_X_ORIGINAL_HOST','HTTP_X_FORWARDED_FOR','HTTP_X_FORWARDED_PROTO')
-foreach ($var in $serverVars) {
-    $exists = Get-WebConfigurationProperty -pspath 'MACHINE/WEBROOT/APPHOST' \
-        -filter "system.webServer/rewrite/allowedServerVariables" -name "." | Where-Object { $_.name -eq $var }
-    if (-not $exists) {
-        Add-WebConfigurationProperty -pspath 'MACHINE/WEBROOT/APPHOST' \
-            -filter "system.webServer/rewrite/allowedServerVariables" -name "." -value @{name=$var}
-        Write-Host "✓ Added server variable: $var"
+## 2. Enable the proxy
+
+```powershell
+Import-Module WebAdministration
+$apphost = 'MACHINE/WEBROOT/APPHOST'
+Set-WebConfigurationProperty -PSPath $apphost -Filter "system.webServer/proxy" -Name "enabled" -Value "True"
+
+$filter = "system.webServer/rewrite/allowedServerVariables"
+foreach ($name in 'HTTP_X_ORIGINAL_HOST', 'HTTP_X_FORWARDED_FOR', 'HTTP_X_FORWARDED_PROTO') {
+    if (-not (Get-WebConfigurationProperty -PSPath $apphost -Filter "$filter/add[@name='$name']" -Name "name")) {
+        Add-WebConfigurationProperty -PSPath $apphost -Filter $filter -Name "." -Value @{ name = $name }
     }
 }
 ```
 
----
-
-### 2. Create JSON Fallback
+## 3. Create the error response
 
 ```powershell
-# Create error401.json fallback if missing
-$jsonFile = Join-Path -Path (Get-Location) -ChildPath "error401.json"
-if (-not (Test-Path $jsonFile)) {
-    '{"error":"Authentication required","success":false}' | Out-File -Encoding UTF8 $jsonFile
-    Write-Host "✓ Created error401.json fallback file"
-} else {
-    Write-Host "error401.json already exists" -ForegroundColor Gray
-}
+'{"error":"Authentication required","success":false}' | Out-File -Encoding ascii error401.json
 ```
 
----
+## 4. Create web.config
 
-### 3. `web.config` Example
-
-Place this `web.config` in the same folder:
+Save the following as `web.config` in the same folder:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -73,6 +56,12 @@ Place this `web.config` in the same folder:
     <proxy enabled="true" preserveHostHeader="true" reverseRewriteHostInResponseHeaders="false" />
 
     <rewrite>
+      <rewriteMaps>
+        <rewriteMap name="ForwardedProto" defaultValue="http">
+          <add key="on" value="https" />
+        </rewriteMap>
+      </rewriteMaps>
+
       <rules>
 
         <!-- Optional: redirect /api to /api/ -->
@@ -88,7 +77,7 @@ Place this `web.config` in the same folder:
           <serverVariables>
             <set name="HTTP_X_ORIGINAL_HOST" value="{HTTP_HOST}" />
             <set name="HTTP_X_FORWARDED_FOR" value="{REMOTE_ADDR}" />
-            <set name="HTTP_X_FORWARDED_PROTO" value="http" />
+            <set name="HTTP_X_FORWARDED_PROTO" value="{ForwardedProto:{HTTPS}}" />
           </serverVariables>
         </rule>
 
@@ -99,16 +88,28 @@ Place this `web.config` in the same folder:
           <serverVariables>
             <set name="HTTP_X_ORIGINAL_HOST" value="{HTTP_HOST}" />
             <set name="HTTP_X_FORWARDED_FOR" value="{REMOTE_ADDR}" />
-            <set name="HTTP_X_FORWARDED_PROTO" value="http" />
+            <set name="HTTP_X_FORWARDED_PROTO" value="{ForwardedProto:{HTTPS}}" />
           </serverVariables>
         </rule>
 
-        <!-- Block all other requests → serve JSON -->
+        <!-- Proxy workflow webhooks, the token in the URL grants access -->
+        <rule name="ProxyWebhooks" stopProcessing="true">
+          <match url="^webhooks/workflows/.+$" />
+          <action type="Rewrite" url="http://localhost:8085/{R:0}" />
+          <serverVariables>
+            <set name="HTTP_X_ORIGINAL_HOST" value="{HTTP_HOST}" />
+            <set name="HTTP_X_FORWARDED_FOR" value="{REMOTE_ADDR}" />
+            <set name="HTTP_X_FORWARDED_PROTO" value="{ForwardedProto:{HTTPS}}" />
+          </serverVariables>
+        </rule>
+
+        <!-- Block all other requests and serve JSON -->
         <rule name="BlockOther" stopProcessing="true">
           <match url=".*" />
           <conditions>
             <add input="{REQUEST_URI}" pattern="^/health" negate="true" />
             <add input="{REQUEST_URI}" pattern="^/api" negate="true" />
+            <add input="{REQUEST_URI}" pattern="^/webhooks/workflows/" negate="true" />
           </conditions>
           <action type="Rewrite" url="/error401.json" />
         </rule>
@@ -141,27 +142,26 @@ Place this `web.config` in the same folder:
 </configuration>
 ```
 
----
+> [!IMPORTANT]
+> Anyone with the URL of a workflow webhook can start that workflow. Remove the `ProxyWebhooks` rule if you do not use webhooks from outside your network.
 
-### 4. Testing
+To publish the MCP server, copy the `ProxyWebhooks` rule, give it a new name and set its pattern to `^mcp(/.*)?$`. Add `^/mcp` to the conditions of the `BlockOther` rule.
 
-```powershell
-# Test health endpoint
-Invoke-WebRequest http://localhost:8084/health
+## 5. Configure Reef
 
-# Test API
-Invoke-WebRequest http://localhost:8084/api/...
+Add the proxy address to `.env` and restart Reef. For IIS on the same server:
 
-# Test blocked path
-Invoke-WebRequest http://localhost:8084/anythingelse
+```ini
+KNOWN_PROXIES=127.0.0.1,::1
 ```
 
-* `/health` → proxied to backend
-* `/api/...` → proxied to backend
-* Anything else → returns `error401.json`
+See [Configuration](/guide/configuration) for the other proxy settings.
 
----
+## 6. Test
 
-### ARR Reference
+```powershell
+Invoke-WebRequest https://reef.example.com/health
+Invoke-WebRequest https://reef.example.com/other
+```
 
-[https://www.iis.net/downloads/microsoft/application-request-routing](https://www.iis.net/downloads/microsoft/application-request-routing)
+The first request returns the status of Reef. The second returns `error401.json`.
