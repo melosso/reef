@@ -26,7 +26,8 @@ public class FetchNodeExecutor(DestinationSourceAdapter sourceAdapter) : INodeEx
             HttpBodyTemplate = NodeConfig.Text(config, "Body"),
             HttpPaginationEnabled = NodeConfig.Flag(config, "Paginate"),
             HttpPaginationConfig = NodeConfig.Text(config, "Pagination") is { Length: > 0 } pagination ? pagination : null,
-            HttpDataRootPath = NodeConfig.Text(config, "RecordsPath")
+            HttpDataRootPath = NodeConfig.Text(config, "RecordsPath"),
+            HttpNeverError = NodeConfig.Flag(config, "NeverError")
         }, ct);
         var source = ImportSourceFactory.Create(profile.SourceType);
 

@@ -1,12 +1,15 @@
 namespace Reef.Core.Workflows.Models;
 
 // Missing port skips downstream nodes
-public class NodeResult
+public record NodeResult
 {
     public Dictionary<string, WorkflowItems> Outputs { get; init; } = new();
     public StepActivity? Activity { get; init; }
     public string? Warning { get; init; }
     public bool RowsFailed { get; init; }
+    public List<FailedRow> FailedRows { get; init; } = new();
+    // Set when the whole step failed and the run goes on
+    public string? Error { get; init; }
     public ApprovalRequest? Hold { get; init; }
     public Func<Task>? OnRunSuccess { get; init; }
     public Func<Task>? OnRunFailure { get; init; }

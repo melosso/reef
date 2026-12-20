@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Reef.Core.Nodes;
 using Reef.Core.Nodes.Exceptions;
 using Reef.Core.Workflows.Catalogs;
+using Reef.Core.Workflows.Engine;
 using Reef.Core.Workflows.Exceptions;
 using Reef.Core.Workflows.Models;
 
@@ -17,6 +18,7 @@ public class WorkflowService(WorkflowStore store, WorkflowSecrets secrets)
 
     public async Task<WorkflowDocument> SaveAsync(int? id, WorkflowDocument document, int? userId, CancellationToken ct = default)
     {
+        StepErrors.Upgrade(document.Nodes);
         var errors = WorkflowValidator.Validate(WorkflowNodeCatalog.Catalog, document);
         if (errors.Count > 0)
             throw new NodeValidationException(errors);

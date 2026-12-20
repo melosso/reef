@@ -26,7 +26,7 @@ public class HttpApiSource : IImportSource
 
         var response = options.HttpPaginationEnabled && !string.IsNullOrWhiteSpace(options.HttpPaginationConfig)
             ? await FetchPaginatedAsync(config, options, ct)
-            : await FetchSingleAsync(config, options.HttpDataRootPath, ct);
+            : await FetchSingleAsync(config, options, ct);
         response.Identifier = config.Url!;
         return [response];
     }
@@ -87,21 +87,21 @@ public class HttpApiSource : IImportSource
 
     // Private
 
-    private async Task<ImportSourceFile> FetchSingleAsync(HttpConfig config, string? dataRootPath, CancellationToken ct)
+    private async Task<ImportSourceFile> FetchSingleAsync(HttpConfig config, ImportSourceOptions options, CancellationToken ct)
     {
         using var response = await SendAsync(config, config.Url!, ct);
 
-        if (!response.IsSuccessStatusCode)
+        if (!response.IsSuccessStatusCode && !options.HttpNeverError)
             throw new InvalidOperationException($"HTTP {(int)response.StatusCode}: {response.ReasonPhrase}{HttpRetry.Hint(response)}");
 
         var bytes = await response.Content.ReadAsByteArrayAsync(ct);
         var contentType = response.Content.Headers.ContentType?.ToString();
 
-        // Records path keeps only that sub element
-        if (!string.IsNullOrWhiteSpace(dataRootPath))
+        // Records path keeps only that sub element, an error body has no records
+        if (response.IsSuccessStatusCode && !string.IsNullOrWhiteSpace(options.HttpDataRootPath))
         {
             using var doc = JsonDocument.Parse(bytes);
-            bytes = JsonSerializer.SerializeToUtf8Bytes(NavigatePath(doc.RootElement, dataRootPath));
+            bytes = JsonSerializer.SerializeToUtf8Bytes(NavigatePath(doc.RootElement, options.HttpDataRootPath));
             contentType = "application/json";
         }
 
@@ -132,7 +132,7 @@ public class HttpApiSource : IImportSource
         }
 
         if (pagCfg == null || pagCfg.Type == "None")
-            return await FetchSingleAsync(config, options.HttpDataRootPath, ct);
+            return await FetchSingleAsync(config, options, ct);
 
         var allRows = new List<object>();
         int page = 0;

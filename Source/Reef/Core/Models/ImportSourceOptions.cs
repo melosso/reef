@@ -19,6 +19,7 @@ public record ImportSourceOptions
     public string? HttpPaginationConfig { get; init; }
     public string? HttpDataRootPath { get; init; }
     public string? FormatConfig { get; init; }
+    public bool HttpNeverError { get; init; }
 
     public static ImportSourceOptions From(ImportProfile profile) => new()
     {

@@ -380,6 +380,7 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
     [InlineData(null, "Success", "Warning")]
     [InlineData("Fail", "Failed", "Failed")]
     [InlineData("Continue", "Success", "Warning")]
+    [InlineData("ErrorOutput", "Success", "Warning")]
     public async Task WriteReportsRowsThatFailAndFollowsItsErrorSetting(string? onError, string runStatus, string stepStatus)
     {
         var (client, connectionId, _) = await SetupAsync();
@@ -406,6 +407,12 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         run["status"]!.GetValue<string>().Should().Be(runStatus, run.ToJsonString());
         run["errorMessage"]!.GetValue<string>().Should().StartWith("Write: 1 rows were not written").And.Contain("positive");
         NodeRun(run, "write")["status"]!.GetValue<string>().Should().Be(stepStatus);
+        if (onError != "ErrorOutput")
+            return;
+        Output(run, "write")["items"]!.AsArray().Single()!["Id"]!.GetValue<int>().Should().Be(1);
+        var failed = Output(run, "write", "error")["items"]!.AsArray().Single()!;
+        failed["Id"]!.GetValue<int>().Should().Be(2);
+        failed["error"]!.GetValue<string>().Should().Contain("positive");
     }
     [Fact]
     public async Task FetchReportsBackOncePerSyncedRow()

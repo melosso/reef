@@ -1,4 +1,3 @@
-using System.Collections;
 using Reef.Core.Models;
 using Reef.Core.Services;
 using Reef.Core.Workflows.Models;
@@ -37,14 +36,7 @@ public class MappingNodeExecutor : INodeExecutor
             return row;
         var copy = new Dictionary<string, object?>(row, row.Comparer);
         foreach (var mapping in paths)
-            copy[mapping.SourceColumn] = mapping.SourceColumn.Split('.').Aggregate((object?)row, Step);
+            copy[mapping.SourceColumn] = RowValues.Get(row, mapping.SourceColumn);
         return copy;
     }
-
-    private static object? Step(object? value, string key) => value switch
-    {
-        IDictionary<string, object?> map => map.TryGetValue(key, out var next) ? next : null,
-        IList list when int.TryParse(key, out var index) && index >= 0 && index < list.Count => list[index],
-        _ => null
-    };
 }

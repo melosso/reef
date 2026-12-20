@@ -4,6 +4,7 @@ using System.Text.Json;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Reef.Core.Services;
+using Reef.Core.Workflows.Engine;
 using Reef.Core.Workflows.Exceptions;
 using Reef.Core.Workflows.Models;
 
@@ -100,6 +101,7 @@ public sealed class WorkflowStore(DatabaseConfig config)
         if (graph is not { SchemaVersion: WorkflowPayload.CurrentSchema } ||
             graph.Nodes.Exists(n => n is null) || graph.Edges.Exists(e => e is null) || graph.Notes.Exists(n => n is null))
             throw new WorkflowSchemaException();
+        StepErrors.Upgrade(graph.Nodes);
         return new WorkflowDocument
         {
             Id = checked((int)row.Id),

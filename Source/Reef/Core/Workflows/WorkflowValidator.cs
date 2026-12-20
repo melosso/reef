@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using NCrontab;
+using Reef.Core.Workflows.Engine.Executors;
 using Reef.Core.Workflows.Models;
 using Reef.Core.Nodes;
 using Reef.Core.Nodes.Models;
@@ -37,6 +38,8 @@ public static class WorkflowValidator
             NodeFieldValidator.Validate(definition.Fields, node.Config ?? new JsonObject(), node.Id, node.Name ?? definition.Label, errors);
             if (node.Type == "schedule")
                 ValidateSchedule(node, errors);
+            if (node.Type == "wait" && WaitNodeExecutor.Duration(node.Config ?? new JsonObject()) is null)
+                errors.Add(new($"{node.Name ?? definition.Label}: Wait must be above 0 and at most 1 hour", node.Id, "Amount"));
         }
 
         if (!nodes.Values.Any(n => n.Definition.Group == WorkflowNodeGroups.Triggers))

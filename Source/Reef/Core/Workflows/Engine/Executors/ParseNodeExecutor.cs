@@ -21,14 +21,14 @@ public class ParseNodeExecutor : INodeExecutor
             throw new NodeExecutionException("Parse needs files from the previous step");
 
         var rows = new List<Dictionary<string, object?>>();
-        var failed = new List<string>();
+        var failed = new List<FailedRow>();
         foreach (var file in input.Files)
         {
             await using var stream = File.OpenRead(file.Path);
             await foreach (var row in ImportParserFactory.Create(sourceFormat).ParseAsync(stream, format, ct))
             {
                 if (!string.IsNullOrWhiteSpace(row.ParseError))
-                    failed.Add($"{file.Name} line {row.LineNumber}: {row.ParseError}");
+                    failed.Add(new(new() { ["file"] = file.Name, ["line"] = row.LineNumber }, $"{file.Name} line {row.LineNumber}: {row.ParseError}"));
                 else if (!row.IsSkipped)
                     rows.Add(row.Columns);
             }
@@ -36,8 +36,9 @@ public class ParseNodeExecutor : INodeExecutor
         return new NodeResult
         {
             Outputs = { [WorkflowPorts.Main] = WorkflowItems.FromRows(rows) },
-            Warning = failed.Count == 0 ? null : $"{failed.Count} rows could not be read, first: {failed[0]}",
-            RowsFailed = failed.Count > 0
+            Warning = failed.Count == 0 ? null : $"{failed.Count} rows could not be read, first: {failed[0].Error}",
+            RowsFailed = failed.Count > 0,
+            FailedRows = failed
         };
     }
 }

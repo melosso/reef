@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Reef.Core.Nodes;
 using Reef.Core.Nodes.Models;
 using Reef.Core.Nodes.Exceptions;
+using Reef.Core.Workflows.Engine;
 
 namespace Reef.Core.Workflows.Models;
 
@@ -23,5 +24,9 @@ public record WorkflowNodeDefinition
     [JsonIgnore]
     public Func<JsonObject, string[]>? OutputsFor { get; init; }
 
-    public string[] OutputPorts(JsonObject config) => OutputsFor?.Invoke(config) ?? Outputs;
+    public string[] OutputPorts(JsonObject config)
+    {
+        var ports = OutputsFor?.Invoke(config) ?? Outputs;
+        return StepErrors.HasErrorPort(this, config) ? [.. ports, WorkflowPorts.Error] : ports;
+    }
 }

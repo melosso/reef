@@ -14,9 +14,6 @@ public static class WorkflowNodeCatalog
     public const string Loop = "loop";
     public const string Webhook = "webhook";
     public const string TokenHash = "TokenHash";
-    public const string OnError = "OnError";
-    public const string FailOnRows = "Fail";
-    public const string AlwaysContinue = "Continue";
     public const string LoopBatch = "loop";
     public const string LoopDone = "done";
     public const string Approval = "approval";
@@ -24,6 +21,7 @@ public static class WorkflowNodeCatalog
     public const string Rejected = "rejected";
     public const string ApproveOnly = "approve";
 
+    private static readonly string[] Selected = ["Selected"];
     private static readonly string[] True = ["true"];
     private static readonly string[] Both = ["both"];
     private static readonly string[] Cron = ["Cron"];
@@ -65,7 +63,8 @@ public static class WorkflowNodeCatalog
                 Connection(),
                 new() { Key = "Query", Label = "SQL query", Kind = NodeFieldKinds.Code, Required = true, Placeholder = "SELECT * FROM Orders WHERE Id = {{ json.Id }}",
                     Tooltip = "Values in {{ }} are sent as query parameters" },
-                RunPerRow()
+                RunPerRow(),
+                OnError()
             ]) with { SqlFields = ["Query"] },
             Node("fetch", "Fetch", "download", WorkflowNodeGroups.Sources, "Downloads files or an API response for the next step to read", FetchFields()),
 
@@ -111,10 +110,20 @@ public static class WorkflowNodeCatalog
                 new() { Key = "FileName", Advanced = true, Label = "File name", Placeholder = "{workflow}_{splitkey}_{timestamp}.{format}" },
                 new() { Key = "ExcludeColumn", Advanced = true, Label = "Leave the split column out", Kind = NodeFieldKinds.Bool }
             ]),
+            Node("splitout", "Split out", "ungroup", WorkflowNodeGroups.Transform, "Turns a list inside a row into one row per item",
+            [
+                new() { Key = "Field", Label = "Field to split out", Required = true, Placeholder = "assets", Tooltip = "Name a nested list with dots, like data.items" },
+                new() { Key = "Include", Label = "Include", Kind = NodeFieldKinds.Select, Default = "None",
+                    Options = [new("None", "No other fields"), new("All", "All other fields"), new("Selected", "Selected other fields")] },
+                new() { Key = "IncludeFields", Label = "Fields to include", Required = true, Placeholder = "name, tag_name", Tooltip = "Comma separated", ShowWhen = new("Include", Selected) },
+                new() { Key = "DestinationField", Advanced = true, Label = "Destination field name", Tooltip = "Puts each item in this field. Leave empty to use the field name" },
+                OnError()
+            ]),
             Node("template", "Template", "file-code", WorkflowNodeGroups.Transform, "Renders the rows into a file with a template",
             [
                 new() { Key = "TemplateId", Label = "Template", Kind = NodeFieldKinds.Select, OptionsSource = "templates", Required = true },
-                new() { Key = "Options", Advanced = true, Label = "Options", Kind = NodeFieldKinds.Json, Tooltip = "Options for SQL Server FOR XML and FOR JSON templates" }
+                new() { Key = "Options", Advanced = true, Label = "Options", Kind = NodeFieldKinds.Json, Tooltip = "Options for SQL Server FOR XML and FOR JSON templates" },
+                OnError()
             ]),
 
             new()
@@ -153,6 +162,12 @@ public static class WorkflowNodeCatalog
                 Outputs = [LoopBatch, LoopDone],
                 Fields = [new() { Key = "BatchSize", Label = "Batch size", Kind = NodeFieldKinds.Number, Required = true, Default = 10 }]
             },
+            Node("wait", "Wait", "hourglass", WorkflowNodeGroups.Flow, "Pauses the run before the next step, then passes the rows on",
+            [
+                new() { Key = "Amount", Label = "Wait amount", Kind = NodeFieldKinds.Number, Required = true, Default = 5, Tooltip = "At most 1 hour" },
+                new() { Key = "Unit", Label = "Wait unit", Kind = NodeFieldKinds.Select, Required = true, Default = "Seconds",
+                    Options = [new("Seconds", "Seconds"), new("Minutes", "Minutes"), new("Hours", "Hours")] }
+            ]),
             new()
             {
                 Type = Approval, Label = "Approval", Icon = "user-check", Group = WorkflowNodeGroups.Flow,
@@ -198,7 +213,7 @@ public static class WorkflowNodeCatalog
                 new() { Key = "FileName", Advanced = true, Label = "File name", Placeholder = "{workflow}_{timestamp}.{format}" },
                 new() { Key = "RemoveOnFailure", Advanced = true, Label = "Remove the files when the run fails", Kind = NodeFieldKinds.Bool,
                     Tooltip = "Deletes the uploaded files if a later step fails, so no half finished output is left behind" },
-                ContinueOnError()
+                OnError()
             ]),
             Node("email", "Send email", "mail", WorkflowNodeGroups.Deliver, "Sends each row, or each group of rows, as an email",
             [
@@ -221,7 +236,8 @@ public static class WorkflowNodeCatalog
                     Tooltip = "Roles allowed to approve these emails. Leave empty to let every signed in user approve" },
                 new() { Key = "EmailAttachmentConfig", Advanced = true, Label = "Attachments", Kind = NodeFieldKinds.Json,
                     Tooltip = "Attachment settings as JSON, leave empty to send without attachments" },
-                RunPerRow()
+                RunPerRow(),
+                OnRowError("The success threshold decides when the step itself fails")
             ]) with { RawFields = ["Subject"] },
             Node("write", "Write", "database", WorkflowNodeGroups.Deliver, "Inserts or updates the rows in a table, or writes them to a local file",
             [
@@ -239,7 +255,7 @@ public static class WorkflowNodeCatalog
                     Options = [new("CSV", "CSV"), new("JSON", "JSON"), new("JSONL", "JSON Lines")] },
                 new() { Key = "ExistingFile", Advanced = true, Label = "Existing file", Kind = NodeFieldKinds.Select, Default = "Overwrite", ShowWhen = new("To", LocalFile),
                     Options = [new("Overwrite", "Overwrite"), new("Append", "Append")] },
-                OnErrorField("Rows written before the error stay where they are")
+                OnRowError("Rows written before the error stay where they are")
             ]),
 
             Node("command", "Run command", "terminal", WorkflowNodeGroups.Hooks, "Runs a SQL statement, a stored procedure or a script, the rows pass through unchanged",
@@ -258,19 +274,21 @@ public static class WorkflowNodeCatalog
                 new() { Key = "EnvironmentVariables", Advanced = true, Label = "Environment variables", Kind = NodeFieldKinds.List, ShowWhen = new("Runs", Script),
                     Tooltip = "Names of the variables passed to the script" },
                 new() { Key = "TimeoutSeconds", Advanced = true, Label = "Timeout in seconds", Kind = NodeFieldKinds.Number, Default = 30 },
-                ContinueOnError(),
                 SkipWhenEmpty(),
-                RunPerRow()
+                RunPerRow(),
+                OnError()
             ]) with { SqlFields = ["Command"], RawFields = ["Script"] }
         ]
     };
 
-    private static NodeField ContinueOnError() =>
-        new() { Key = "ContinueOnError", Advanced = true, Label = "Continue on error", Kind = NodeFieldKinds.Bool, Tooltip = "A failure is recorded on the step and the run goes on" };
+    private static NodeField OnError() =>
+        new() { Key = StepErrors.Key, Label = "On error", Kind = NodeFieldKinds.Select, Default = StepErrors.Stop, Tooltip = "Rows that fail get an error field",
+            Options = [new(StepErrors.Stop, "Stop workflow"), new(StepErrors.Continue, "Continue"), new(StepErrors.ErrorOutput, "Continue (using error output)")] };
 
-    private static NodeField OnErrorField(string tooltip) =>
-        new() { Key = OnError, Label = "On error", Kind = NodeFieldKinds.Select, Default = "Rows", Tooltip = tooltip,
-            Options = [new("Rows", "Continue when rows fail"), new(FailOnRows, "Fail when a row fails"), new(AlwaysContinue, "Always continue")] };
+    private static NodeField OnRowError(string tooltip) =>
+        new() { Key = StepErrors.Key, Label = "On error", Kind = NodeFieldKinds.Select, Default = StepErrors.Rows, Tooltip = tooltip,
+            Options = [new(StepErrors.Rows, "Continue when rows fail"), new(StepErrors.Stop, "Stop workflow when a row fails"), new(StepErrors.Continue, "Always continue"),
+                new(StepErrors.ErrorOutput, "Continue (using error output)")] };
 
     private static NodeField SkipWhenEmpty() =>
         new() { Key = "SkipWhenEmpty", Advanced = true, Label = "Skip when no rows arrive", Kind = NodeFieldKinds.Bool,
@@ -314,6 +332,8 @@ public static class WorkflowNodeCatalog
             Options = [new("", "Autodetect"), new(ResponseItems.Json, "JSON"), new(ResponseItems.Text, "Text"), new(ResponseItems.File, "File")] },
         new() { Key = "FullResponse", Advanced = true, Label = "Include status and headers", Kind = NodeFieldKinds.Bool, ShowWhen = new("From", Http),
             Tooltip = "Returns one item with body, headers, statusCode and statusMessage" },
+        new() { Key = "NeverError", Advanced = true, Label = "Never error", Kind = NodeFieldKinds.Bool, ShowWhen = new("From", Http),
+            Tooltip = "Succeeds when the status code is not 2xx, the response moves on like any other. Paged requests still fail" },
         new() { Key = "Paginate", Advanced = true, Label = "Paginate", Kind = NodeFieldKinds.Bool, ShowWhen = new("From", Http) },
         new() { Key = "Pagination", Label = "Pagination", Kind = NodeFieldKinds.Json, ShowWhen = new("Paginate", True) },
         new() { Key = "Settings.bucketName", Label = "Bucket", Required = true, ShowWhen = new("From", S3) },
@@ -333,9 +353,9 @@ public static class WorkflowNodeCatalog
         new() { Key = "Archive", Advanced = true, Label = "Archive after the run", Kind = NodeFieldKinds.Bool, ShowWhen = new("From", Files),
             Tooltip = "Moves the fetched files once the steps after Fetch succeed" },
         new() { Key = "ArchiveFolder", Label = "Archive folder", ShowWhen = new("Archive", True) },
-        ContinueOnError(),
         SkipWhenEmpty(),
-        RunPerRow()
+        RunPerRow(),
+        OnError()
     ];
 
     private static List<NodeField> ParseFields() =>
@@ -354,7 +374,7 @@ public static class WorkflowNodeCatalog
         new() { Key = "Options.nullValue", Advanced = true, Label = "Treat as empty", Placeholder = "NULL", ShowWhen = new("Format", Delimited) },
         new() { Key = "Options.dataRootPath", Label = "Records at path", Placeholder = "data.items", ShowWhen = new("Format", JsonFormats) },
         new() { Key = "Options.recordElement", Label = "Record element", Required = true, Placeholder = "Order", ShowWhen = new("Format", ["XML"]) },
-        OnErrorField("What to do when a row or the whole file cannot be read")
+        OnRowError("What to do when a row or the whole file cannot be read")
     ];
 
     private static WorkflowNodeDefinition Trigger(string type, string label, string icon, string tooltip, List<NodeField> fields) =>

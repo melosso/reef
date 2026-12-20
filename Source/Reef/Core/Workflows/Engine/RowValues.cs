@@ -18,6 +18,17 @@ public static class RowValues
     // Nested item values leave the engine as json text for sql, files and mail
     public static object? Flat(object? value) => value is IDictionary or (IList and not byte[]) ? JsonSerializer.Serialize(value) : value;
 
+    // Path name.first reads a nested value unless a column has that exact name
+    public static object? Get(Dictionary<string, object?> row, string path) =>
+        row.TryGetValue(path, out var value) ? value : path.Contains('.') ? path.Split('.').Aggregate((object?)row, Step) : null;
+
+    private static object? Step(object? value, string key) => value switch
+    {
+        IDictionary<string, object?> map => map.TryGetValue(key, out var next) ? next : null,
+        IList list when int.TryParse(key, out var index) && index >= 0 && index < list.Count => list[index],
+        _ => null
+    };
+
     public static Dictionary<string, object?> Flat(Dictionary<string, object?> row) => row.ToDictionary(c => c.Key, c => Flat(c.Value));
 
     public static bool Matches(object? value, string op, string expected)

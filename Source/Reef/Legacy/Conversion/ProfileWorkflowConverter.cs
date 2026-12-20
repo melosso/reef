@@ -125,7 +125,7 @@ public static class ProfileWorkflowConverter
             chain.Then($"copy{++number}", "destination", Config(
                 ("DestinationId", copy.DestinationId), ("EndpointId", copy.DestinationEndpointId),
                 ("Format", binary ? "Files" : Formats.Contains(copy.OutputFormat.ToUpperInvariant()) ? copy.OutputFormat.ToUpperInvariant() : "JSON"),
-                ("FileName", FileName(copy.FilenameTemplate)), ("ContinueOnError", !copy.OnFailure.Equals("Fail", StringComparison.OrdinalIgnoreCase))));
+                ("FileName", FileName(copy.FilenameTemplate)), ("OnError", copy.OnFailure.Equals("Fail", StringComparison.OrdinalIgnoreCase) ? null : StepErrors.Continue)));
 
         if (Command(profile.PostProcessType, profile.PostProcessConfig, profile.TargetConnectionId, skipWhenEmpty: false) is { } post)
             chain.Then("post", "command", post);
@@ -145,7 +145,7 @@ public static class ProfileWorkflowConverter
             ("Runs", type), ("ConnectionId", type == "Script" ? null : connectionId), ("Command", config.Command),
             ("Interpreter", config.Interpreter), ("InlineScript", config.ScriptIsInline), ("Script", config.ScriptPathOrInline),
             ("EnvironmentVariables", config.EnvAllowlist is { Count: > 0 } names ? new JsonArray([.. names.Select(n => JsonValue.Create(n))]) : null),
-            ("TimeoutSeconds", config.Timeout), ("ContinueOnError", config.ContinueOnError), ("SkipWhenEmpty", skipWhenEmpty));
+            ("TimeoutSeconds", config.Timeout), ("OnError", config.ContinueOnError ? StepErrors.Continue : null), ("SkipWhenEmpty", skipWhenEmpty));
     }
 
     private static JsonNode? Parse(string? json)

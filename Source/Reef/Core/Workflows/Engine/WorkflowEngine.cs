@@ -111,7 +111,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 {
                     await SkipAsync(run, record);
                     var empty = inputs.Values.First();
-                    latest[node.Id] = (WorkflowNodeCatalog.Catalog.Find(node.Type)?.OutputPorts(node.Config ?? new JsonObject()) ?? WorkflowPorts.Single).ToDictionary(p => p, _ => empty);
+                    latest[node.Id] = (WorkflowNodeCatalog.Catalog.Find(node.Type)?.OutputPorts(node.Config ?? new JsonObject()) ?? WorkflowPorts.Single).Where(p => p != WorkflowPorts.Error).ToDictionary(p => p, _ => empty);
                     Push(pending, Deliver(graph, node.Id, latest[node.Id], waiting));
                     continue;
                 }
@@ -163,17 +163,12 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
                     Log.Warning(ex, "Workflow {WorkflowId} node {NodeId} failed", workflowId, node.Id);
-                    record.ErrorMessage = ex is NodeExecutionException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}";
+                    record.ErrorMessage = StepErrors.Message(ex);
                     outputs = new() { [WorkflowPorts.Main] = inputs.Values.First() };
-                    if (NodeConfig.Flag(context.Config, "ContinueOnError") || NodeConfig.Text(context.Config, WorkflowNodeCatalog.OnError) == WorkflowNodeCatalog.AlwaysContinue)
-                        record.Status = WorkflowRunStatus.Warning;
-                    else
-                    {
-                        record.Status = WorkflowRunStatus.Failed;
-                        run.Status = WorkflowRunStatus.Failed;
-                        failedNode = node.Id;
-                        run.ErrorMessage = $"{Title(node)}: {record.ErrorMessage}";
-                    }
+                    record.Status = WorkflowRunStatus.Failed;
+                    run.Status = WorkflowRunStatus.Failed;
+                    failedNode = node.Id;
+                    run.ErrorMessage = $"{Title(node)}: {record.ErrorMessage}";
                 }
                 finally
                 {

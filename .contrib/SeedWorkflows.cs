@@ -340,7 +340,7 @@ static async Task SetupAsync(IServiceProvider services, string cs, string direct
                 Add("note", "fetch", "Add order note", new
                 {
                     From = "Http", Method = "POST", Settings = new { url = noteUrl }, Body = """{"note":"Order confirmation sent by Reef","customer_note":false}""",
-                    RunPerRow = true, SkipWhenEmpty = true, ContinueOnError = true
+                    RunPerRow = true, SkipWhenEmpty = true, OnError = "Continue"
                 });
         }
         else
