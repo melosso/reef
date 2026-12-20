@@ -294,9 +294,9 @@ static async Task SetupAsync(IServiceProvider services, string cs, string direct
     var engine = services.GetRequiredService<WorkflowEngine>();
     var inbox = Directory.CreateDirectory(Path.Combine(exports, "mail")).FullName;
 
-    async Task WorkflowAsync(string name, string sql, string template, string expected, string? severity = null, string? syncColumn = null, string? noteUrl = null, string? check = null)
+    async Task WorkflowAsync(string name, string sql, string template, string expected, string? severity = null, string? syncColumn = null, string? noteUrl = null, string? check = null, (string Label, string Cron)? schedule = null)
     {
-        var workflow = new WorkflowDocument { Name = name };
+        var workflow = new WorkflowDocument { Name = name, Active = schedule != null };
         void Add(string id, string type, string label, object config)
         {
             if (workflow.Nodes.LastOrDefault() is { } previous)
@@ -308,7 +308,10 @@ static async Task SetupAsync(IServiceProvider services, string cs, string direct
             });
         }
 
-        Add("start", "manual", "Run example", new { });
+        if (schedule is { } due)
+            Add("start", "schedule", due.Label, new { Repeat = "Cron", due.Cron });
+        else
+            Add("start", "manual", "Run example", new { });
         Add("source", "query", "Read sample rows", new { ConnectionId = connection, Query = sql });
         if (syncColumn != null)
             Add("sync", "deltasync", "Only new or changed orders", new { IdColumn = syncColumn });
@@ -387,17 +390,18 @@ static async Task SetupAsync(IServiceProvider services, string cs, string direct
         }
     }
 
+    // Runs the scheduler days ahead, so it goes before the other scheduled workflows
+    await new ErpDemo(services, erp, inbound, exports, userId).SeedAsync(files.Id, mail.Id, templateIds["UBL despatch advice"]);
     await WorkflowAsync("UBL 2.1 invoice", invoiceSql, "UBL invoice", "INV-2025-09-00123");
     await WorkflowAsync("UBL 2.1 despatch advice", despatchSql, "UBL despatch advice", "DeliveryDate is required", check: despatchCheck);
-    await WorkflowAsync("General ledger XML", ledgerSql, "General ledger", "TXN001");
+    await WorkflowAsync("General ledger XML", ledgerSql, "General ledger", "TXN001", schedule: ("First of the month at 6", "0 6 1 * *"));
     await using var shop = await NoteStub.StartAsync();
     await WorkflowAsync("WooCommerce order confirmation", orderSql, "Order confirmation", "WOO-2025-00089", syncColumn: "order_number",
-        noteUrl: NoteStub.Url + "/wp-json/wc/v3/orders/{{ json.order_id }}/notes");
+        noteUrl: NoteStub.Url + "/wp-json/wc/v3/orders/{{ json.order_id }}/notes", schedule: ("Every hour", "0 * * * *"));
     if (!shop.Paths.SequenceEqual(["/wp-json/wc/v3/orders/89/notes"]))
         throw new InvalidOperationException($"Order notes went to {string.Join(", ", shop.Paths)}");
-    await WorkflowAsync(github["name"]!.GetValue<string>(), githubSql, "GitHub digest", "Missing order reference");
+    await WorkflowAsync(github["name"]!.GetValue<string>(), githubSql, "GitHub digest", "Missing order reference", schedule: ("Every Monday at 8", "0 8 * * 1"));
     await WorkflowAsync("Backup failure", alertSql, "Operations alert", "Backup Job Failed", "CRITICAL ERROR");
     await WorkflowAsync("Payment latency", alertSql, "Operations alert", "Latency Threshold Breached", "PERFORMANCE WARNING");
     await WorkflowAsync("Import with skipped rows", alertSql, "Operations alert", "Import Job Finished", "JOB COMPLETE");
-    await new ErpDemo(services, erp, inbound, exports, userId).SeedAsync(files.Id, mail.Id, templateIds["UBL despatch advice"]);
 }
