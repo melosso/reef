@@ -7,6 +7,7 @@ exports/
 !.github/
 !.identity/
 !.contrib/
+!.kb/
 .fake
 Source/Reef.Tests/bin/
 Source/Reef.Tests/obj/
@@ -14,6 +15,7 @@ Source/Reef.Tests/obj/
 !README.md
 !web.*.md
 !BUILD.md
+!.kb/**/*.md
 Source/Reef/wwwroot/app/
 Source/Reef.Web/node_modules/
 

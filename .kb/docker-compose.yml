@@ -1,0 +1,11 @@
+services:
+  reef_docs:
+    image: ghcr.io/hawkinslabdev/bark:latest
+    container_name: reef_docs
+    volumes:
+      - ./docs:/app/docs:z
+      - ./wwwroot/favicon.svg:/app/wwwroot/favicon.svg:z
+      - ./wwwroot/favicon.png:/app/wwwroot/favicon.png:z
+      - ./wwwroot/theme:/app/wwwroot/theme:z
+    ports:
+      - "5993:8080"

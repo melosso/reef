@@ -1,0 +1,30 @@
+{
+  "title": "Reef",
+  "titleTemplate": ":title · :siteName",
+  "description": "Low-code, API-first integration platform",
+  "lang": "en",
+  "brand": "Reef",
+  "brandImage": "/favicon.svg",
+  "favicon": "/favicon.png",
+  "lastUpdated": true,
+  "footer": "© {year} Melosso.com · Licensed under [EUPL 1.2](https://github.com/melosso/reef/blob/main/LICENSE). Built with [Bark](https://github.com/hawkinslabdev/bark/).",
+  "editLink": {
+    "pattern": "https://github.com/melosso/reef/edit/main/.kb/docs/:path",
+    "text": "Edit this page on GitHub"
+  },
+  "sidebar": {
+    "/guide/": [
+      {
+        "title": "Guide",
+        "collapsed": false,
+        "items": [
+          { "title": "Install", "path": "guide/install" },
+          { "title": "Get started", "path": "guide/getting-started" },
+          { "title": "Configuration", "path": "guide/configuration" },
+          { "title": "Migrations", "path": "guide/migrations" }
+        ]
+      }
+    ]
+  },
+  "socialLinks": [{ "icon": "github", "url": "https://github.com/melosso/reef", "title": "GitHub" }]
+}

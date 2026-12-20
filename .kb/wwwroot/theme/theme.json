@@ -1,0 +1,12 @@
+{
+  "primaryColor": "#0f766e",
+  "primaryColorDark": "#5eead4",
+  "accentLight": "#e6f2f1",
+  "accentLightDark": "#17383a",
+  "bgColor": "#ffffff",
+  "sidebarBg": "#fafafa",
+  "codeBg": "#f6f8fa",
+  "borderColor": "#e4e4e7",
+  "brandText": "Reef",
+  "darkMode": true
+}
