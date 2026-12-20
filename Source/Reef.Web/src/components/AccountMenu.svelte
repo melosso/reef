@@ -51,7 +51,7 @@
   <a class="item" href="{REPOSITORY}/releases" target="_blank" rel="noreferrer" onclick={() => menu.hidePopover()}>
     <Megaphone size={16} />What's new
   </a>
-  <a class="item" href="{REPOSITORY}#readme" target="_blank" rel="noreferrer" onclick={() => menu.hidePopover()}>
+  <a class="item" href="https://melosso.github.io/reef/guide/getting-started/" target="_blank" rel="noreferrer" onclick={() => menu.hidePopover()}>
     <CircleQuestionMark size={16} />Help
   </a>
   <hr />

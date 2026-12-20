@@ -7,5 +7,6 @@ services:
       - ./wwwroot/favicon.svg:/app/wwwroot/favicon.svg:z
       - ./wwwroot/favicon.png:/app/wwwroot/favicon.png:z
       - ./wwwroot/theme:/app/wwwroot/theme:z
+      - ./wwwroot/images:/app/wwwroot/images:z
     ports:
       - "5993:8080"

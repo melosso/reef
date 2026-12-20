@@ -19,7 +19,8 @@
         "collapsed": false,
         "items": [
           { "title": "Install", "path": "guide/install" },
-          { "title": "First workflow", "path": "guide/getting-started" }
+          { "title": "First workflow", "path": "guide/getting-started" },
+          { "title": "How Reef works", "path": "guide/how-it-works" }
         ]
       },
       {
