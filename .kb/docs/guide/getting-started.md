@@ -1,9 +1,9 @@
 ---
-title: Get started
+title: First workflow
 description: "Sign in to Reef and run the first workflow"
 ---
 
-# Get started
+# First workflow
 
 ## Sign in
 

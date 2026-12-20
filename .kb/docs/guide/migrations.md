@@ -16,11 +16,22 @@ To try a later release, use a separate installation with an empty database.
 1. Stop Reef and all other writers.
 2. [Back up](/guide/configuration#backup) the installation, including the v0.5.2 binary.
 3. Set the original `ENCRYPTION_KEY`.
-4. Run the command in the folder that contains the database:
+4. Run the command from the later release:
 
-```powershell
-.\Reef.exe migrate --from Reef.db --to Reef.new.db --dry-run
+::: code-group
+```sh [Docker]
+docker run --rm --volumes-from reef \
+  -e ENCRYPTION_KEY="$ENCRYPTION_KEY" \
+  ghcr.io/melosso/reef:latest dotnet Reef.dll migrate \
+  --from data/Reef.db --to data/Reef.new.db \
+  --keys .core --dry-run
 ```
+```powershell [Windows icon:windows]
+.\Reef.exe migrate --from C:\Reef\Reef.db --to C:\Reef\Reef.new.db --dry-run
+```
+:::
+
+In Docker, `reef` is the v0.5.2 container, stopped with `docker compose stop`. On Windows, `C:\Reef` is the v0.5.2 folder.
 
 The command reads a private copy, checks the schema, references and encrypted settings, and builds workflow previews. It writes no target database.
 

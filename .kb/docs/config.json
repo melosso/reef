@@ -15,11 +15,17 @@
   "sidebar": {
     "/guide/": [
       {
-        "title": "Guide",
+        "title": "Get started",
         "collapsed": false,
         "items": [
           { "title": "Install", "path": "guide/install" },
-          { "title": "Get started", "path": "guide/getting-started" },
+          { "title": "First workflow", "path": "guide/getting-started" }
+        ]
+      },
+      {
+        "title": "Operate",
+        "collapsed": false,
+        "items": [
           { "title": "Configuration", "path": "guide/configuration" },
           { "title": "Migrations", "path": "guide/migrations" }
         ]
