@@ -20,6 +20,7 @@ Source/Reef.Tests/obj/
 !web.*.md
 !BUILD.md
 !SECURITY.md
+!CONTRIBUTING.md
 !.kb/**/*.md
 Source/Reef/wwwroot/app/
 Source/Reef.Web/node_modules/
