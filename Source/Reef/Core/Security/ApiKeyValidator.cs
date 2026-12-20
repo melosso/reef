@@ -9,7 +9,7 @@ namespace Reef.Core.Security;
 
 public sealed class ApiKeyValidator(DatabaseConfig config, TimeProvider time)
 {
-    private const string KeyStart = "reef_ak_";
+    private const string KeyStart = "rf_";
     private static readonly TimeSpan LastUsedThrottle = TimeSpan.FromMinutes(1);
 
     public static (string Key, string KeyPrefix, string KeyHash) Generate()
@@ -43,12 +43,16 @@ public sealed class ApiKeyValidator(DatabaseConfig config, TimeProvider time)
         return key;
     }
 
-    public static bool CanWrite(string permissions)
+    public static bool CanWrite(string permissions) => HasPermission(permissions, "write");
+
+    public static bool IsMcpOnly(string permissions) => HasPermission(permissions, "mcp");
+
+    private static bool HasPermission(string permissions, string name)
     {
         try
         {
             using var json = JsonDocument.Parse(permissions);
-            return json.RootElement.TryGetProperty("write", out var write) && write.ValueKind == JsonValueKind.True;
+            return json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
         }
         catch (JsonException)
         {

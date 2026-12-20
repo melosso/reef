@@ -14,6 +14,7 @@ public class DuplicateNameApiTests(ReefApiFactory factory)
         { "/api/destinations", """{"name":"{name}","type":"Local","configurationJson":"{\"BasePath\":\"exports\"}"}""" },
         { "/api/templates", """{"name":"{name}","type":"ScribanTemplate","outputFormat":"JSON","template":"{}"}""" },
         { "/api/jobs", """{"name":"{name}","type":"Cleanup","scheduleType":"Manual","isEnabled":true}""" },
+        { "/api/admin/api-keys", """{"name":"{name}"}""" },
     };
 
     [Theory]

@@ -14,21 +14,33 @@ public sealed class ApiKeyAuthenticationHandler(
 {
     public const string SchemeName = "ApiKey";
     public const string Header = "X-Api-Key";
+    public const string McpPermissions = """{"mcp":true}""";
     private const string WriteClaim = "reef:write";
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        if (!Request.Headers.TryGetValue(Header, out var presented) || string.IsNullOrEmpty(presented))
-            return AuthenticateResult.NoResult();
+        var mcpRequest = Request.Path.StartsWithSegments("/mcp");
+        if (!Request.Headers.TryGetValue(Header, out var presented))
+        {
+            if (!mcpRequest || !System.Net.Http.Headers.AuthenticationHeaderValue.TryParse(Request.Headers.Authorization, out var authorization)
+                || !authorization.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase) || authorization.Parameter is null)
+                return AuthenticateResult.NoResult();
+            presented = authorization.Parameter;
+        }
 
         var key = await validator.ValidateAsync(presented.ToString());
         if (key is null)
             return AuthenticateResult.Fail("Invalid API key");
 
+        var mcp = ApiKeyValidator.IsMcpOnly(key.Permissions);
+        if (mcp != mcpRequest)
+            return AuthenticateResult.Fail("Key scope does not match endpoint");
+
         // The User role keeps admin endpoints and privileged settings out of reach
         var identity = new ClaimsIdentity(
         [
             new Claim(ClaimTypes.Name, $"apikey:{key.Name}"),
+            new Claim("reef:mcp", mcp ? "true" : "false"),
             new Claim(ClaimTypes.Role, "User"),
             new Claim(WriteClaim, ApiKeyValidator.CanWrite(key.Permissions) ? "true" : "false")
         ], SchemeName);

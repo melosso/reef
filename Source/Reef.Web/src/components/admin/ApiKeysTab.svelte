@@ -1,15 +1,17 @@
 <script lang="ts">
   import { unsavedChanges } from '../../lib/unsavedChanges.svelte';
-  import { Copy, Plus, Trash2 } from '@lucide/svelte';
+  import { Plus, RotateCw, Trash2 } from '@lucide/svelte';
+  import CreatedKey from './CreatedKey.svelte';
   import SortButton from '../SortButton.svelte';
   import { sorting } from '../../lib/sorting.svelte';
   import StatusMark from '../StatusMark.svelte';
+  import type { StatusKind } from '../StatusMark.svelte';
   import { api } from '../../lib/api';
   import type { ApiKey } from '../../models/ApiKey';
   import type { ApiKeyCreated } from '../../models/ApiKeyCreated';
   import { confirm } from '../../lib/confirm.svelte';
   import { formatDateTime, parseDate } from '../../lib/format';
-  import { copyText, notify } from '../../lib/notify';
+  import { notify } from '../../lib/notify';
   import { tooltip } from '../../lib/tooltip';
 
   let keys = $state<ApiKey[]>([]);
@@ -18,6 +20,7 @@
   let permissions = $state('{"read":true,"write":false}');
   let expiresAt = $state('');
   let created = $state('');
+  let createdTitle = $state('');
   const changes = unsavedChanges(() => [name, permissions, expiresAt]);
   let busy = $state(false);
 
@@ -49,7 +52,12 @@
     e.preventDefault();
     busy = true;
     try {
-      const r = await api.post<ApiKeyCreated>('/api/admin/api-keys', { name: name.trim(), permissions, expiresAt: expiresAt || null });
+      const r = await api.post<ApiKeyCreated>('/api/admin/api-keys', {
+        name: name.trim(),
+        permissions,
+        expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
+      });
+      createdTitle = 'API key created';
       created = r.apiKey;
       changes.markSaved();
       await load();
@@ -57,6 +65,27 @@
       notify.fail(err, 'apikey-create');
     } finally {
       busy = false;
+    }
+  }
+
+  async function rotate(k: ApiKey) {
+    if (
+      !(await confirm({
+        title: `Rotate ${k.name}?`,
+        message: 'The current key stops working immediately.',
+        confirm: 'Rotate key',
+        danger: true,
+      }))
+    )
+      return;
+    try {
+      const r = await api.post<ApiKeyCreated>(`/api/admin/api-keys/${k.id}/rotate`);
+      createdTitle = 'API key rotated';
+      created = r.apiKey;
+      dialog.showModal();
+      await load();
+    } catch (e) {
+      notify.fail(e);
     }
   }
 
@@ -80,11 +109,18 @@
   }
 
   const expired = (k: ApiKey) => !!k.expiresAt && (parseDate(k.expiresAt)?.getTime() ?? Infinity) < Date.now();
+  const STALE_AFTER = 7 * 24 * 60 * 60 * 1000;
+  function status(k: ApiKey): { label: string; kind: StatusKind } {
+    if (expired(k)) return { label: 'Expired', kind: 'off' };
+    if (k.isActive === false) return { label: 'Off', kind: 'off' };
+    const seen = parseDate(k.lastUsedAt ?? k.createdAt)?.getTime() ?? 0;
+    return Date.now() - seen > STALE_AFTER ? { label: 'Stale', kind: 'stale' } : { label: 'Active', kind: 'ok' };
+  }
   const sort = sorting('api-keys');
   const sorted = $derived(
     sort.apply(keys, {
       name: (r) => r.name,
-      status: (r) => (expired(r) ? 'Expired' : r.isActive === false ? 'Off' : 'Active'),
+      status: (r) => status(r).label,
       created: (r) => r.createdAt,
       expires: (r) => r.expiresAt,
       used: (r) => r.lastUsedAt,
@@ -101,13 +137,17 @@
   <table class="data">
     <thead>
       <tr>
-        <th aria-sort={sort.aria('name')}><SortButton {sort} key="name" label="Name" /></th><th aria-sort={sort.aria('status')}>
+        <th aria-sort={sort.aria('name')}><SortButton {sort} key="name" label="Name" /></th><th
+          class="state"
+          aria-sort={sort.aria('status')}
+        >
           <SortButton {sort} key="status" label="Status" />
-        </th><th aria-sort={sort.aria('created')}><SortButton {sort} key="created" label="Created" /></th><th
+        </th><th class="date" aria-sort={sort.aria('created')}><SortButton {sort} key="created" label="Created" /></th><th
+          class="date"
           aria-sort={sort.aria('expires')}
         >
           <SortButton {sort} key="expires" label="Expires" />
-        </th><th aria-sort={sort.aria('used')}><SortButton {sort} key="used" label="Last used" /></th><th>
+        </th><th class="date" aria-sort={sort.aria('used')}><SortButton {sort} key="used" label="Last used" /></th><th>
           <span class="sr">Actions</span>
         </th>
       </tr>
@@ -117,15 +157,21 @@
         <tr>
           <td class="strong">{k.name}</td>
           <td>
-            <StatusMark
-              kind={expired(k) || k.isActive === false ? 'off' : 'ok'}
-              label={expired(k) ? 'Expired' : k.isActive === false ? 'Off' : 'Active'}
-            />
+            <span {@attach tooltip(() => (status(k).kind === 'stale' ? 'Not used for 7 days' : null))}><StatusMark {...status(k)} /></span>
           </td>
-          <td>{formatDateTime(k.createdAt)}</td>
-          <td>{k.expiresAt ? formatDateTime(k.expiresAt) : 'Never'}</td>
-          <td>{k.lastUsedAt ? formatDateTime(k.lastUsedAt) : 'Never'}</td>
+          <td class="time">{formatDateTime(k.createdAt)}</td>
+          <td class="time">{k.expiresAt ? formatDateTime(k.expiresAt) : 'Never'}</td>
+          <td class="time">{k.lastUsedAt ? formatDateTime(k.lastUsedAt) : 'Never'}</td>
           <td class="actions">
+            {#if !expired(k)}<button
+                type="button"
+                class="btn ghost icon"
+                aria-label="Rotate {k.name}"
+                {@attach tooltip(() => 'Rotate')}
+                onclick={() => rotate(k)}
+              >
+                <RotateCw size={15} />
+              </button>{/if}
             <button
               type="button"
               class="btn ghost icon danger"
@@ -154,21 +200,7 @@
   aria-labelledby="key-title"
 >
   {#if created}
-    <div class="dbody fields">
-      <h2 id="key-title">API key created</h2>
-      <p class="muted">The key is displayed once. Store it in a password manager.</p>
-      <div class="key">
-        <strong class="secret">{created}</strong><button
-          type="button"
-          class="btn ghost icon"
-          aria-label="Copy API key"
-          onclick={() => copyText(created)}
-        >
-          <Copy size={14} />
-        </button>
-      </div>
-    </div>
-    <div class="dfoot"><button type="button" class="btn primary" onclick={() => dialog.close()}>Done</button></div>
+    <CreatedKey id="key-title" title={createdTitle} value={created} ondone={() => dialog.close()} />
   {:else}
     <form onsubmit={create}>
       <div class="dbody fields">
@@ -194,8 +226,11 @@
 </dialog>
 
 <style>
-  .secret {
-    overflow-wrap: anywhere;
+  .state {
+    width: 15%;
+  }
+  .date {
+    width: 18%;
   }
   .spacer {
     flex: 1;
@@ -213,15 +248,5 @@
     gap: 8px;
     padding: 12px 20px;
     border-top: 1px solid var(--line);
-  }
-  .key {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 12px;
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    word-break: break-all;
   }
 </style>

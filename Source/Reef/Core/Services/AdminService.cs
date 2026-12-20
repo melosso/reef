@@ -4,6 +4,7 @@ using Reef.Core.Database;
 
 using Dapper;
 using Microsoft.Data.Sqlite;
+using Reef.Core.Exceptions;
 using Reef.Core.Models;
 using Reef.Core.Security;
 using Reef.Core.Data;
@@ -140,7 +141,11 @@ public class AdminService
 
     private static readonly Dictionary<string, string> AuditSortColumns = new()
     {
-        ["time"] = "al.Timestamp", ["action"] = "al.Action", ["entity"] = "(al.EntityType || ' ' || COALESCE(w.Name, ''))", ["user"] = "al.PerformedBy", ["changes"] = "al.Changes"
+        ["time"] = "al.Timestamp",
+        ["action"] = "al.Action",
+        ["entity"] = "(al.EntityType || ' ' || COALESCE(w.Name, ''))",
+        ["user"] = "al.PerformedBy",
+        ["changes"] = "al.Changes"
     };
 
     /// <summary>
@@ -662,9 +667,10 @@ public class AdminService
             var (apiKeyValue, keyPrefix, keyHash) = ApiKeyValidator.Generate();
 
             // Insert API key
-            var keyId = await conn.QuerySingleAsync<int>(
+            var keyId = await conn.QuerySingleOrDefaultAsync<int?>(
                 @"INSERT INTO ApiKeys (Name, KeyPrefix, KeyHash, Permissions, ExpiresAt, IsActive, CreatedAt) 
-                  VALUES (@Name, @KeyPrefix, @KeyHash, @Permissions, @ExpiresAt, 1, @CreatedAt)
+                  SELECT @Name, @KeyPrefix, @KeyHash, @Permissions, @ExpiresAt, 1, @CreatedAt
+                  WHERE NOT EXISTS (SELECT 1 FROM ApiKeys WHERE Name = @Name)
                   RETURNING Id",
                 new
                 {
@@ -674,7 +680,7 @@ public class AdminService
                     Permissions = permissions,
                     ExpiresAt = expiresAt,
                     CreatedAt = DateTime.UtcNow
-                });
+                }) ?? throw new DuplicateNameException($"API key '{name}' already exists. Choose another name.");
 
             Log.Information("Created API key {Name} (ID: {KeyId})", name, keyId);
 
@@ -688,6 +694,29 @@ public class AdminService
             Log.Error(ex, "Error creating API key {Name}", name);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Replace the secret of an API key, returns null when the key does not exist
+    /// </summary>
+    public async Task<string?> RotateApiKeyAsync(int keyId)
+    {
+        await using var conn = new SqliteConnection(_connectionString);
+        var key = await conn.QuerySingleOrDefaultAsync<ApiKey>("SELECT * FROM ApiKeys WHERE Id = @keyId", new { keyId });
+        if (key is null)
+            return null;
+        if (key.ExpiresAt < DateTime.UtcNow)
+            throw new InvalidOperationException("This API key has expired. Create a new key.");
+
+        var (apiKeyValue, keyPrefix, keyHash) = ApiKeyValidator.Generate();
+        var rows = await conn.ExecuteAsync(
+            "UPDATE ApiKeys SET KeyPrefix = @keyPrefix, KeyHash = @keyHash, CreatedAt = @now, LastUsedAt = NULL WHERE Id = @keyId",
+            new { keyId, keyPrefix, keyHash, now = DateTime.UtcNow });
+        if (rows == 0)
+            return null;
+
+        Log.Information("Rotated API key {KeyId}", keyId);
+        return apiKeyValue;
     }
 
     /// <summary>

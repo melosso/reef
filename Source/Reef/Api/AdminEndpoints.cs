@@ -2,6 +2,7 @@
 // REST API endpoints for administration (Admin role only)
 
 using Microsoft.AspNetCore.Mvc;
+using Reef.Core.Exceptions;
 using Reef.Core.Models;
 using Reef.Core.Notifications;
 using Reef.Core.Services;
@@ -33,6 +34,7 @@ public static class AdminEndpoints
         group.MapDelete("/users/{id:ulid(Users)}", DeleteUser);
         group.MapGet("/api-keys", GetApiKeys);
         group.MapPost("/api-keys", CreateApiKey);
+        group.MapPost("/api-keys/{id:ulid(ApiKeys)}/rotate", RotateApiKey);
         group.MapDelete("/api-keys/{id:ulid(ApiKeys)}", RevokeApiKey);
         group.MapGet("/notifications", GetNotificationSettings);
         group.MapPost("/notifications", UpdateNotificationSettings);
@@ -1225,7 +1227,7 @@ public static class AdminEndpoints
 
             var createdBy = context.User.Identity?.Name ?? "Unknown";
             var (keyId, apiKeyValue) = await service.CreateApiKeyAsync(
-                request.Name,
+                request.Name.Trim(),
                 request.Permissions ?? "{}",
                 request.ExpiresAt);
 
@@ -1240,6 +1242,10 @@ public static class AdminEndpoints
                 message = "API key created successfully. Save the key - it won't be shown again!"
             });
         }
+        catch (DuplicateNameException ex)
+        {
+            return UniqueName.Conflict(ex);
+        }
         catch (InvalidOperationException ex)
         {
             Log.Warning(ex, "Invalid API key creation request");
@@ -1249,6 +1255,37 @@ public static class AdminEndpoints
         {
             Log.Error(ex, "Error creating API key");
             return Results.Problem("Error creating API key");
+        }
+    }
+
+    /// <summary>
+    /// POST /api/admin/api-keys/{id}/rotate - Replace the secret of an API key
+    /// </summary>
+    private static async Task<IResult> RotateApiKey(
+        int id,
+        HttpContext context,
+        [FromServices] AdminService service,
+        [FromServices] AuditService auditService)
+    {
+        if (!IsAdmin(context))
+            return Results.Forbid();
+
+        try
+        {
+            if (await service.RotateApiKeyAsync(id) is not { } apiKey)
+                return Results.NotFound();
+
+            await auditService.LogAsync("ApiKey", id, "Rotated", context.User.Identity?.Name ?? "Unknown", null, context);
+            return Results.Ok(new { apiKey });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Results.BadRequest(new { error = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Error rotating API key {Id}", id);
+            return Results.Problem("Error rotating API key");
         }
     }
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  export type StatusKind = 'ok' | 'err' | 'warn' | 'run' | 'idle' | 'on' | 'off';
+  export type StatusKind = 'ok' | 'err' | 'warn' | 'run' | 'idle' | 'on' | 'off' | 'stale';
 
   let { kind, label }: { kind: StatusKind; label?: string } = $props();
 </script>
@@ -14,6 +14,9 @@
       <circle cx="5" cy="5" r="3.5" stroke-dasharray="3 2" />
     {:else if kind === 'off'}
       <path d="M2 5h6" />
+    {:else if kind === 'stale'}
+      <circle cx="5" cy="5" r="3.5" />
+      <path d="M5 3v2l1.25 1" />
     {:else if kind === 'on'}
       <circle cx="5" cy="5" r="3" class="dot" />
     {:else if kind === 'idle'}
@@ -67,6 +70,9 @@
   .idle svg,
   .off svg {
     stroke: var(--muted);
+  }
+  .stale svg {
+    stroke: var(--ink);
   }
   .on svg {
     stroke: var(--ok);

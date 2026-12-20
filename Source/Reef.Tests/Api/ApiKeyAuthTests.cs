@@ -36,6 +36,31 @@ public class ApiKeyAuthTests(ReefApiFactory factory)
     }
 
     [Fact]
+    public async Task RotationReplacesTheSecretAndKeepsPermissions()
+    {
+        var admin = await factory.CreateAdminClientAsync();
+        var (id, old) = await CreateKeyAsync(admin, write: false);
+        (await KeyClient(old).GetAsync("/api/workflows", _ct)).EnsureSuccessStatusCode();
+
+        var rotated = await admin.PostAsync($"/api/admin/api-keys/{id}/rotate", null, _ct);
+        var key = (await rotated.Content.ReadFromJsonAsync<JsonObject>(_ct))!["apiKey"]!.GetValue<string>();
+
+        (await KeyClient(old).GetAsync("/api/workflows", _ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await KeyClient(key).GetAsync("/api/workflows", _ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await KeyClient(key).PostAsJsonAsync("/api/connections", new { name = "x" }, _ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task ExpiredKeyCannotBeRotated()
+    {
+        var admin = await factory.CreateAdminClientAsync();
+        var created = await admin.PostAsJsonAsync("/api/admin/api-keys", new { name = $"key {Guid.NewGuid():N}", expiresAt = DateTime.UtcNow.AddDays(-1) }, _ct);
+        var id = (await created.Content.ReadFromJsonAsync<JsonObject>(_ct))!["id"]!.GetValue<string>();
+
+        (await admin.PostAsync($"/api/admin/api-keys/{id}/rotate", null, _ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task ReadOnlyKeyCannotWrite()
     {
         var (_, key) = await CreateKeyAsync(await factory.CreateAdminClientAsync(), write: false);
@@ -56,6 +81,6 @@ public class ApiKeyAuthTests(ReefApiFactory factory)
     [Fact]
     public async Task UnknownKeyIsRejected()
     {
-        (await KeyClient("reef_ak_00000000_nope").GetAsync("/api/workflows", _ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await KeyClient("rf_00000000_nope").GetAsync("/api/workflows", _ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 }
