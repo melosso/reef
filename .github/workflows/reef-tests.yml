@@ -3,9 +3,9 @@ name: Tests
 on:
   push:
     branches: [main, "v*"]
-    paths: ["Source/**", ".github/workflows/reef-tests.yml"]
+    paths: ["Source/**", ".contrib/**", "Templates/**", ".github/workflows/reef-tests.yml"]
   pull_request:
-    paths: ["Source/**", ".github/workflows/**", "global.json", "Dockerfile"]
+    paths: ["Source/**", ".contrib/**", "Templates/**", ".github/workflows/**", "global.json", "Dockerfile"]
 
 jobs:
   test:
@@ -36,6 +36,9 @@ jobs:
       # Unit tests plus the SQL provider parity suite; the runner's Docker hosts SQL Server 2025, PostgreSQL 18 and MySQL 8.0 via Testcontainers
       - name: Test
         run: dotnet test Source/Reef.slnx --configuration Release --no-build --logger trx --results-directory TestResults
+
+      - name: Seed the demo
+        run: dotnet run --property:SkipWebBuild=true .contrib/SeedWorkflows.cs
 
       - name: Publish test results
         if: always()

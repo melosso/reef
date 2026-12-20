@@ -1,6 +1,8 @@
 #:project ../Source/Reef/Reef.csproj
 #:property TargetFramework=net11.0
 #:property PublishAot=false
+#:include ErpDemo.cs
+#:include NoteStub.cs
 
 using Dapper;
 using Microsoft.Data.Sqlite;
@@ -16,6 +18,7 @@ using Reef.Core.Workflows;
 using Reef.Core.Workflows.Engine;
 using Reef.Core.Workflows.Models;
 using Reef.Helpers;
+using System.Net.NetworkInformation;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -33,62 +36,114 @@ var folder = Directory.CreateDirectory(Path.Combine(root, "data", "demo")).FullN
 var database = Path.Combine(folder, "Reef.db");
 var staging = Path.Combine(folder, $"seed-{Guid.NewGuid():N}.db");
 var exports = Path.Combine(folder, "exports");
+var erp = Path.Combine(folder, "Erp.db");
+var erpBackup = staging + ".erp";
+var inbound = Directory.CreateDirectory(Path.Combine(folder, "inbound")).FullName;
 const int demoId = DevelopmentDemo.ApplicationId;
-using var demoLock = new FileStream(Path.Combine(folder, ".seed.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+const int ServerPort = 8085;
 
+FileStream demoLock;
 try
 {
-    if (File.Exists(database))
-    {
-        await using var old = new SqliteConnection(ConnectionString(database));
-        await old.OpenAsync();
-        if (await old.ExecuteScalarAsync<int>("PRAGMA application_id") != demoId)
-            throw new InvalidOperationException($"Refusing to replace an unrelated database at {database}.");
-    }
-
-    if (File.Exists(database + "-wal") || File.Exists(database + "-shm"))
-        throw new InvalidOperationException("Stop the demo server before rebuilding the database.");
-
-    var config = new ConfigurationManager { ["Reef:ExportsPath"] = exports };
-    ExportRoot.Configure(config);
-    var connectionString = ConnectionString(staging);
-    var encryption = new EncryptionService(folder, exactRoot: true);
-    var services = new ServiceCollection();
-    services.AddSingleton<IConfiguration>(config);
-    services.AddSingleton(new PublicIdMap(connectionString));
-    Reef.Program.RegisterServices(services, config, encryption, connectionString);
-    await using (var provider = services.BuildServiceProvider())
-    await using (var scope = provider.CreateAsyncScope())
-    {
-        await SetupAsync(scope.ServiceProvider, connectionString, Path.Combine(root, "Templates"), exports);
-    }
-    await using (var db = new SqliteConnection(connectionString))
-    {
-        await db.OpenAsync();
-        await db.ExecuteAsync($"PRAGMA application_id = {demoId}");
-        await db.ExecuteAsync("PRAGMA journal_mode = DELETE");
-    }
-    File.Move(staging, database, overwrite: true);
-    Console.WriteLine($"Verified seven workflows in {database}");
-    Console.WriteLine($"XML exports and captured mail are in {exports}");
+    demoLock = new FileStream(Path.Combine(folder, ".seed.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 }
-finally
+catch (IOException)
 {
-    File.Delete(staging);
+    return Refuse("This script is already running.");
 }
+using var held = demoLock;
+
+// A server started without this script does not hold the lock
+var busy = IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select(e => e.Port).Intersect([ServerPort, NoteStub.Port]).ToList();
+if (busy.Count > 0)
+    return Refuse($"Port {string.Join(" and ", busy)} is in use. Stop the demo server first.");
+foreach (var path in new[] { database, erp }.Where(File.Exists))
+{
+    await using var old = new SqliteConnection(ConnectionString(path));
+    await old.OpenAsync();
+    if (await old.ExecuteScalarAsync<int>("PRAGMA application_id") != demoId)
+        return Refuse($"{path} is not a demo database.");
+}
+// Opening it above already cleaned up after a killed server, so these files mean it is in use
+if (new[] { database, erp }.Any(path => File.Exists(path + "-wal") || File.Exists(path + "-shm")))
+    return Refuse("The demo database is open. Stop the demo server first.");
+
+// Leftovers mean a seed was killed halfway, so the data is not trusted
+var leftovers = Directory.GetFiles(folder, "seed-*");
+if (args is [] || leftovers.Length > 0 || !File.Exists(database) || !File.Exists(erp))
+    await SeedAsync();
+else
+    Console.WriteLine($"Keeping the data in {database}. Run without --serve to reset it.");
 
 if (args is ["--serve"])
 {
+    await using var shop = await NoteStub.StartAsync();
     Environment.SetEnvironmentVariable("DOTNET_ENVIRONMENT", "Development");
     Environment.SetEnvironmentVariable("REEF_DEMO_DIRECTORY", folder);
-    Environment.SetEnvironmentVariable("REEF_LISTEN_PORT", "8085");
+    Environment.SetEnvironmentVariable("REEF_LISTEN_PORT", $"{ServerPort}");
     Environment.SetEnvironmentVariable("REEF_EXPORTS_PATH", exports);
     Environment.SetEnvironmentVariable("REEF_DATABASE_PATH", database);
     Environment.SetEnvironmentVariable("Serilog__WriteTo__0__Args__path", Path.Combine(folder, "log", "reef-.log"));
-    await Reef.Program.Main(["--urls=http://127.0.0.1:8085", $"--ConnectionStrings:Reef={ConnectionString(database)}",
+    await Reef.Program.Main([$"--urls=http://127.0.0.1:{ServerPort}", $"--ConnectionStrings:Reef={ConnectionString(database)}",
         $"--webroot={Path.Combine(root, "Source", "Reef", "wwwroot")}"]);
 }
 return 0;
+
+static int Refuse(string reason)
+{
+    Console.Error.WriteLine($"{reason} Nothing was changed.");
+    return 1;
+}
+
+async Task SeedAsync()
+{
+    var done = false;
+    await File.WriteAllBytesAsync(staging, []);
+    foreach (var leftover in leftovers)
+        File.Delete(leftover);
+    try
+    {
+        // The connection holds the final path, so the old ERP moves aside until every check passes
+        if (File.Exists(erp))
+            File.Move(erp, erpBackup);
+        await ErpDemo.CreateDatabaseAsync(ConnectionString(erp), demoId);
+
+        var config = new ConfigurationManager { ["Reef:ExportsPath"] = exports };
+        ExportRoot.Configure(config);
+        var connectionString = ConnectionString(staging);
+        var encryption = new EncryptionService(folder, exactRoot: true);
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(config);
+        services.AddSingleton(new PublicIdMap(connectionString));
+        Reef.Program.RegisterServices(services, config, encryption, connectionString);
+        await using (var provider = services.BuildServiceProvider())
+        await using (var scope = provider.CreateAsyncScope())
+        {
+            await SetupAsync(scope.ServiceProvider, connectionString, Path.Combine(root, "Templates"), exports, ConnectionString(erp), inbound);
+        }
+        await using (var db = new SqliteConnection(connectionString))
+        {
+            await db.OpenAsync();
+            await db.ExecuteAsync($"PRAGMA application_id = {demoId}");
+            await db.ExecuteAsync("PRAGMA journal_mode = DELETE");
+        }
+        File.Move(staging, database, overwrite: true);
+        done = true;
+        Console.WriteLine($"Verified 11 workflows in {database}");
+        Console.WriteLine($"XML exports and captured mail are in {exports}");
+    }
+    finally
+    {
+        if (!done)
+        {
+            File.Delete(erp);
+            if (File.Exists(erpBackup))
+                File.Move(erpBackup, erp);
+        }
+        File.Delete(erpBackup);
+        File.Delete(staging);
+    }
+}
 
 static string RootDirectory([CallerFilePath] string source = "") =>
     Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, ".."));
@@ -120,7 +175,7 @@ static async Task<int> CreateDatabaseAsync(IServiceProvider services, string cs)
     return userId;
 }
 
-static async Task SetupAsync(IServiceProvider services, string cs, string directory, string exports)
+static async Task SetupAsync(IServiceProvider services, string cs, string directory, string exports, string erp, string inbound)
 {
     var userId = await CreateDatabaseAsync(services, cs);
     string Read(string file) => File.ReadAllText(Path.Combine(directory, file));
@@ -138,10 +193,20 @@ static async Task SetupAsync(IServiceProvider services, string cs, string direct
 
     const string invoice = "ERP_Example_-_Invoice_UBL_2.1_ScribanTemplate";
     const string ledger = "Accounting_Example_-_GL_Export_XML.ScribanTemplate";
+    const string despatch = "ERP_Example_-_Despatch_Advice_UBL_2.1_ScribanTemplate";
     const string order = "WooCommerce_-_Email_Order_Confirmation.ScribanTemplate";
     const string alerts = "Email_-_System_Error_Notification.ScribanTemplate";
     var github = JsonNode.Parse(Read("Workflow_-_GitHub_Open_Issues_Digest.Workflow.json"))!;
     var invoiceSql = Sql(invoice);
+    // Never valid, the demo shows where a run stops
+    var despatchSql = Sql(despatch).Replace("FORMAT(GETDATE(), 'HH:mm:ss')", "time('now')").Replace("AS despatch_id,", "AS despatch_id, '' AS delivery_date,");
+    const string despatchCheck = """
+        CREATE TEMP TABLE DespatchAdvice (
+          ID TEXT CONSTRAINT "ID is required" CHECK (ID <> ''),
+          DeliveryDate TEXT CONSTRAINT "DeliveryDate is required" CHECK (DeliveryDate <> '')
+        );
+        INSERT INTO DespatchAdvice VALUES ({{ json.despatch_id }}, {{ json.delivery_date }});
+        """;
     var ledgerSql = Sql(ledger).ReplaceLineEndings(" ").Replace("AS period_name", "AS export_period")
         .Replace("12 AS total_accounts", "2 AS total_accounts");
     // Fixed dates, so Smart Sync sees the same order on every run
@@ -183,6 +248,7 @@ static async Task SetupAsync(IServiceProvider services, string cs, string direct
     var templates = new Dictionary<string, (string Format, string Body)>
     {
         ["UBL invoice"] = ("XML", Read(invoice + ".xml")),
+        ["UBL despatch advice"] = ("XML", Read(despatch + ".xml")),
         ["General ledger"] = ("XML", Read(ledger + ".xml")),
         ["Order confirmation"] = ("HTML", Read(order + ".html")),
         ["GitHub digest"] = ("HTML", Read("Email_-_GitHub_Open_Issues_Digest.ScribanTemplate.html")),
@@ -227,7 +293,7 @@ static async Task SetupAsync(IServiceProvider services, string cs, string direct
     var engine = services.GetRequiredService<WorkflowEngine>();
     var inbox = Directory.CreateDirectory(Path.Combine(exports, "mail")).FullName;
 
-    async Task WorkflowAsync(string name, string sql, string template, string expected, string? severity = null, string? syncColumn = null, string? noteUrl = null)
+    async Task WorkflowAsync(string name, string sql, string template, string expected, string? severity = null, string? syncColumn = null, string? noteUrl = null, string? check = null)
     {
         var workflow = new WorkflowDocument { Name = name };
         void Add(string id, string type, string label, object config)
@@ -258,6 +324,9 @@ static async Task SetupAsync(IServiceProvider services, string cs, string direct
         if (severity != null)
             Add("filter", "if", "Select alert", new { Column = "severity_level", Operator = "equals", Value = severity });
 
+        if (check != null)
+            Add("check", "command", "Check required fields", new { Runs = "Query", ConnectionId = connection, Command = check, RunPerRow = true });
+
         var email = templates[template].Format == "HTML";
         if (email)
         {
@@ -283,6 +352,13 @@ static async Task SetupAsync(IServiceProvider services, string cs, string direct
         var output = email ? inbox : exports;
         var before = Directory.GetFiles(output);
         var run = await engine.RunAsync(saved.Id!.Value, null);
+        if (check != null)
+        {
+            if (run.Status != WorkflowRunStatus.Failed || run.Nodes[^1].NodeId != "check" || run.ErrorMessage?.Contains(expected) != true)
+                throw new InvalidOperationException($"{name} must fail on {expected}. {run.ErrorMessage}");
+            Console.WriteLine($"{name} failed as intended. {run.ErrorMessage}");
+            return;
+        }
         if (run.Status != WorkflowRunStatus.Success || run.Nodes.Any(n => n.Status != WorkflowRunStatus.Success))
             throw new InvalidOperationException($"{name} failed. {run.ErrorMessage}");
         var result = Directory.GetFiles(output).Except(before).Single();
@@ -297,7 +373,11 @@ static async Task SetupAsync(IServiceProvider services, string cs, string direct
             throw new InvalidDataException($"Missing {expected} in {result}");
         Console.WriteLine($"{name} saved {Path.GetFileName(result)}");
         if (run.Nodes.SingleOrDefault(n => n.NodeId == "note") is { } note)
-            Console.WriteLine(note.ErrorMessage is { } problem ? $"Order note was not delivered. {problem}" : $"Order note posted to {new Uri(noteUrl!).Host}");
+        {
+            if (note.ErrorMessage is { } problem)
+                throw new InvalidOperationException($"Order note was not delivered. {problem}");
+            Console.WriteLine("Order note posted to the local stub");
+        }
         if (syncColumn != null)
         {
             var again = await engine.RunAsync(saved.Id!.Value, null);
@@ -307,11 +387,16 @@ static async Task SetupAsync(IServiceProvider services, string cs, string direct
     }
 
     await WorkflowAsync("UBL 2.1 invoice", invoiceSql, "UBL invoice", "INV-2025-09-00123");
+    await WorkflowAsync("UBL 2.1 despatch advice", despatchSql, "UBL despatch advice", "DeliveryDate is required", check: despatchCheck);
     await WorkflowAsync("General ledger XML", ledgerSql, "General ledger", "TXN001");
+    await using var shop = await NoteStub.StartAsync();
     await WorkflowAsync("WooCommerce order confirmation", orderSql, "Order confirmation", "WOO-2025-00089", syncColumn: "order_number",
-        noteUrl: "https://httpbin.org/anything/wp-json/wc/v3/orders/{{ json.order_id }}/notes");
+        noteUrl: NoteStub.Url + "/wp-json/wc/v3/orders/{{ json.order_id }}/notes");
+    if (!shop.Paths.SequenceEqual(["/wp-json/wc/v3/orders/89/notes"]))
+        throw new InvalidOperationException($"Order notes went to {string.Join(", ", shop.Paths)}");
     await WorkflowAsync(github["name"]!.GetValue<string>(), githubSql, "GitHub digest", "Missing order reference");
     await WorkflowAsync("Backup failure", alertSql, "Operations alert", "Backup Job Failed", "CRITICAL ERROR");
     await WorkflowAsync("Payment latency", alertSql, "Operations alert", "Latency Threshold Breached", "PERFORMANCE WARNING");
     await WorkflowAsync("Import with skipped rows", alertSql, "Operations alert", "Import Job Finished", "JOB COMPLETE");
+    await new ErpDemo(services, erp, inbound, exports, userId).SeedAsync(files.Id, mail.Id, templateIds["UBL despatch advice"]);
 }
