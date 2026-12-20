@@ -1,6 +1,9 @@
 **/node_modules
 **/bin
 **/obj
+**/.env
+**/.env.*
+**/.core
 Source/Reef/wwwroot/app
 .claude
 TestResults

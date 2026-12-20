@@ -11,6 +11,9 @@ exports/
 .fake
 Source/Reef.Tests/bin/
 Source/Reef.Tests/obj/
+.env
+.env.*
+!.env.example
 *.md
 !README.md
 !Source/Reef/Core/Mcp/Skills/reef-workflows/SKILL.md

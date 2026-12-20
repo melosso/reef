@@ -22,6 +22,12 @@ Settings are read from environment variables and from the `Reef` section in `app
 
 Every other setting follows the same pattern: `Jwt:ExpirationMinutes` is `JWT_EXPIRATION_MINUTES`. Lists are comma separated. A `REEF_` prefix takes precedence over the short name.
 
+## The .env file
+
+Reef reads `.env` from its own folder, or from the folder it is started in. Copy `.env.example` to `.env` to begin. Environment variables take precedence over the file.
+
+Keep `.env` out of version control and limit access with `chmod 600 .env`. Workflows cannot read `.env` files or the `.core` folder as a source.
+
 ## Reverse proxy
 
 Set `CORS_ORIGIN` to the public URL, like `https://reef.example.com`. If the URL is missing, sign-in fails with `Invalid request origin`.

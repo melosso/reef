@@ -69,6 +69,9 @@ foreach (var path in new[] { database, erp }.Where(File.Exists))
 if (new[] { database, erp }.Any(path => File.Exists(path + "-wal") || File.Exists(path + "-shm")))
     return Refuse("The demo database is open. Stop the demo server first.");
 
+// Reef reads the same file, so the demo keys must use its encryption key
+EnvFile.Load(root);
+
 // Leftovers mean a seed was killed halfway, so the data is not trusted
 var leftovers = Directory.GetFiles(folder, "seed-*");
 if (args is [] || leftovers.Length > 0 || !File.Exists(database) || !File.Exists(erp))

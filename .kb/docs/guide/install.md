@@ -10,10 +10,10 @@ description: "Install Reef with Docker or on Windows Server"
 
 ## Docker
 
-Generate the encryption key. Docker Compose reads `.env` at startup:
+Generate the encryption key. Docker Compose passes every setting in `.env` to Reef:
 
 ```bash
-if [ -f .env ]; then echo ".env already exists. Aborting."; else echo "ENCRYPTION_KEY=$(openssl rand -base64 48 | tr -d '\n')" > .env; fi
+if [ -f .env ]; then echo ".env already exists. Aborting."; else echo "ENCRYPTION_KEY=$(openssl rand -base64 48 | tr -d '\n')" > .env && chmod 600 .env; fi
 ```
 
 Create `docker-compose.yml`:
@@ -30,8 +30,8 @@ services:
       - reef_logs:/app/log
       - reef_db:/app/data
       - ./exports:/app/exports
+    env_file: .env
     environment:
-      - ENCRYPTION_KEY=${ENCRYPTION_KEY}
       - DATABASE_PATH=/app/data/Reef.db
 
 volumes:

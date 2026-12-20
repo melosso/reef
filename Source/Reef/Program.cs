@@ -33,13 +33,15 @@ public partial class Program
         SqlMapper.AddTypeHandler(new TimeSpanHandler());
         SqlMapper.AddTypeHandler(new NullableTimeSpanHandler());
 
+        var launchDirectory = Environment.CurrentDirectory;
+        var envFile = EnvFile.Load(launchDirectory);
+
         if (args is [var command, ..] && command.Equals("migrate", StringComparison.OrdinalIgnoreCase))
         {
             Environment.ExitCode = await Legacy.Import.MigrationCli.RunAsync(args[1..]);
             return;
         }
 
-        var launchDirectory = Environment.CurrentDirectory;
         var environment = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
             ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production";
         Environment.CurrentDirectory = AppContext.BaseDirectory;
@@ -111,6 +113,8 @@ public partial class Program
         Log.Logger = loggerConfig.CreateLogger();
 
         StartupLogHelper.LogApplicationBanner();
+        if (envFile is not null)
+            Log.Information("Loaded settings from {Path}", envFile);
 
         try
         {

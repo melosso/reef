@@ -16,7 +16,6 @@ public class ReefApiFactory : WebApplicationFactory<Reef.Program>
     public ReefApiFactory()
     {
         Environment.SetEnvironmentVariable("DATABASE_PATH", Path.Combine(DataFolder, "Reef.db"));
-        Environment.SetEnvironmentVariable("ENCRYPTION_KEY", "ReefApiTestsEncryptionKey0123456789");
         // a log of its own so a parallel test run cannot hold the file
         Environment.SetEnvironmentVariable("Serilog__WriteTo__0__Args__path", Path.Combine(DataFolder, "log", "reef-.log"));
     }

@@ -117,11 +117,13 @@ public static partial class EnvAliases
             : (Normalize(name), Rank.Bare);
     }
 
+    internal static string SettingName(string name) => Classify(name)?.Normalized ?? name;
+
     private static string Normalize(string name) => name.Replace("_", "").ToLowerInvariant() is var key && key == "corsorigin" ? "allowedorigins" : key;
 
     private static bool IsLegacy(string name) => name.StartsWith(LegacyPrefix, StringComparison.OrdinalIgnoreCase);
 
-    private static Dictionary<string, string> ReadEnvironment() =>
+    internal static Dictionary<string, string> ReadEnvironment() =>
         Environment.GetEnvironmentVariables().Cast<DictionaryEntry>()
             .ToDictionary(e => (string)e.Key, e => e.Value as string ?? "", StringComparer.Ordinal);
 
