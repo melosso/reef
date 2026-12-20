@@ -10,6 +10,21 @@ public static class SafePath
         || (!Path.IsPathRooted(path) && !path.StartsWith('~')
             && !path.Split('/', '\\').Any(segment => segment == ".."));
 
+    /// <summary>
+    /// True for .env files, the .core folder and process details, which expose the keys of Reef.
+    /// </summary>
+    public static bool HoldsSecrets(string path)
+    {
+        var full = Path.GetFullPath(path);
+        if (File.Exists(full) && File.ResolveLinkTarget(full, returnFinalTarget: true) is { } target)
+            full = target.FullName;
+        var name = Path.GetFileName(full);
+        return name.Equals(".env", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith(".env.", StringComparison.OrdinalIgnoreCase)
+            || full.Split('/', '\\').Contains(".core", StringComparer.OrdinalIgnoreCase)
+            || (OperatingSystem.IsLinux() && full.StartsWith("/proc/", StringComparison.Ordinal));
+    }
+
     public static void EnsureContainedRelative(string? path, string what)
     {
         if (!IsContainedRelative(path))

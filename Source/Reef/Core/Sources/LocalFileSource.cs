@@ -1,4 +1,5 @@
 using Reef.Core.Models;
+using Reef.Helpers;
 using Serilog;
 
 namespace Reef.Core.Sources;
@@ -19,6 +20,9 @@ public class LocalFileSource : IImportSource
         foreach (var path in files)
         {
             ct.ThrowIfCancellationRequested();
+
+            if (SafePath.HoldsSecrets(path))
+                throw new InvalidOperationException($"{Path.GetFileName(path)} holds secrets and cannot be used as a source.");
 
             if (!File.Exists(path))
             {
@@ -148,7 +152,7 @@ public class LocalFileSource : IImportSource
         }
 
         var pattern = string.IsNullOrWhiteSpace(options.SourceFilePattern) ? "*" : options.SourceFilePattern;
-        var matches = Directory.GetFiles(basePath, pattern, SearchOption.TopDirectoryOnly);
+        var matches = Directory.GetFiles(basePath, pattern, SearchOption.TopDirectoryOnly).Where(p => !SafePath.HoldsSecrets(p)).ToArray();
 
         if (matches.Length == 0)
         {
