@@ -54,7 +54,7 @@ export function stepTitle(workflow: Workflow, node: Workflow['nodes'][number], l
 
 export const GROUPS = ['Triggers', 'Sources', 'Transform', 'Flow', 'Deliver', 'Hooks'];
 
-// n8n names the first output success once a step has an error output
+// The first output is called success once a step has an error output
 export const portLabel = (port: string): string => (port === 'main' ? 'success' : port);
 
 export function outputsOf(def: WorkflowNodeDefinition, config: Record<string, unknown>): string[] {
@@ -63,6 +63,22 @@ export function outputsOf(def: WorkflowNodeDefinition, config: Record<string, un
   const cases = Array.isArray(config.Cases) ? (config.Cases as Record<string, unknown>[]) : [];
   const values = cases.map((c) => textOf(c.Value)).filter((v) => v.length > 0);
   return [...new Set(values), 'fallback'];
+}
+
+// Target endpoint for a toolbar step, or null if multiple ends remain open.
+export function openEnd(
+  workflow: Workflow,
+  definition: (type: string) => WorkflowNodeDefinition | undefined,
+  selected: string | null,
+): { node: string; port: string } | null {
+  const ends = workflow.nodes.flatMap((n) => {
+    const def = definition(n.type);
+    const ports = def ? outputsOf(def, n.config).filter((p) => p !== 'error') : [];
+    return ports
+      .filter((port) => !workflow.edges.some((e) => e.from === n.id && e.fromPort === port))
+      .map((port) => ({ node: n.id, port }));
+  });
+  return ends.find((e) => e.node === selected) ?? (ends.length === 1 ? ends[0] : null);
 }
 
 export function nextId(type: string, workflow: Workflow): string {

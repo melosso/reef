@@ -8,7 +8,7 @@ using static Reef.Tests.Api.TestWorkflows;
 
 namespace Reef.Tests.Api;
 
-// Runs the release workflow of an n8n user against a fake GitHub: never error, split out, wait and errors per row
+// Runs a release download workflow against a fake GitHub: never error, split out, wait and errors per row
 [Collection(ApiCollection.Name)]
 public class ReleaseDownloadWorkflowTests(ReefApiFactory factory)
 {

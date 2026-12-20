@@ -4,18 +4,17 @@ using static Reef.Tests.Api.TestWorkflows;
 
 namespace Reef.Tests.Api;
 
-// Engine cases ported from the n8n playwright workflows and engine parity fixtures
 [Collection(ApiCollection.Name)]
-public class N8nParityTests(ReefApiFactory factory)
+public class WorkflowBranchingTests(ReefApiFactory factory)
 {
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
 
     private async Task<(HttpClient Client, string ConnectionId)> SetupAsync()
     {
         var client = await factory.CreateAdminClientAsync();
-        var db = Path.Combine(factory.DataFolder, $"parity-{Guid.NewGuid():N}.db");
+        var db = Path.Combine(factory.DataFolder, $"branching-{Guid.NewGuid():N}.db");
         var connectionId = await EmailProfiles.IdOfAsync(await client.PostAsJsonAsync("/api/connections",
-            new { name = $"Parity {Guid.NewGuid():N}", type = "Sqlite", connectionString = $"Data Source={db}", isActive = true, hash = "" }, _ct));
+            new { name = $"Branching {Guid.NewGuid():N}", type = "Sqlite", connectionString = $"Data Source={db}", isActive = true, hash = "" }, _ct));
         return (client, connectionId);
     }
 
@@ -26,7 +25,7 @@ public class N8nParityTests(ReefApiFactory factory)
 
     private async Task<JsonObject> RunAsync(HttpClient client, JsonArray nodes, JsonArray edges)
     {
-        var id = await EmailProfiles.IdOfAsync(await client.PostAsJsonAsync("/api/workflows", new JsonObject { ["name"] = $"Parity {Guid.NewGuid():N}", ["nodes"] = nodes, ["edges"] = edges }, _ct));
+        var id = await EmailProfiles.IdOfAsync(await client.PostAsJsonAsync("/api/workflows", new JsonObject { ["name"] = $"Branching {Guid.NewGuid():N}", ["nodes"] = nodes, ["edges"] = edges }, _ct));
         return await TestWorkflows.RunAsync(client, id);
     }
 
@@ -36,7 +35,7 @@ public class N8nParityTests(ReefApiFactory factory)
     private static JsonArray Items(JsonObject nodeRun) =>
         JsonNode.Parse(nodeRun["outputSampleJson"]!.GetValue<string>())!["main"]!["items"]!.AsArray();
 
-    // Same_slot_convergence.json: both if branches feed one input, every row reaches the end once
+    // Both if branches feed one input, every row reaches the end once
     [Theory]
     [InlineData("SELECT 1 AS n UNION ALL SELECT 2", 1, 1)]
     [InlineData("SELECT 2 AS n", 1, 0)]
@@ -59,7 +58,7 @@ public class N8nParityTests(ReefApiFactory factory)
             .Should().BeEquivalentTo(seed.Contains("SELECT 1") ? [2, 1] : new[] { 2 });
     }
 
-    // hand-written.ts "if into merge": append keeps input 1 rows before input 2 rows
+    // Append keeps input 1 rows before input 2 rows
     [Fact]
     public async Task IfIntoMergeAppendsTheTrueBranchBeforeTheFalseBranch()
     {
@@ -79,7 +78,7 @@ public class N8nParityTests(ReefApiFactory factory)
         joined.Select(i => i!.AsObject().First().Key + i.AsObject().First().Value).Should().Equal("big2", "big3", "small0");
     }
 
-    // hand-written.ts "reference to a node that does not exist": the step fails with the reason and later steps never run
+    // The step fails with the reason and later steps never run
     [Fact]
     public async Task ExpressionThatReadsAMissingNodeFailsTheStepAndStopsTheRun()
     {
@@ -98,7 +97,7 @@ public class N8nParityTests(ReefApiFactory factory)
         Runs(run, "after").Should().OnlyContain(r => r["status"]!.GetValue<string>() != "Success");
     }
 
-    // hand-written.ts "reference across a merge to the other branch": a later step reads an earlier branch by node id
+    // A later step reads an earlier branch by node id
     [Fact]
     public async Task StepAfterAMergeReadsAValueFromOneBranchByNodeId()
     {

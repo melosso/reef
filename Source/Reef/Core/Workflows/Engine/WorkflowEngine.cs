@@ -121,7 +121,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                     Push(pending, Deliver(graph, node.Id, latest[node.Id], waiting));
                     continue;
                 }
-                // A step that is off hands its rows to its first output, like n8n
+                // A step that is off hands its rows to its first output
                 if (node.Disabled && node.Id != state.TriggerNodeId)
                 {
                     var through = WorkflowItems.Combine(inputs.Values);

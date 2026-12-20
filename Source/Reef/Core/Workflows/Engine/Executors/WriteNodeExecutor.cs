@@ -27,7 +27,7 @@ public class WriteNodeExecutor(ConnectionService connections, DatabaseImportTarg
             UpsertKeyColumns = [.. NodeConfig.Text(config, "KeyColumns").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)],
             CommandTimeoutSeconds = Number(config, "TimeoutSeconds", 120),
             BatchSize = Number(config, "BatchSize", 500),
-            TargetFilePath = filePath.Length == 0 ? null : FileNames.Generate(filePath, context.Workflow.Name, format.ToLowerInvariant(), context.ExecutionId),
+            TargetFilePath = filePath.Length == 0 ? null : FileNames.Generate(filePath, context.Workflow.Name, format.ToLowerInvariant()),
             TargetFormat = format,
             TargetWriteMode = NodeConfig.Text(config, "ExistingFile") is { Length: > 0 } mode ? mode : "Overwrite"
         };

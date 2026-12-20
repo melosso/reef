@@ -6,7 +6,7 @@ using Reef.Core.Workflows.Models;
 
 namespace Reef.Core.Workflows.Engine;
 
-// Response formats follow the n8n http request node, the raw file always moves on
+// The raw file always moves on
 public static class ResponseItems
 {
     public const string Json = "Json";

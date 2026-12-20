@@ -39,7 +39,7 @@ Select **New workflow** and name it `Task list`. It starts with one step, **Manu
 ![The Destination step with Local Exports, the CSV format and the file name tasks.csv](/images/first-destination.webp)
 
 > [!TIP]
-> The **+** next to a step connects the new step for you. A step from the **Add step** button starts unconnected, and steps without a connection do not run.
+> Steps run only when a line connects them. The **+** next to a step draws that line for you. To draw one yourself, drag from the dot on the right of a step to the next step.
 
 ## 5. Run it
 

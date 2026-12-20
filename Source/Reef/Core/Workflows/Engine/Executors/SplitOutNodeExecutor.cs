@@ -4,7 +4,6 @@ using Reef.Core.Workflows.Models;
 
 namespace Reef.Core.Workflows.Engine.Executors;
 
-// Follows the n8n split out node
 public class SplitOutNodeExecutor : INodeExecutor
 {
     public IReadOnlyCollection<string> Types { get; } = ["splitout"];

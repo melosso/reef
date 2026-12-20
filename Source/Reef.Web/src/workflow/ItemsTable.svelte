@@ -55,8 +55,9 @@
       {#if !sample.total && sample.files.length && fileMode === 'list'}
         {sample.files.length} {sample.files.length === 1 ? 'file' : 'files'}
       {:else}
-        {#if sample.total > sample.items.length}First <span class="num">{sample.items.length}</span> of
-        {/if}<span class="num">{sample.total}</span>
+        {#if sample.total > sample.items.length}First <span class="num">{sample.items.length}</span> of&nbsp;{/if}<span class="num">
+          {sample.total}
+        </span>
         {sample.total === 1 ? 'row' : 'rows'}{action && !groups ? ` ${action}` : ''}{#if sample.files.length && fileMode === 'count'}, <span
             class="num"
           >

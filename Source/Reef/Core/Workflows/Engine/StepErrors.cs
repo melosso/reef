@@ -5,7 +5,7 @@ using Reef.Core.Workflows.Models;
 
 namespace Reef.Core.Workflows.Engine;
 
-// The On error setting of a step, named after the n8n setting
+// The On error setting of a step
 public static class StepErrors
 {
     public const string Key = "OnError";

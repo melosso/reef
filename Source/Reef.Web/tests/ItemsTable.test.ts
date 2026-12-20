@@ -33,6 +33,11 @@ describe('items table', () => {
     expect(screen.queryByText('carts.json')).toBeNull();
   });
 
+  it('separates the shown rows from the total', () => {
+    const { container } = render(ItemsTable, { outputs: { main: { ...sample, total: 200 } }, empty: '' });
+    expect(container.textContent?.replace(/\s+/g, ' ')).toContain('First 2 of 200 rows');
+  });
+
   it('switches to json', async () => {
     const { container } = render(ItemsTable, { outputs: { main: sample }, empty: '' });
     await fireEvent.click(screen.getByRole('button', { name: 'JSON' }));

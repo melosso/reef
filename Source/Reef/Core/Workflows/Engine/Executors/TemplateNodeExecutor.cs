@@ -30,7 +30,7 @@ public class TemplateNodeExecutor(QueryTemplateService templates, ScribanTemplat
         {
             var name = batch.SplitKey is null
                 ? $"{context.Node.Id}_{Guid.NewGuid():N}.{extension}"
-                : FileNames.Generate(input.Split!.FilenameTemplate, context.Workflow.Name, extension, context.ExecutionId, batch.SplitKey);
+                : FileNames.Generate(input.Split!.FilenameTemplate, context.Workflow.Name, extension, batch.SplitKey);
             var path = SafePath.Combine(Path.Combine(context.WorkFolder, context.Node.Id), name);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             if (template.Type == QueryTemplateType.DocumentTemplate)

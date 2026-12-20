@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { NodeRun } from '../src/models/NodeRun';
 import type { Workflow } from '../src/models/Workflow';
 import type { WorkflowNodeDefinition } from '../src/models/WorkflowNodeDefinition';
-import { arrivals, History, nextId, outputsOf, stepTitle, tidy } from '../src/workflow/graph';
+import { arrivals, History, nextId, openEnd, outputsOf, stepTitle, tidy } from '../src/workflow/graph';
 
 const workflow = (ids: string[]): Workflow => ({
   name: 'w',
@@ -22,6 +22,17 @@ describe('workflow graph helpers', () => {
     const def = { type: 'fetch', outputs: ['main'], fields: [{ key: 'OnError' }] } as unknown as WorkflowNodeDefinition;
     expect(outputsOf(def, { OnError: 'ErrorOutput' })).toEqual(['main', 'error']);
     expect(outputsOf(def, { OnError: 'Continue' })).toEqual(['main']);
+  });
+
+  it('continues from the selected step, or from the only open end', () => {
+    const def = { type: 'query', outputs: ['main'], fields: [{ key: 'OnError' }] } as unknown as WorkflowNodeDefinition;
+    const chain = workflow(['a', 'b']);
+    expect(openEnd(chain, () => def, null)).toBeNull();
+    expect(openEnd(chain, () => def, 'a')).toEqual({ node: 'a', port: 'main' });
+    chain.edges = [{ from: 'a', fromPort: 'main', to: 'b', toPort: 'main' }];
+    chain.nodes[0].config.OnError = 'ErrorOutput';
+    expect(openEnd(chain, () => def, null)).toEqual({ node: 'b', port: 'main' });
+    expect(openEnd(chain, () => def, 'a')).toEqual({ node: 'b', port: 'main' });
   });
 
   it('picks the first free id for a node type', () => {

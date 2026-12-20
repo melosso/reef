@@ -57,6 +57,7 @@
     LAPS_MS,
     lastPass,
     nextId,
+    openEnd,
     outputsOf,
     PALETTE_ID,
     rowsLabel,
@@ -473,6 +474,7 @@
     if (!def) return;
     const id = nextId(type, doc);
     const split = insertAt ? doc.edges.find((e) => edgeId(e) === insertAt) : undefined;
+    if (!at && !addAt && !split && def.inputs.length) appendFrom ??= openEnd(doc, definition, selected);
     const source = appendFrom && doc.nodes.find((n) => n.id === appendFrom!.node);
     const from = split && doc.nodes.find((n) => n.id === split.from);
     const to = split && doc.nodes.find((n) => n.id === split.to);

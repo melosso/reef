@@ -40,7 +40,7 @@ public class DestinationNodeExecutor(DestinationService destinations) : INodeExe
             foreach (var file in input.Files)
             {
                 var extension = Path.GetExtension(file.Name).TrimStart('.');
-                var name = template.Length == 0 ? file.Name : FileNames.Generate(template, context.Workflow.Name, extension, context.ExecutionId);
+                var name = template.Length == 0 ? file.Name : FileNames.Generate(template, context.Workflow.Name, extension);
                 var staged = Stage(context, name);
                 File.Copy(file.Path, staged, overwrite: true);
                 uploads.Add(await UploadAsync(destination, settings, staged, file.MimeType));
@@ -52,7 +52,7 @@ public class DestinationNodeExecutor(DestinationService destinations) : INodeExe
             foreach (var batch in input.Batches())
             {
                 var name = FileNames.Generate(batch.SplitKey is null ? template : input.Split!.FilenameTemplate ?? template,
-                    context.Workflow.Name, extension, context.ExecutionId, batch.SplitKey);
+                    context.Workflow.Name, extension, batch.SplitKey);
                 var staged = Stage(context, name);
                 var (formatted, _, formatError) = await OutputFormats.Formatter(format).FormatAsync(batch.Rows, staged);
                 if (!formatted)
