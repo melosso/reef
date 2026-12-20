@@ -36,7 +36,8 @@ public class ParseNodeExecutor : INodeExecutor
         return new NodeResult
         {
             Outputs = { [WorkflowPorts.Main] = WorkflowItems.FromRows(rows) },
-            Warning = failed.Count == 0 ? null : $"{failed.Count} rows could not be read, first: {failed[0]}"
+            Warning = failed.Count == 0 ? null : $"{failed.Count} rows could not be read, first: {failed[0]}",
+            RowsFailed = failed.Count > 0
         };
     }
 }

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { MiniMap, Panel, useNodesInitialized, useSvelteFlow, type XYPosition } from '@xyflow/svelte';
-  import { Maximize, Network, Play, Plus, Redo2, StickyNote, Undo2, ZoomIn, ZoomOut } from '@lucide/svelte';
+  import { LoaderCircle, Maximize, Network, Play, Plus, Redo2, StickyNote, Undo2, ZoomIn, ZoomOut } from '@lucide/svelte';
   import { tooltip } from '../lib/tooltip';
   import { stepIcon } from '../editor/icons';
   import type { WorkflowNodeDefinition } from '../models/WorkflowNodeDefinition';
@@ -14,6 +14,7 @@
     canRedo,
     readonly = false,
     running,
+    live,
     runHint,
     onadd,
     onnote,
@@ -30,6 +31,7 @@
     canRedo: boolean;
     readonly?: boolean;
     running: boolean;
+    live: boolean;
     runHint: string;
     onadd: (type: string) => void;
     onnote: () => void;
@@ -188,8 +190,8 @@
         <Redo2 size={15} />
       </button>
       <span class="sep" aria-hidden="true"></span>
-      <button type="button" class="tb run" aria-busy={running} disabled={running} {@attach tooltip(() => runHint)} onclick={onrun}>
-        <Play size={14} />Run workflow
+      <button type="button" class="tb run" aria-busy={live} disabled={running || live} {@attach tooltip(() => runHint)} onclick={onrun}>
+        {#if live}<LoaderCircle size={14} />{:else}<Play size={14} />{/if}Run workflow
       </button>
     </div>
     <div
@@ -309,6 +311,19 @@
     color: var(--muted);
     opacity: 0.5;
     cursor: default;
+  }
+  .tb.run[aria-busy='true'] {
+    color: var(--accent-ink);
+    opacity: 1;
+    cursor: progress;
+  }
+  .tb.run[aria-busy='true'] :global(svg) {
+    animation: spin 0.7s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tb.run[aria-busy='true'] :global(svg) {
+      animation-duration: 2s;
+    }
   }
   .sep {
     width: 1px;

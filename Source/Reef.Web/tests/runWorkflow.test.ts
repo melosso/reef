@@ -66,4 +66,14 @@ describe('runWorkflow', () => {
 
     expect((status === 'Waiting' ? info : success).mock.lastCall?.[0]).toBe(message);
   });
+
+  it('warns when the run went on past a failed step', async () => {
+    vi.spyOn(api, 'post').mockResolvedValue({ status: 'Success', errorMessage: 'Save: 1 rows were not written' });
+    const warning = vi.spyOn(notify, 'warning');
+    await runWorkflow(workflow(null));
+    expect(warning).toHaveBeenLastCalledWith(
+      'Invoices finished with a warning',
+      expect.objectContaining({ description: 'Save: 1 rows were not written' }),
+    );
+  });
 });

@@ -17,6 +17,7 @@
   import type { Workflow } from '../models/Workflow';
   import { forget } from '../lib/recent.svelte';
   import { refreshRuns, runs } from '../lib/runs.svelte';
+  import { shownStatus } from '../lib/runOutcome';
   import { statusKind, statusLabel } from '../lib/status';
   import { listWorkflows, runWorkflow, setWorkflowActive, triggerHint } from '../lib/workflows';
 
@@ -198,7 +199,10 @@
                 {:else if lastRuns[w.id!]}
                   {const run = $derived(lastRuns[w.id!])}
                   <a class="run" href="/executions/{run.id}" {@attach tooltip(() => run.errorMessage ?? formatDateTime(run.startedAt))}>
-                    <StatusMark kind={statusKind(run.status)} label="{statusLabel(run.status)} {formatRelative(run.startedAt)}" />
+                    <StatusMark
+                      kind={statusKind(shownStatus(run))}
+                      label="{statusLabel(shownStatus(run))} {formatRelative(run.startedAt)}"
+                    />
                   </a>
                 {:else}<span class="muted">Never</span>{/if}
               </td>

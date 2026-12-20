@@ -52,7 +52,7 @@ public class EmailNodeExecutor(DestinationService destinations, QueryTemplateSer
         var failed = failures.Count == 0 ? null : $"{failureCount} of {total} emails failed, first {failures[0].Recipient}: {failures[0].Error}";
         if (!sent && (total == 0 || successCount * 100 / total < threshold))
             throw new NodeExecutionException(failed ?? message ?? "Sending failed");
-        return new NodeResult { Outputs = { [WorkflowPorts.Main] = input }, Activity = new("sent", successCount), Warning = failed };
+        return new NodeResult { Outputs = { [WorkflowPorts.Main] = input }, Activity = new("sent", successCount), Warning = failed, RowsFailed = failed is not null };
     }
 
     // Later steps do not wait
@@ -66,6 +66,6 @@ public class EmailNodeExecutor(DestinationService destinations, QueryTemplateSer
         foreach (var (recipients, subject, htmlBody, cc, attachments, _, _) in rendered)
             await approvals.CreatePendingApprovalAsync(null, null, recipients, subject, htmlBody, cc, attachments, workflow: source);
         var failed = errors.Count == 0 ? "" : $" {errors.Count} could not be rendered, first: {errors[0]}";
-        return new NodeResult { Outputs = { [WorkflowPorts.Main] = context.Input }, Warning = $"{rendered.Count} emails wait for approval.{failed}" };
+        return new NodeResult { Outputs = { [WorkflowPorts.Main] = context.Input }, Warning = $"{rendered.Count} emails wait for approval.{failed}", RowsFailed = errors.Count > 0 };
     }
 }

@@ -52,6 +52,7 @@ export async function runWorkflow(workflow: Workflow): Promise<WorkflowExecution
       action: location.pathname === editor ? undefined : { label: 'Open', onClick: () => navigate(`${editor}?run=${run.id}`) },
     });
   else if (run.status === 'Waiting') notify.info(`${workflow.name} waits for a decision in the Inbox`, { key });
+  else if (run.errorMessage) notify.warning(`${workflow.name} finished with a warning`, { key, description: run.errorMessage });
   else notify.success(`${workflow.name} ran completed in ${runDuration(run)}`, { key });
   return run;
 }

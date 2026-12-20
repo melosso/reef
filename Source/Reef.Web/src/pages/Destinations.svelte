@@ -446,7 +446,13 @@
           {#each DESTINATION_TYPES as [value, label] (value)}<option {value}>{label}</option>{/each}
         </select>
       </div>
-      <div class="field"><label for="d-desc">Description</label><input id="d-desc" bind:value={form.description} /></div>
+      <div class="field">
+        <label for="d-desc">Description</label><input 
+        id="d-desc" 
+        bind:value={form.description} 
+        placeholder="Optional"
+        />
+    </div>
       <div class="field">
         <label for="d-tags">Tags</label><input
           id="d-tags"

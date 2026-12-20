@@ -49,7 +49,19 @@
   import RunLogs from '../workflow/RunLogs.svelte';
   import StickyNote from '../workflow/StickyNote.svelte';
   import { clipOf, pasteClip, readClip } from '../workflow/clipboard';
-  import { History, lastPass, nextId, outputsOf, PALETTE_ID, samples, stepKind, stepTitle, tidy } from '../workflow/graph';
+  import {
+    arrivals,
+    History,
+    LAPS_MS,
+    lastPass,
+    nextId,
+    outputsOf,
+    PALETTE_ID,
+    samples,
+    stepKind,
+    stepTitle,
+    tidy,
+  } from '../workflow/graph';
 
   const params = $derived(match('/workflows/:id', route.path) ?? {});
   const isNew = $derived(params.id === 'new');
@@ -188,7 +200,8 @@
     }
     if (pinned) setQuery('run', null);
     const list = await api.get<WorkflowExecution[]>(`/api/workflows/${doc.id}/executions`).catch(() => []);
-    run = list[0] ? await api.get<WorkflowExecution>(`/api/workflow-executions/${list[0].id}`).catch(() => null) : null;
+    const last = list[0] ? await api.get<WorkflowExecution>(`/api/workflow-executions/${list[0].id}`).catch(() => null) : null;
+    if (!live) run = last;
   }
 
   $effect(() => {
@@ -196,10 +209,25 @@
     if (untrack(() => doc?.id)) untrack(loadRun).then(() => revision++);
   });
 
-  const FOLLOW_MS = 500;
+  const FOLLOW_MS = 250;
   const live = $derived(!!doc?.id && isRunning(doc.id));
   const progress = (r: WorkflowExecution | null) => r && [r.id, r.status, ...r.nodes.map((n) => n.id + n.status)].join();
   let followed = false;
+  let previous: string | null = null;
+  let watching = false;
+  let settled: ReturnType<typeof setTimeout>;
+  let arrived = $state.raw<Record<string, number>>({});
+
+  function show(next: WorkflowExecution) {
+    if (watching && next.id !== previous) {
+      arrived = { ...arrivals(run?.id === next.id ? run.nodes : [], next.nodes), ...arrived };
+      // a panel opened later must not replay the laps
+      clearTimeout(settled);
+      settled = setTimeout(() => (arrived = {}), LAPS_MS);
+    }
+    if (!live || next.completedAt) watching = false;
+    run = next;
+  }
 
   async function follow() {
     const id = doc?.id;
@@ -207,10 +235,11 @@
     await refreshRuns();
     const latest = runs.latest[id];
     if (!latest || (pinnedRun && pinnedRun !== latest.id)) return;
+    if (live && latest.id === previous) return;
     const next = await api.get<WorkflowExecution>(`/api/workflow-executions/${latest.id}`);
     // a slow answer never puts an ended run back to running
     if (doc?.id !== id || (run?.id === next.id && run.completedAt && !next.completedAt)) return;
-    if (progress(next) !== progress(run)) run = next;
+    if (progress(next) !== progress(run)) show(next);
   }
 
   $effect(() => {
@@ -220,6 +249,14 @@
       return;
     }
     followed = true;
+    untrack(() => {
+      if (!doc?.id || !runs.started.includes(doc.id)) return;
+      previous = run?.id ?? null;
+      run = null;
+      arrived = {};
+      watching = true;
+      if (pinnedRun) setQuery('run', null);
+    });
     let timer: ReturnType<typeof setTimeout>;
     let stopped = false;
     const tick = () =>
@@ -320,8 +357,8 @@
           trigger: def?.group === 'Triggers',
           status: pass ? stepKind(pass.status) : null,
           result: pass
-            ? pass.status === 'Failed'
-              ? (pass.errorMessage ?? 'Failed').split('\n')[0]
+            ? pass.status === 'Failed' || pass.status === 'Warning'
+              ? (pass.errorMessage ?? pass.status).split('\n')[0]
               : def?.group === 'Triggers'
                 ? ''
                 : pass.status === 'Skipped' || pass.status === 'Running'
@@ -329,6 +366,7 @@
                   : `${pass.rowCount} ${pass.rowCount === 1 ? 'row' : 'rows'}${count > 1 ? `, ${count} passes` : ''}`
             : '',
           error: pass?.errorMessage ?? null,
+          arrived: pass ? arrived[n.id] : undefined,
           stale: !!pass && stale,
           disabled: !!n.disabled,
           open: readonly
@@ -559,12 +597,14 @@
     changed(`${nodeId}:${key}`);
   }
 
-  function recordRevision(version: number, active?: boolean) {
+  function recordRevision(version: number, active?: boolean, webhookId?: string) {
     if (!doc) return;
     doc.version = version;
     const saved = JSON.parse(savedJson) as Workflow;
     saved.version = version;
     if (active !== undefined) saved.active = active;
+    // the server keeps the real hash, this only marks the url as set
+    for (const node of [...doc.nodes, ...saved.nodes]) if (node.id === webhookId) node.config.TokenHash = true;
     savedJson = JSON.stringify(saved);
     baseline = JSON.stringify(doc);
   }
@@ -609,10 +649,11 @@
     try {
       const started = await runWorkflow(doc);
       if (!started) return;
-      run = await api.get<WorkflowExecution>(`/api/workflow-executions/${started.id}`);
+      const ended = await api.get<WorkflowExecution>(`/api/workflow-executions/${started.id}`);
+      show(ended);
       setQuery('run', null);
-      remember({ id: doc.id, name, status: run.status === 'Failed' ? 'err' : 'ok' });
-      const failed = run.nodes.find((n) => n.status === 'Failed');
+      remember({ id: doc.id, name, status: ended.status === 'Failed' ? 'err' : ended.errorMessage ? 'warn' : 'ok' });
+      const failed = ended.nodes.find((n) => n.status === 'Failed');
       if (failed) select(failed.nodeId);
       revision++;
     } catch (e) {
@@ -1102,6 +1143,7 @@
             {catalog}
             {zoom}
             {running}
+            {live}
             {readonly}
             runHint={dirty ? 'Save and run from the manual trigger' : 'Run from the manual trigger'}
             onnote={() => addNote()}
@@ -1131,6 +1173,8 @@
       <div class={['logbar', { inset: panel !== 'closed' }]}>
         <RunLogs
           {run}
+          {live}
+          {arrived}
           pinned={!!run && pinnedRun === run.id}
           bind:open={logsOpen}
           bind:height={logsHeight}
@@ -1163,7 +1207,10 @@
           {testRequest}
           {renameRequest}
           onchange={(key) => onfieldchange(selectedNode!.id, key)}
-          onversion={recordRevision}
+          onversion={(version, webhookId) => {
+            recordRevision(version, undefined, webhookId);
+            revision++;
+          }}
           onrename={(value) => {
             selectedNode!.name = value || null;
             changed(`${selectedNode!.id}:name`);
@@ -1292,7 +1339,7 @@
     --xy-minimap-node-background-color: var(--line-strong);
     background: var(--bg);
   }
-  .canvas.far :global(.card:not(.failed) .foot),
+  .canvas.far :global(.card:not(.failed, .warned) .foot),
   .canvas.far :global(.card:is(.named, .trigger) .body),
   .canvas.far :global(.card:not(.named, .trigger):has(.body) .head) {
     display: none;

@@ -5,7 +5,7 @@
   import { stepIcon } from '../editor/icons';
   import { formatDateTime, formatRelative } from '../lib/format';
   import { copyText } from '../lib/notify';
-  import { runOutcome } from '../lib/runOutcome';
+  import { runOutcome, shownStatus } from '../lib/runOutcome';
   import { statusKind, statusLabel } from '../lib/status';
   import { tooltip } from '../lib/tooltip';
   import type { WorkflowExecution } from '../models/WorkflowExecution';
@@ -15,6 +15,8 @@
 
   let {
     run,
+    live = false,
+    arrived = {},
     pinned,
     open = $bindable(),
     height = $bindable(),
@@ -26,6 +28,8 @@
     onlatest,
   }: {
     run: WorkflowExecution | null;
+    live?: boolean;
+    arrived?: Record<string, number>;
     pinned: boolean;
     open: boolean;
     height: number;
@@ -46,6 +50,7 @@
       steps.find((s) => s.id === picked) ??
       steps.filter((s) => s.nodeId === focus).at(-1) ??
       steps.find((s) => s.status === 'Failed') ??
+      steps.find((s) => s.status === 'Warning') ??
       lastStep ??
       steps.at(-1) ??
       null
@@ -95,14 +100,16 @@
     ></button>
   {/if}
   <header>
+    {#if run}
+      <span class="outcome"><StatusMark kind={statusKind(shownStatus(run))} />{runOutcome(run)}</span>
+      <span class="muted" {@attach tooltip(() => formatDateTime(run.startedAt))}>{formatRelative(run.startedAt)}</span>
+      {#if pinned}<button type="button" class="btn ghost" onclick={onlatest}>Latest run</button>{/if}
+    {:else if live}
+      <StatusMark kind="run" label="Running" />
+    {/if}
     <button type="button" class="toggle" aria-expanded={open} onclick={() => (open = !open)} {@attach tooltip(() => 'Logs (L)')}>
       {#if open}<ChevronDown size={14} />{:else}<ChevronUp size={14} />{/if}Logs
     </button>
-    {#if run}
-      <span class="outcome"><StatusMark kind={statusKind(run.status)} />{runOutcome(run)}</span>
-      <span class="muted" {@attach tooltip(() => formatDateTime(run.startedAt))}>{formatRelative(run.startedAt)}</span>
-      {#if pinned}<button type="button" class="btn ghost" onclick={onlatest}>Latest run</button>{/if}
-    {/if}
   </header>
   {#if open}
     {#if run?.nodes.length}
@@ -110,7 +117,8 @@
         <ol aria-label="Steps of this run">
           {#each run.nodes as s (s.id)}
             {const Icon = $derived(stepIcon(iconOf(s.nodeId)))}
-            <li>
+            {const delay = $derived(s.iteration > 0 || s.status === 'Running' ? undefined : arrived[s.nodeId])}
+            <li class={{ arrived: delay !== undefined }} style:--lap-delay={delay === undefined ? null : `${delay}ms`}>
               <button
                 type="button"
                 aria-current={s.id === step?.id ? 'true' : undefined}
@@ -123,7 +131,10 @@
                 <span class="name">
                   {titleOf(s.nodeId)}{#if s.iteration > 0}<span class="muted"> pass {s.iteration + 1}</span>{/if}
                 </span>
-                <StatusMark kind={statusKind(s.status)} label={statusLabel(s.status)} />
+                <span class="state">
+                  <span class="final"><StatusMark kind={statusKind(s.status)} label={statusLabel(s.status)} /></span>
+                  {#if delay !== undefined}<span class="lap" aria-hidden="true"><StatusMark kind="run" label="Running" /></span>{/if}
+                </span>
               </button>
             </li>
           {/each}
@@ -143,7 +154,7 @@
             {#if step.errorMessage}
               <button
                 type="button"
-                class={['message', { err: step.status === 'Failed' }]}
+                class={['message', { err: step.status === 'Failed', warn: step.status === 'Warning' }]}
                 {@attach tooltip(() => 'Copy')}
                 onclick={() => copyText(step.errorMessage ?? '')}
               >
@@ -164,7 +175,7 @@
           </div>
         {/if}
       </div>
-    {:else}
+    {:else if !live}
       <p class="none">Run the workflow to see each step here.</p>
     {/if}
   {/if}
@@ -203,10 +214,11 @@
     gap: 12px;
     height: 36px;
     flex: none;
-    padding: 0 8px;
+    padding: 0 8px 0 16px;
     font-size: 13px;
   }
   .toggle {
+    margin-left: auto;
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -318,6 +330,38 @@
   .message.err {
     border-color: color-mix(in srgb, var(--err) 40%, transparent);
     color: var(--err);
+  }
+  .message.warn {
+    border-color: color-mix(in srgb, var(--warn) 40%, transparent);
+    color: var(--warn);
+  }
+  .state {
+    display: grid;
+    justify-items: end;
+  }
+  .state > span {
+    grid-area: 1 / 1;
+  }
+  .lap {
+    opacity: 0;
+    animation: lap 480ms var(--lap-delay);
+  }
+  .arrived {
+    animation: reveal 120ms var(--lap-delay) backwards;
+  }
+  .arrived .final {
+    animation: reveal 200ms calc(var(--lap-delay) + 280ms) backwards;
+  }
+  @keyframes lap {
+    0%,
+    60% {
+      opacity: 1;
+    }
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0;
+    }
   }
   .none {
     margin: 0;

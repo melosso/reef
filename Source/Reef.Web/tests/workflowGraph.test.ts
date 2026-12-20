@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { NodeRun } from '../src/models/NodeRun';
 import type { Workflow } from '../src/models/Workflow';
 import type { WorkflowNodeDefinition } from '../src/models/WorkflowNodeDefinition';
-import { History, nextId, outputsOf, stepTitle, tidy } from '../src/workflow/graph';
+import { arrivals, History, nextId, outputsOf, stepTitle, tidy } from '../src/workflow/graph';
 
 const workflow = (ids: string[]): Workflow => ({
   name: 'w',
@@ -60,5 +61,19 @@ describe('workflow graph helpers', () => {
     w.nodes[1].name = 'Orders';
     expect(w.nodes.map((n) => stepTitle(w, n, 'Query'))).toEqual(['Query 1', 'Orders', 'Query 2']);
     expect(stepTitle(workflow(['x']), workflow(['x']).nodes[0], 'Query')).toBe('Query');
+  });
+
+  it('replays only steps that ended between two polls, in run order', () => {
+    const step = (nodeId: string, status: string) => ({ nodeId, status }) as NodeRun;
+    const before = [step('start', 'Success'), step('a', 'Running')];
+    const after = [
+      step('start', 'Success'),
+      step('a', 'Success'),
+      step('b', 'Success'),
+      step('off', 'Skipped'),
+      step('c', 'Failed'),
+      step('d', 'Running'),
+    ];
+    expect(arrivals(before, after)).toEqual({ b: 0, c: 80 });
   });
 });

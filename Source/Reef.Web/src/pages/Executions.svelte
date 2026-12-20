@@ -14,6 +14,7 @@
   import { urlPaging } from '../lib/paging.svelte';
   import { queryString } from '../lib/query';
   import { match, navigate, route, setQuery } from '../lib/router.svelte';
+  import { shownStatus } from '../lib/runOutcome';
   import { statusKind, statusLabel } from '../lib/status';
   import { tooltip } from '../lib/tooltip';
   import { listWorkflows, runWorkflow } from '../lib/workflows';
@@ -177,7 +178,7 @@
               </td>
               <td>
                 <span {@attach tooltip(() => run.errorMessage)}>
-                  <StatusMark kind={statusKind(run.status)} label={statusLabel(run.status)} />
+                  <StatusMark kind={statusKind(shownStatus(run))} label={statusLabel(shownStatus(run))} />
                 </span>
               </td>
               <td class="muted trunc secondary">
@@ -213,7 +214,7 @@
     {#if detail}
       <dl class="facts">
         <dt>Status</dt>
-        <dd><StatusMark kind={statusKind(detail.status)} label={statusLabel(detail.status)} /></dd>
+        <dd><StatusMark kind={statusKind(shownStatus(detail))} label={statusLabel(shownStatus(detail))} /></dd>
         <dt>Trigger</dt>
         <dd>{stepName(detail.triggerNodeId)}</dd>
         <dt>Started</dt>
@@ -221,7 +222,7 @@
         <dt>Duration</dt>
         <dd class="num">{duration(detail)}</dd>
       </dl>
-      {#if detail.errorMessage}<pre class="error">{detail.errorMessage}</pre>{/if}
+      {#if detail.errorMessage}<pre class={['error', { warn: detail.status !== 'Failed' }]}>{detail.errorMessage}</pre>{/if}
       <div class="table-wrap">
         <table class="data">
           <thead><tr><th>Step</th><th>Status</th><th>Rows out</th><th>Pass</th></tr></thead>
@@ -287,5 +288,9 @@
     font-size: 13px;
     white-space: pre-wrap;
     color: var(--err);
+  }
+  .error.warn {
+    border-color: var(--warn);
+    color: var(--warn);
   }
 </style>

@@ -10,6 +10,14 @@ public class NodeInvoker(IEnumerable<INodeExecutor> executors, WorkflowSecrets s
 
     public async Task<NodeResult> InvokeAsync(NodeContext context, CancellationToken ct)
     {
+        var result = await ExecuteAsync(context, ct);
+        return result.RowsFailed && NodeConfig.Text(context.Config, WorkflowNodeCatalog.OnError) == WorkflowNodeCatalog.FailOnRows
+            ? throw new NodeExecutionException(result.Warning ?? "Rows failed")
+            : result;
+    }
+
+    private async Task<NodeResult> ExecuteAsync(NodeContext context, CancellationToken ct)
+    {
         if (!_executors.TryGetValue(context.Node.Type, out var executor) || WorkflowNodeCatalog.Catalog.Find(context.Node.Type) is not { } definition)
             throw new NodeExecutionException($"Node type '{context.Node.Type}' cannot run yet");
 
@@ -29,6 +37,7 @@ public class NodeInvoker(IEnumerable<INodeExecutor> executors, WorkflowSecrets s
             Activity = StepActivity.Combine(results),
             Hold = results.Select(r => r.Hold).FirstOrDefault(h => h is not null),
             Warning = string.Join(" ", results.Select(r => r.Warning).OfType<string>()) is { Length: > 0 } warning ? warning : null,
+            RowsFailed = results.Any(r => r.RowsFailed),
             OnRunSuccess = Chain(results.Select(r => r.OnRunSuccess)),
             OnRunFailure = Chain(results.Select(r => r.OnRunFailure).Reverse())
         };

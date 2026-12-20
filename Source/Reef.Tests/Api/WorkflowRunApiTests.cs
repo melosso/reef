@@ -284,6 +284,7 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
 
         run["status"]!.GetValue<string>().Should().Be("Success", run.ToJsonString());
         Output(run, "log")["items"]![0]!["Entry"]!.GetValue<string>().Should().Be("pre");
+        NodeRun(run, "broken")["status"]!.GetValue<string>().Should().Be("Warning");
         NodeRun(run, "broken")["errorMessage"]!.GetValue<string>().Should().Contain("Nowhere");
         await using var db = new SqliteConnection($"Data Source={_shopDb}");
         await db.OpenAsync(_ct);
@@ -374,6 +375,37 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         await using var cmd = db.CreateCommand();
         cmd.CommandText = "SELECT CustomerName FROM ImportedOrders WHERE OrderId = 11";
         (await cmd.ExecuteScalarAsync(_ct)).Should().Be("Delta");
+    }
+    [Theory]
+    [InlineData(null, "Success", "Warning")]
+    [InlineData("Fail", "Failed", "Failed")]
+    [InlineData("Continue", "Success", "Warning")]
+    public async Task WriteReportsRowsThatFailAndFollowsItsErrorSetting(string? onError, string runStatus, string stepStatus)
+    {
+        var (client, connectionId, _) = await SetupAsync();
+        var table = $"Lines{Guid.NewGuid():N}";
+        await using (var db = new SqliteConnection($"Data Source={_shopDb}"))
+        {
+            await db.OpenAsync(_ct);
+            await using var cmd = db.CreateCommand();
+            cmd.CommandText = $"CREATE TABLE {table} (Id INTEGER PRIMARY KEY, Quantity INTEGER CONSTRAINT positive CHECK (Quantity > 0))";
+            await cmd.ExecuteNonQueryAsync(_ct);
+        }
+        var config = new JsonObject { ["To"] = "Database", ["ConnectionId"] = connectionId, ["Table"] = table, ["Load"] = "Upsert", ["KeyColumns"] = "Id" };
+        if (onError is not null)
+            config["OnError"] = onError;
+
+        var run = await RunAsync(client,
+            [
+                Node("start", "manual"),
+                Node("rows", "query", new JsonObject { ["ConnectionId"] = connectionId, ["Query"] = "SELECT 1 AS Id, 5 AS Quantity UNION ALL SELECT 2, 0" }),
+                Node("write", "write", config)
+            ],
+            [Edge("start", "rows"), Edge("rows", "write")]);
+
+        run["status"]!.GetValue<string>().Should().Be(runStatus, run.ToJsonString());
+        run["errorMessage"]!.GetValue<string>().Should().StartWith("Write: 1 rows were not written").And.Contain("positive");
+        NodeRun(run, "write")["status"]!.GetValue<string>().Should().Be(stepStatus);
     }
     [Fact]
     public async Task FetchReportsBackOncePerSyncedRow()

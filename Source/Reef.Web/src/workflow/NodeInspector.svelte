@@ -4,6 +4,7 @@
   import StatusMark from '../components/StatusMark.svelte';
   import { api } from '../lib/api';
   import { arrowTabs } from '../lib/arrowTabs';
+  import { confirm } from '../lib/confirm.svelte';
   import { formatDateTime, formatDuration } from '../lib/format';
   import { copyText, notify } from '../lib/notify';
   import { tooltip } from '../lib/tooltip';
@@ -53,7 +54,7 @@
     testRequest: { id: string; n: number } | null;
     renameRequest: { id: string } | null;
     onchange: (key: string) => void;
-    onversion: (version: number) => void;
+    onversion: (version: number, webhookId: string) => void;
     onrename: (name: string) => void;
     onremove: () => void;
     onclose: () => void;
@@ -135,7 +136,7 @@
 
   $effect(() => {
     void nodeId;
-    if (untrack(() => latest)?.status === 'Failed') tab = 'output';
+    if (untrack(() => latest)?.status.match(/Failed|Warning/)) tab = 'output';
   });
 
   const runLine = $derived(
@@ -150,6 +151,7 @@
       : '',
   );
   const stale = $derived(!!run && (dirty || (workflow.version ?? 0) > run.workflowVersion));
+  const warning = $derived(latest?.status === 'Warning' ? latest.errorMessage : null);
   const failure = $derived(latest?.status === 'Failed' ? (latest.errorMessage ?? 'Failed') : null);
 
   function rename(input: HTMLInputElement) {
@@ -194,9 +196,20 @@
   }
 
   async function createUrl() {
+    if (
+      node.config.TokenHash &&
+      !(await confirm({
+        title: 'Replace webhook URL?',
+        message: 'The current URL stops working. Callers of the old URL get 404.',
+        confirm: 'Replace URL',
+        danger: true,
+      }))
+    )
+      return;
+    const id = node.id;
     try {
-      const created = await api.post<WebhookToken>(`/api/workflows/${workflow.id}/webhooks/${node.id}/token?version=${workflow.version}`);
-      onversion(created.version);
+      const created = await api.post<WebhookToken>(`/api/workflows/${workflow.id}/webhooks/${id}/token?version=${workflow.version}`);
+      onversion(created.version, id);
       hookUrl = `${location.origin}${created.url}`;
       notify.success('Webhook URL created. Copy it now, it is shown once.', { key: 'webhook-url' });
     } catch (e) {
@@ -374,6 +387,7 @@
     {#if failure && !test}
       <pre class="error">{failure}</pre>
     {:else}
+      {#if warning && !test}<pre class="error warn">{warning}</pre>{/if}
       <ItemsTable outputs={output} empty="No output" />
     {/if}
   {/snippet}
@@ -551,5 +565,9 @@
     font-size: 13px;
     white-space: pre-wrap;
     color: var(--err);
+  }
+  .error.warn {
+    border-color: var(--warn);
+    color: var(--warn);
   }
 </style>

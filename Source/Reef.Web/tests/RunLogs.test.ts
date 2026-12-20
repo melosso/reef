@@ -93,4 +93,10 @@ describe('workflow logs', () => {
     expect(screen.getByText('Sent 2 emails')).toBeTruthy();
     expect(screen.queryByRole('table')).toBeNull();
   });
+
+  it('opens the step that wrote only part of its rows and marks it as a warning', () => {
+    logs([step('query', rows), { ...step('write', rows), status: 'Warning', errorMessage: '1 rows were not written' }, step('mail', rows)]);
+    expect(screen.getByRole('button', { name: '1 rows were not written' }).className).toContain('warn');
+    expect(screen.getAllByText('Warning')).not.toHaveLength(0);
+  });
 });

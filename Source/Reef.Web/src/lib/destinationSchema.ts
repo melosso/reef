@@ -53,7 +53,7 @@ const httpAuth =
 
 export const DESTINATION_FIELDS: Record<string, DestField[]> = {
   Local: [
-    { key: 'BasePath', label: 'Base path', kind: 'text', placeholder: 'C:/Apps/reef/exports or ./exports' },
+    { key: 'BasePath', label: 'Base path', kind: 'text', placeholder: 'You can use relative or absolute paths' },
     { key: 'UseRelativePath', label: 'Resolve the path relative to the Reef folder', kind: 'bool' },
   ],
   Ftp: [

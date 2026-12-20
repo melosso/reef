@@ -6,6 +6,7 @@ public class NodeResult
     public Dictionary<string, WorkflowItems> Outputs { get; init; } = new();
     public StepActivity? Activity { get; init; }
     public string? Warning { get; init; }
+    public bool RowsFailed { get; init; }
     public ApprovalRequest? Hold { get; init; }
     public Func<Task>? OnRunSuccess { get; init; }
     public Func<Task>? OnRunFailure { get; init; }

@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import { formatMoment, formatRelative } from '../lib/format';
-  import { runOutcome } from '../lib/runOutcome';
+  import { runOutcome, shownStatus } from '../lib/runOutcome';
   import { statusKind } from '../lib/status';
   import { tooltip } from '../lib/tooltip';
   import type { WorkflowExecution } from '../models/WorkflowExecution';
@@ -47,7 +47,7 @@
   </header>
   <ul>
     {#each shown as r (r.id)}
-      <li class={statusKind(r.status)}>
+      <li class={statusKind(shownStatus(r))}>
         <button type="button" aria-current={r.id === current ? 'true' : undefined} onclick={() => onpick(r.id)}>
           <span class="when" {@attach tooltip(() => formatRelative(r.startedAt))}>{formatMoment(r.startedAt)}</span>
           <span class="what">{runOutcome(r)}</span>

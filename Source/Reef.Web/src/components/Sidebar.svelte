@@ -10,6 +10,7 @@
   import { jobsItem, navItems } from '../lib/nav';
   import { recent } from '../lib/recent.svelte';
   import { isRunning, refreshRuns, runs } from '../lib/runs.svelte';
+  import { shownStatus } from '../lib/runOutcome';
   import { statusKind } from '../lib/status';
   import { listWorkflows } from '../lib/workflows';
   import { isAdmin } from '../lib/session.svelte';
@@ -47,7 +48,7 @@
     return () => clearInterval(timer);
   });
 
-  const recentKind = (id: string) => (isRunning(id) ? 'run' : runs.latest[id] && statusKind(runs.latest[id].status));
+  const recentKind = (id: string) => (isRunning(id) ? 'run' : runs.latest[id] && statusKind(shownStatus(runs.latest[id])));
 
   const narrow = window.matchMedia('(max-width: 1023px)');
   const still = window.matchMedia('(prefers-reduced-motion: reduce)');

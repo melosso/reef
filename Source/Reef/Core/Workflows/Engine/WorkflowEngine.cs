@@ -150,7 +150,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                     }
                     else
                     {
-                        record.Status = WorkflowRunStatus.Success;
+                        record.Status = result.RowsFailed ? WorkflowRunStatus.Warning : WorkflowRunStatus.Success;
                         record.ErrorMessage = result.Warning;
                         if (result.OnRunSuccess is { } commit)
                             commits.Add((node.Id, commit));
@@ -165,14 +165,14 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                     Log.Warning(ex, "Workflow {WorkflowId} node {NodeId} failed", workflowId, node.Id);
                     record.ErrorMessage = ex is NodeExecutionException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}";
                     outputs = new() { [WorkflowPorts.Main] = inputs.Values.First() };
-                    if (NodeConfig.Flag(context.Config, "ContinueOnError"))
-                        record.Status = WorkflowRunStatus.Success;
+                    if (NodeConfig.Flag(context.Config, "ContinueOnError") || NodeConfig.Text(context.Config, WorkflowNodeCatalog.OnError) == WorkflowNodeCatalog.AlwaysContinue)
+                        record.Status = WorkflowRunStatus.Warning;
                     else
                     {
                         record.Status = WorkflowRunStatus.Failed;
                         run.Status = WorkflowRunStatus.Failed;
                         failedNode = node.Id;
-                        run.ErrorMessage = $"{node.Name ?? WorkflowNodeCatalog.Catalog.Find(node.Type)?.Label ?? node.Id}: {record.ErrorMessage}";
+                        run.ErrorMessage = $"{Title(node)}: {record.ErrorMessage}";
                     }
                 }
                 finally
@@ -199,6 +199,8 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
             foreach (var node in workflow.Nodes.Where(n => graph.Reachable.Contains(n.Id) && !passes.ContainsKey(n.Id)))
                 await SkipAsync(run, new NodeRun { WorkflowExecutionId = run.Id, NodeId = node.Id, StartedAt = DateTime.UtcNow });
             run.Status = WorkflowRunStatus.Success;
+            var warnings = run.Nodes.Where(n => n.Status == WorkflowRunStatus.Warning).GroupBy(n => n.NodeId).Select(g => $"{Title(graph.Nodes[g.Key])}: {g.Last().ErrorMessage}").ToList();
+            run.ErrorMessage = warnings.Count == 0 ? null : string.Join('\n', warnings);
         }
         try
         {
@@ -234,7 +236,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
             await holds.CreateAsync(new WorkflowHold
             {
                 WorkflowExecutionId = run.Id, NodeId = paused.Node.Id,
-                StepName = paused.Node.Name ?? WorkflowNodeCatalog.Catalog.Find(paused.Node.Type)?.Label ?? paused.Node.Id,
+                StepName = Title(paused.Node),
                 RowCount = paused.Inputs.Values.Sum(i => i.Items.Count),
                 RequestJson = JsonSerializer.Serialize(request, JsonSerializerOptions.Web),
                 Payload = checkpoint, CreatedAt = DateTime.UtcNow
@@ -248,6 +250,8 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         await notifications.SendWorkflowRunAsync(run, workflow.Name, CancellationToken.None);
         return run;
     }
+
+    private static string Title(WorkflowNode node) => node.Name ?? WorkflowNodeCatalog.Catalog.Find(node.Type)?.Label ?? node.Id;
 
     private static string WorkFolder(int runId) => Path.Combine(Path.GetTempPath(), Reef.Helpers.TempPaths.WorkflowRoot, runId.ToString());
 

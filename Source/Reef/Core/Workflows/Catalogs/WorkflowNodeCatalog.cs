@@ -14,6 +14,9 @@ public static class WorkflowNodeCatalog
     public const string Loop = "loop";
     public const string Webhook = "webhook";
     public const string TokenHash = "TokenHash";
+    public const string OnError = "OnError";
+    public const string FailOnRows = "Fail";
+    public const string AlwaysContinue = "Continue";
     public const string LoopBatch = "loop";
     public const string LoopDone = "done";
     public const string Approval = "approval";
@@ -235,7 +238,8 @@ public static class WorkflowNodeCatalog
                 new() { Key = "FileFormat", Label = "Format", Kind = NodeFieldKinds.Select, Default = "CSV", ShowWhen = new("To", LocalFile),
                     Options = [new("CSV", "CSV"), new("JSON", "JSON"), new("JSONL", "JSON Lines")] },
                 new() { Key = "ExistingFile", Advanced = true, Label = "Existing file", Kind = NodeFieldKinds.Select, Default = "Overwrite", ShowWhen = new("To", LocalFile),
-                    Options = [new("Overwrite", "Overwrite"), new("Append", "Append")] }
+                    Options = [new("Overwrite", "Overwrite"), new("Append", "Append")] },
+                OnErrorField("Rows written before the error stay where they are")
             ]),
 
             Node("command", "Run command", "terminal", WorkflowNodeGroups.Hooks, "Runs a SQL statement, a stored procedure or a script, the rows pass through unchanged",
@@ -263,6 +267,10 @@ public static class WorkflowNodeCatalog
 
     private static NodeField ContinueOnError() =>
         new() { Key = "ContinueOnError", Advanced = true, Label = "Continue on error", Kind = NodeFieldKinds.Bool, Tooltip = "A failure is recorded on the step and the run goes on" };
+
+    private static NodeField OnErrorField(string tooltip) =>
+        new() { Key = OnError, Label = "On error", Kind = NodeFieldKinds.Select, Default = "Rows", Tooltip = tooltip,
+            Options = [new("Rows", "Continue when rows fail"), new(FailOnRows, "Fail when a row fails"), new(AlwaysContinue, "Always continue")] };
 
     private static NodeField SkipWhenEmpty() =>
         new() { Key = "SkipWhenEmpty", Advanced = true, Label = "Skip when no rows arrive", Kind = NodeFieldKinds.Bool,
@@ -345,7 +353,8 @@ public static class WorkflowNodeCatalog
         new() { Key = "Options.skipRows", Advanced = true, Label = "Skip leading rows", Kind = NodeFieldKinds.Number, ShowWhen = new("Format", Delimited) },
         new() { Key = "Options.nullValue", Advanced = true, Label = "Treat as empty", Placeholder = "NULL", ShowWhen = new("Format", Delimited) },
         new() { Key = "Options.dataRootPath", Label = "Records at path", Placeholder = "data.items", ShowWhen = new("Format", JsonFormats) },
-        new() { Key = "Options.recordElement", Label = "Record element", Required = true, Placeholder = "Order", ShowWhen = new("Format", ["XML"]) }
+        new() { Key = "Options.recordElement", Label = "Record element", Required = true, Placeholder = "Order", ShowWhen = new("Format", ["XML"]) },
+        OnErrorField("What to do when a row or the whole file cannot be read")
     ];
 
     private static WorkflowNodeDefinition Trigger(string type, string label, string icon, string tooltip, List<NodeField> fields) =>

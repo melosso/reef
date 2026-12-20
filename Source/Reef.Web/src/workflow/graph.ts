@@ -77,10 +77,22 @@ export function samples(run: NodeRun | undefined, side: 'input' | 'output' = 'ou
 }
 
 export const stepKind = (status: string): StatusKind =>
-  status === 'Failed' ? 'err' : status === 'Skipped' ? 'off' : status === 'Running' ? 'run' : 'ok';
+  status === 'Failed' ? 'err' : status === 'Warning' ? 'warn' : status === 'Skipped' ? 'off' : status === 'Running' ? 'run' : 'ok';
 
 export function lastPass(runs: NodeRun[], nodeId: string): NodeRun | undefined {
   return runs.filter((r) => r.nodeId === nodeId).at(-1);
+}
+
+const LAP_STAGGER_MS = 80;
+const LAP_STAGGER_MAX = 5;
+// the last lap starts after the full stagger and takes 480 ms
+export const LAPS_MS = LAP_STAGGER_MAX * LAP_STAGGER_MS + 600;
+
+// steps that ended between two polls, with the delay that replays them in run order
+export function arrivals(before: NodeRun[], after: NodeRun[]): Record<string, number> {
+  const seen = new Set(before.map((r) => r.nodeId));
+  const ids = new Set(after.filter((r) => !seen.has(r.nodeId) && r.status !== 'Running' && r.status !== 'Skipped').map((r) => r.nodeId));
+  return Object.fromEntries([...ids].map((id, i) => [id, Math.min(i, LAP_STAGGER_MAX) * LAP_STAGGER_MS]));
 }
 
 // Snapshot before change same keys merge

@@ -18,6 +18,7 @@
     status: StatusKind | null;
     result: string;
     error: string | null;
+    arrived?: number;
     stale: boolean;
     disabled: boolean;
     open: string[];
@@ -43,12 +44,16 @@
       selected,
       invalid: card.invalid,
       failed: card.status === 'err' && !card.stale,
+      warned: card.status === 'warn' && !card.stale,
+      done: card.status === 'ok' && !card.stale,
       running: card.status === 'run',
+      arrived: card.arrived !== undefined,
       trigger: card.trigger,
       named: card.named,
       off: card.disabled,
     },
   ]}
+  style:--lap-delay={card.arrived === undefined ? null : `${card.arrived}ms`}
   aria-invalid={card.invalid ? 'true' : undefined}
 >
   {#if !card.readonly}<div class="actions nodrag" role="toolbar" aria-label="Step actions">
@@ -141,12 +146,78 @@
     cursor: pointer;
     transition: border-color 200ms ease-out;
   }
-  .card.running {
-    border-color: var(--accent);
+  .card.done {
+    border-color: var(--ok);
+  }
+  .card.warned {
+    border-color: var(--warn);
   }
   .card.selected {
     border: 2px solid var(--accent);
     margin: -1px;
+  }
+  .card.arrived:not(.selected) {
+    animation: settle 480ms var(--lap-delay) backwards;
+  }
+  .card.arrived .foot {
+    animation: reveal 200ms calc(var(--lap-delay) + 280ms) backwards;
+  }
+  .card.running::before,
+  .card.arrived::before {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    padding: 2px;
+    border-radius: calc(var(--radius) + 1px);
+    background: conic-gradient(from var(--turn), var(--accent), var(--line-strong) 50%, var(--accent));
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    pointer-events: none;
+  }
+  .card.running::before {
+    animation: turn 1.2s linear infinite;
+  }
+  .card.arrived:not(.running)::before {
+    opacity: 0;
+    animation:
+      turn 480ms var(--lap-delay) ease-out,
+      lap 480ms var(--lap-delay);
+  }
+  @property --turn {
+    syntax: '<angle>';
+    inherits: false;
+    initial-value: 0deg;
+  }
+  @keyframes turn {
+    to {
+      --turn: 360deg;
+    }
+  }
+  @keyframes lap {
+    0%,
+    60% {
+      opacity: 1;
+    }
+  }
+  @keyframes settle {
+    0%,
+    60% {
+      border-color: var(--line-strong);
+    }
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .card.running::before {
+      animation: none;
+    }
+    .card.arrived:not(.running)::before {
+      animation: lap 480ms var(--lap-delay);
+    }
   }
   .card.invalid,
   .card.failed {

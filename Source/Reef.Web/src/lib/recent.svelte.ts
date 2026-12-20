@@ -3,7 +3,7 @@ import type { Workflow } from '../models/Workflow';
 export interface RecentWorkflow {
   id: string;
   name: string;
-  status?: 'ok' | 'err' | 'idle';
+  status?: 'ok' | 'err' | 'warn' | 'idle';
 }
 
 const KEY = 'reef_recent_workflows';
