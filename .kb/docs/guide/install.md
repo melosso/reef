@@ -63,7 +63,9 @@ sudo systemctl enable --now reef
 
 To upgrade, install the newer package. Removal keeps `.env`, the database, `.core` and `exports` in `/opt/reef`.
 
-The `linux` and `osx` archives require the [ASP.NET Core 11 runtime](https://get.dot.net/11).
+The `linux` archives include the .NET runtime and run without installation. Set `ENCRYPTION_KEY` in a `.env` file next to `Reef`, then run `./Reef`. Reef requires the ICU library (`libicu`).
+
+The `osx` archives require the [ASP.NET Core 11 runtime](https://get.dot.net/11).
 
 ## Windows Server
 

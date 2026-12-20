@@ -47,9 +47,10 @@ jobs:
 
       - name: Publish
         run: |
-          # Archives: framework-dependent single file. Packages: self-contained, distro repos do not ship the .NET 11 runtime.
+          # Single file archives; only the Linux ones include the runtime. Packages: self-contained, distro repos do not ship the .NET 11 runtime.
           for rid in win-x64 win-arm64 linux-x64 linux-arm64 osx-x64 osx-arm64; do
-            dotnet publish $PROJECT_PATH -c Release -r $rid --self-contained false \
+            case $rid in linux-*) runtime=true ;; *) runtime=false ;; esac
+            dotnet publish $PROJECT_PATH -c Release -r $rid --self-contained $runtime \
               -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o publish_$rid
           done
           for rid in linux-x64 linux-arm64; do
