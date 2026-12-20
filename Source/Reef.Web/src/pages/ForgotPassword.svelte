@@ -16,16 +16,4 @@
     line-height: 1.55;
     color: var(--soft);
   }
-  .back {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    align-self: flex-start;
-    font-size: 14px;
-    color: var(--accent-ink);
-    text-decoration: none;
-  }
-  .back:hover {
-    text-decoration: underline;
-  }
 </style>

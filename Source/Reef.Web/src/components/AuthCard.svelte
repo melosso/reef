@@ -49,4 +49,16 @@
     min-height: 40px;
     font-size: 14px;
   }
+  .card :global(.back) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    align-self: flex-start;
+    font-size: 14px;
+    color: var(--accent-ink);
+    text-decoration: none;
+  }
+  .card :global(.back:hover) {
+    text-decoration: underline;
+  }
 </style>
