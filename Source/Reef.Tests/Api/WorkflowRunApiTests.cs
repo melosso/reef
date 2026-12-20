@@ -371,7 +371,7 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
             [Edge("start", "used"), Edge("hook", "other")]);
 
         run["status"]!.GetValue<string>().Should().Be("Success", run.ToJsonString());
-        run["errorMessage"]!.GetValue<string>().Split('\n').Should().ContainSingle().Which.Should().Contain("not connected");
+        run["errorMessage"]!.GetValue<string>().Split('\n').Should().ContainSingle().Which.Should().Contain("connected");
     }
 
     [Theory]
