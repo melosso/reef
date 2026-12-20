@@ -177,8 +177,14 @@ public class EmailDeliveryApiTests(ReefApiFactory factory)
         var admin = await factory.CreateAdminClientAsync();
         var oauth = new
         {
-            SmtpServer = "127.0.0.1", AuthType = "OAuth2", SmtpAuthType = "OAuth2", OauthUsername = "reef@example.com",
-            OauthTokenEndpoint = tokens.BaseUrl + "token", OauthClientId = "reef-app", OauthClientSecret = "app-secret", OauthScope = "https://outlook.office365.com/.default"
+            SmtpServer = "127.0.0.1",
+            AuthType = "OAuth2",
+            SmtpAuthType = "OAuth2",
+            OauthUsername = "reef@example.com",
+            OauthTokenEndpoint = tokens.BaseUrl + "token",
+            OauthClientId = "reef-app",
+            OauthClientSecret = "app-secret",
+            OauthScope = "https://outlook.office365.com/.default"
         };
         var profileId = await EmailProfiles.CreateAsync(admin, factory.DataFolder, Smtp(smtp.Port, oauth), EmailProfiles.Rows(2));
 
@@ -216,8 +222,13 @@ public class EmailDeliveryApiTests(ReefApiFactory factory)
         var admin = await factory.CreateAdminClientAsync();
         var oauth = new
         {
-            SmtpServer = "127.0.0.1", AuthType = "OAuth2", SmtpAuthType = "OAuth2", OauthUsername = "reef@example.com",
-            OauthTokenEndpoint = tokens.BaseUrl + "token", OauthClientId = $"reef-{Guid.NewGuid():N}", OauthClientSecret = "app-secret"
+            SmtpServer = "127.0.0.1",
+            AuthType = "OAuth2",
+            SmtpAuthType = "OAuth2",
+            OauthUsername = "reef@example.com",
+            OauthTokenEndpoint = tokens.BaseUrl + "token",
+            OauthClientId = $"reef-{Guid.NewGuid():N}",
+            OauthClientSecret = "app-secret"
         };
         var profileId = await EmailProfiles.CreateAsync(admin, factory.DataFolder, Smtp(smtp.Port, oauth), EmailProfiles.Rows(1));
 

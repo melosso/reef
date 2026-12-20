@@ -1,0 +1,144 @@
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using FluentAssertions;
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+using Reef.Core.Mcp.Models;
+using Reef.Core.Security;
+
+namespace Reef.Tests.Api;
+
+[Collection(ApiCollection.Name)]
+public partial class McpBuildTests(ReefApiFactory factory)
+{
+    private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task ClientBuildsTestsRunsAndVerifiesADraft()
+    {
+        using var admin = await factory.CreateAdminClientAsync();
+        var connection = await EmailProfiles.IdOfAsync(await admin.PostAsJsonAsync("/api/connections",
+            new { name = $"Mcp {Guid.NewGuid():N}", type = "Sqlite", connectionString = $"Data Source={Path.Combine(factory.DataFolder, $"mcp-{Guid.NewGuid():N}.db")};Password=", isActive = true, hash = "" }, _ct));
+        await WithClientAsync(admin, async mcp =>
+        {
+            var resources = await CallAsync(mcp, "list_resources");
+            resources["connections"]!.AsArray().Select(c => c!["id"]!.GetValue<string>()).Should().Contain(connection);
+            resources.ToJsonString().Should().NotContain("Data Source");
+
+            var draft = new JsonObject
+            {
+                ["name"] = $"Built {Guid.NewGuid():N}",
+                ["nodes"] = new JsonArray(Node("start", "manual"), Node("orders", "query", new() { ["ConnectionId"] = connection, ["Query"] = "SELECT 1 AS id, 5 AS total UNION ALL SELECT 2, 50" })),
+                ["edges"] = new JsonArray(new JsonObject { ["from"] = "start", ["to"] = "orders" })
+            };
+            var id = (await CallAsync(mcp, "create_workflow_draft", ("draft", draft.DeepClone())))["id"]!.GetValue<string>();
+
+            (await CallAsync(mcp, "test_step", ("workflowId", id), ("stepId", "orders")))["outputs"]!["main"]!["total"]!.GetValue<int>().Should().Be(2);
+
+            var workflow = (await CallAsync(mcp, "get_workflow", ("workflowId", id))).AsObject();
+            workflow["nodes"]!.AsArray().Add(Node("large", "if", new() { ["Column"] = "total", ["Operator"] = "greaterThan", ["Value"] = "10" }));
+            workflow["edges"]!.AsArray().Add(new JsonObject { ["from"] = "orders", ["to"] = "large" });
+            (await CallAsync(mcp, "validate_workflow", ("draft", workflow.DeepClone())))["valid"]!.GetValue<bool>().Should().BeTrue();
+            var stale = workflow.DeepClone();
+            await CallAsync(mcp, "update_workflow", ("workflowId", id), ("draft", workflow.DeepClone()));
+            (await ErrorAsync(mcp, "update_workflow", ("workflowId", id), ("draft", stale))).Should().Contain("get_workflow");
+
+            var run = await CallAsync(mcp, "run_workflow", ("workflowId", id), ("triggerId", "start"));
+            run["status"]!.GetValue<string>().Should().Be("Success");
+            (await CallAsync(mcp, "list_executions", ("workflowId", id))).AsArray().Should().ContainSingle();
+            var steps = (await CallAsync(mcp, "get_execution", ("executionId", run["executionId"]!.DeepClone())))["steps"]!.AsArray();
+            var large = steps.Single(s => s!["stepId"]!.GetValue<string>() == "large")!;
+            large["input"]!.ToJsonString().Should().Contain("50");
+            large["output"]!["true"]!["items"]!.AsArray().Should().ContainSingle();
+
+            (await admin.PutAsJsonAsync($"/api/workflows/{id}/active", new { active = true }, _ct)).EnsureSuccessStatusCode();
+            var active = await CallAsync(mcp, "get_workflow", ("workflowId", id));
+            (await ErrorAsync(mcp, "update_workflow", ("workflowId", id), ("draft", active))).Should().Contain("turned on");
+            (await admin.DeleteAsync($"/api/workflows/{id}", _ct)).EnsureSuccessStatusCode();
+        });
+    }
+
+    [Fact]
+    public async Task ClientCannotReachAnUnsharedWorkflowOrBuildScripts()
+    {
+        using var admin = await factory.CreateAdminClientAsync();
+        var hidden = await TestWorkflows.CreateChainAsync(admin);
+        var execution = (await TestWorkflows.RunAsync(admin, hidden))["id"]!.GetValue<string>();
+        await WithClientAsync(admin, async mcp =>
+        {
+            foreach (var tool in new[] { "get_workflow", "run_workflow", "list_executions" })
+                (await ErrorAsync(mcp, tool, ("workflowId", hidden))).Should().Contain("not shared");
+            (await ErrorAsync(mcp, "get_execution", ("executionId", execution))).Should().Contain("not shared");
+            (await ErrorAsync(mcp, "test_step", ("workflowId", hidden), ("stepId", "start"))).Should().Contain("not shared");
+            var script = new JsonObject
+            {
+                ["name"] = $"Script {Guid.NewGuid():N}",
+                ["edges"] = new JsonArray(),
+                ["nodes"] = new JsonArray(Node("start", "manual"), Node("run", "command", new() { ["Runs"] = "Script", ["Interpreter"] = "bash", ["Script"] = "id" }))
+            };
+            (await ErrorAsync(mcp, "create_workflow_draft", ("draft", script))).Should().Contain("administrator");
+        });
+    }
+
+    // Every example in the bundled skill has to be a workflow Reef accepts
+    [Fact]
+    public async Task ExamplesInTheBundledSkillAreValidWorkflows()
+    {
+        using var admin = await factory.CreateAdminClientAsync();
+        await WithClientAsync(admin, async mcp =>
+        {
+            var skill = (await mcp.CallToolAsync("load_skill", new Dictionary<string, object?> { ["name"] = "reef-workflows" }, cancellationToken: _ct)).Content.OfType<TextContentBlock>().Single().Text;
+            var examples = JsonBlock().Matches(skill).Select(m => JsonNode.Parse(m.Groups[1].Value)!).Where(n => n["nodes"] is not null).ToList();
+            examples.Count.Should().BeGreaterThan(2);
+            foreach (var example in examples)
+            {
+                // Ids in the examples are placeholders, a number passes as a selected id
+                foreach (var config in example["nodes"]!.AsArray().Select(n => n!["config"]).OfType<JsonObject>())
+                    foreach (var key in config.Where(c => c.Value?.ToString().StartsWith("<") == true).Select(c => c.Key).ToList())
+                        config[key] = 1;
+                var result = await CallAsync(mcp, "validate_workflow", ("draft", example));
+                result["valid"]!.GetValue<bool>().Should().BeTrue($"{example["name"]}: {result["errors"]?.ToJsonString()}");
+            }
+        });
+    }
+
+    private async Task WithClientAsync(HttpClient admin, Func<McpClient, Task> act)
+    {
+        var initial = (await admin.GetFromJsonAsync<McpSettings>("/api/admin/mcp", _ct))!;
+        (await admin.PutAsJsonAsync("/api/admin/mcp", initial with { Enabled = true, AllowDrafts = true, ShareNewWorkflows = false }, _ct)).EnsureSuccessStatusCode();
+        var key = (await (await admin.PostAsJsonAsync("/api/admin/api-keys", new { name = $"MCP {Guid.NewGuid():N}", permissions = ApiKeyAuthenticationHandler.McpPermissions }, _ct)).Content.ReadFromJsonAsync<JsonObject>(_ct))!;
+        try
+        {
+            using var client = factory.CreateClient();
+            client.DefaultRequestHeaders.Authorization = new("Bearer", key["apiKey"]!.GetValue<string>());
+            await using var mcp = await McpClient.CreateAsync(new HttpClientTransport(new() { Endpoint = new Uri(client.BaseAddress!, "mcp"), TransportMode = HttpTransportMode.StreamableHttp }, client), cancellationToken: _ct);
+            await act(mcp);
+        }
+        finally
+        {
+            var current = (await admin.GetFromJsonAsync<McpSettings>("/api/admin/mcp", _ct))!;
+            (await admin.PutAsJsonAsync("/api/admin/mcp", initial with { Revision = current.Revision }, _ct)).EnsureSuccessStatusCode();
+            await admin.DeleteAsync($"/api/admin/api-keys/{key["id"]}", _ct);
+        }
+    }
+
+    private static JsonObject Node(string id, string type, JsonObject? config = null) => new() { ["id"] = id, ["type"] = type, ["config"] = config ?? new JsonObject() };
+
+    private async Task<JsonNode> CallAsync(McpClient mcp, string tool, params (string Key, object Value)[] args)
+    {
+        var result = await mcp.CallToolAsync(tool, args.ToDictionary(a => a.Key, a => (object?)a.Value), cancellationToken: _ct);
+        var text = result.Content.OfType<TextContentBlock>().Single().Text;
+        result.IsError.Should().NotBe(true, $"{tool}: {text}");
+        return JsonNode.Parse(text)!;
+    }
+
+    private async Task<string> ErrorAsync(McpClient mcp, string tool, params (string Key, object Value)[] args)
+    {
+        var result = await mcp.CallToolAsync(tool, args.ToDictionary(a => a.Key, a => (object?)a.Value), cancellationToken: _ct);
+        result.IsError.Should().BeTrue(tool);
+        return result.Content.OfType<TextContentBlock>().Single().Text;
+    }
+
+    [GeneratedRegex("```json\n(.+?)\n```", RegexOptions.Singleline)]
+    private static partial Regex JsonBlock();
+}

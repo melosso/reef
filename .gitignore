@@ -13,6 +13,7 @@ Source/Reef.Tests/bin/
 Source/Reef.Tests/obj/
 *.md
 !README.md
+!Source/Reef/Core/Mcp/Skills/reef-workflows/SKILL.md
 !web.*.md
 !BUILD.md
 !SECURITY.md

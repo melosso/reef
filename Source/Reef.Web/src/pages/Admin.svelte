@@ -6,6 +6,8 @@
   import EmailTemplatesTab from '../components/admin/EmailTemplatesTab.svelte';
   import InterpretersTab from '../components/admin/InterpretersTab.svelte';
   import LogsTab from '../components/admin/LogsTab.svelte';
+  import McpTab from '../components/admin/McpTab.svelte';
+  import ContextTab from '../components/admin/ContextTab.svelte';
   import NotificationsTab from '../components/admin/NotificationsTab.svelte';
   import OidcTab from '../components/admin/OidcTab.svelte';
   import SystemTab from '../components/admin/SystemTab.svelte';
@@ -17,6 +19,8 @@
   const TABS: Record<string, Component> = {
     system: SystemTab,
     logs: LogsTab,
+    mcp: McpTab,
+    context: ContextTab,
     audit: AuditTab,
     users: UsersTab,
     'api-keys': ApiKeysTab,

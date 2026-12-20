@@ -17,8 +17,10 @@ public sealed class RecordConnectionTests(ReefApiFactory factory)
         var client = await factory.CreateAdminClientAsync();
         var id = await EmailProfiles.IdOfAsync(await client.PostAsJsonAsync("/api/connections", new
         {
-            name = $"View {Guid.NewGuid():N}", type = "TrailBase",
-            connectionString = "Url=\"https://example.test/app\";Table=\"public_orders\";Token=\"\"", hash = ""
+            name = $"View {Guid.NewGuid():N}",
+            type = "TrailBase",
+            connectionString = "Url=\"https://example.test/app\";Table=\"public_orders\";Token=\"\"",
+            hash = ""
         }, _ct));
         var workflow = await CreateChainAsync(client, Node("read", "query",
             new JsonObject { ["ConnectionId"] = id, ["Query"] = "SELECT * FROM public_orders" }));

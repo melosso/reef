@@ -18,7 +18,8 @@ public class ReleaseDownloadWorkflowTests(ReefApiFactory factory)
     {
         var config = new JsonObject
         {
-            ["From"] = "Http", ["Settings"] = new JsonObject { ["url"] = url, ["headers"] = new JsonObject { ["User-Agent"] = "reef-release-check" } }
+            ["From"] = "Http",
+            ["Settings"] = new JsonObject { ["url"] = url, ["headers"] = new JsonObject { ["User-Agent"] = "reef-release-check" } }
         };
         foreach (var (key, value) in more)
             config[key] = value;

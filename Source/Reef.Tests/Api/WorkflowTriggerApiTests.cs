@@ -20,7 +20,10 @@ public class WorkflowTriggerApiTests(ReefApiFactory factory)
     {
         var created = await client.PostAsJsonAsync("/api/workflows", new JsonObject
         {
-            ["name"] = $"Trigger {Guid.NewGuid():N}", ["active"] = active, ["nodes"] = nodes, ["edges"] = edges ?? []
+            ["name"] = $"Trigger {Guid.NewGuid():N}",
+            ["active"] = active,
+            ["nodes"] = nodes,
+            ["edges"] = edges ?? []
         }, _ct);
         created.StatusCode.Should().Be(HttpStatusCode.Created, await created.Content.ReadAsStringAsync(_ct));
         return (await created.Content.ReadFromJsonAsync<JsonObject>(_ct))!["id"]!.GetValue<string>();
@@ -75,7 +78,9 @@ public class WorkflowTriggerApiTests(ReefApiFactory factory)
         var client = await factory.CreateAdminClientAsync();
         var response = await client.PostAsJsonAsync("/api/workflows", new JsonObject
         {
-            ["name"] = $"Cron {Guid.NewGuid():N}", ["nodes"] = new JsonArray(Node("tick", "schedule", new JsonObject { ["Repeat"] = "Cron", ["Cron"] = "every day" })), ["edges"] = new JsonArray()
+            ["name"] = $"Cron {Guid.NewGuid():N}",
+            ["nodes"] = new JsonArray(Node("tick", "schedule", new JsonObject { ["Repeat"] = "Cron", ["Cron"] = "every day" })),
+            ["edges"] = new JsonArray()
         }, _ct);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);

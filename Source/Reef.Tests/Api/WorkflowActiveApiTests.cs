@@ -15,10 +15,15 @@ public class WorkflowActiveApiTests(ReefApiFactory factory)
         var client = await factory.CreateAdminClientAsync();
         var created = await client.PostAsJsonAsync("/api/workflows", new JsonObject
         {
-            ["name"] = $"Switch {Guid.NewGuid():N}", ["active"] = false, ["maxPasses"] = 25,
+            ["name"] = $"Switch {Guid.NewGuid():N}",
+            ["active"] = false,
+            ["maxPasses"] = 25,
             ["nodes"] = new JsonArray(new JsonObject
             {
-                ["id"] = "tick", ["type"] = "schedule", ["x"] = 40, ["y"] = 80,
+                ["id"] = "tick",
+                ["type"] = "schedule",
+                ["x"] = 40,
+                ["y"] = 80,
                 ["config"] = new JsonObject { ["Repeat"] = "Interval", ["EveryMinutes"] = 5 }
             }),
             ["edges"] = new JsonArray()

@@ -26,7 +26,11 @@ public static class EmailProfiles
         var destinationId = await IdOfAsync(await admin.PostAsJsonAsync("/api/destinations", new { name = $"Mail {Guid.NewGuid():N}", type = "Email", configurationJson = JsonSerializer.Serialize(smtp) }, ct));
         var config = new JsonObject
         {
-            ["DestinationId"] = destinationId, ["TemplateId"] = templateId, ["RecipientsFrom"] = "Column", ["RecipientsColumn"] = "Email", ["Subject"] = "Hi"
+            ["DestinationId"] = destinationId,
+            ["TemplateId"] = templateId,
+            ["RecipientsFrom"] = "Column",
+            ["RecipientsColumn"] = "Email",
+            ["Subject"] = "Hi"
         };
         foreach (var (key, value) in mail ?? []) config[key] = value?.DeepClone();
         return await TestWorkflows.CreateChainAsync(admin,

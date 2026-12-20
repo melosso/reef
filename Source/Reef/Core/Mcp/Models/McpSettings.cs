@@ -1,0 +1,15 @@
+namespace Reef.Core.Mcp.Models;
+
+public sealed record McpSettings
+{
+    public int Revision { get; init; }
+    public bool Enabled { get; init; }
+    public bool ShareNewWorkflows { get; init; }
+    public bool AllowDrafts { get; init; }
+    public Dictionary<string, bool> Workflows { get; init; } = [];
+    public bool SharePreferences { get; init; }
+    public string[] Preferences { get; init; } = [];
+    public Dictionary<string, string> Skills { get; init; } = [];
+
+    public bool Shares(string id) => Workflows.GetValueOrDefault(id.ToUpperInvariant(), ShareNewWorkflows);
+}

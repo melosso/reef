@@ -163,6 +163,7 @@ public partial class Program
 
             // Register services
             RegisterServices(builder.Services, builder.Configuration, encryptionService, connectionString);
+            McpEndpoints.Register(builder.Services);
 
             builder.Services.AddSingleton(new ApplicationLogReader(logPath));
             builder.Services.AddTrustedProxies();
@@ -188,25 +189,8 @@ public partial class Program
             ConfigureAuthentication(builder.Services, builder.Configuration);
 
             // Configure CORS with configured origins
-            builder.Services.AddCors(options =>
-            {
-                options.AddDefaultPolicy(policy =>
-                {
-                    var allowedOrigins = builder.Configuration.GetList("Reef:AllowedOrigins");
-                    if (allowedOrigins.Length > 0)
-                    {
-                        policy.WithOrigins(allowedOrigins)
-                              .AllowAnyMethod()
-                              .AllowAnyHeader();
-                    }
-                    else
-                    {
-                        policy.AllowAnyOrigin()
-                              .AllowAnyMethod()
-                              .AllowAnyHeader();
-                    }
-                });
-            });
+            builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
+                AllowedOrigins.Configure(policy, builder.Configuration.GetList(AllowedOrigins.Key))));
 
             // Initialize database (run before building the app)
             var dbInitializer = new DatabaseInitializer(connectionString, encryptionService);
@@ -434,7 +418,7 @@ public partial class Program
             options.DefaultScheme = "Reef";
         })
         .AddPolicyScheme("Reef", "JWT or API key", options => options.ForwardDefaultSelector = context =>
-            context.Request.Headers.ContainsKey(ApiKeyAuthenticationHandler.Header) ? ApiKeyAuthenticationHandler.SchemeName : JwtBearerDefaults.AuthenticationScheme)
+            context.Request.Path.StartsWithSegments("/mcp") || context.Request.Headers.ContainsKey(ApiKeyAuthenticationHandler.Header) ? ApiKeyAuthenticationHandler.SchemeName : JwtBearerDefaults.AuthenticationScheme)
         .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(ApiKeyAuthenticationHandler.SchemeName, null)
         .AddJwtBearer(options =>
         {
@@ -582,6 +566,7 @@ public partial class Program
             await next();
         });
 
+        app.Use(McpEndpoints.Gate);
         app.UseCors();
         app.UseStaticFiles(new StaticFileOptions
         {
@@ -589,8 +574,8 @@ public partial class Program
                 ? "public, max-age=31536000, immutable"
                 : "no-cache"
         });
-        // Authentication middleware - validates JWT from cookie and redirects to /logoff if invalid
 
+        // Authentication middleware; validates JWT from cookie
         app.UseAuthentication();
         app.UseMiddleware<LastSeenMiddleware>();
         app.UseAuthorization();
@@ -619,6 +604,7 @@ public partial class Program
         WebhooksEndpoints.Map(app);
         SystemInfoEndpoints.Map(app);
         AdminEndpoints.Map(app);
+        McpEndpoints.Map(app);
         app.MapJobsEndpoints();
         app.MapDestinationsEndpoints();
         app.MapQueryTemplatesEndpoints();

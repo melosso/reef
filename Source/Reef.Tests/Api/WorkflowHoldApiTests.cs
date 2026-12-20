@@ -42,7 +42,11 @@ public class WorkflowHoldApiTests(ReefApiFactory factory)
     {
         var (client, shopDb, paused) = await PauseAsync(new JsonObject
         {
-            ["Title"] = "Send {{ json.Customer }}", ["Message"] = "Check the totals", ["Decision"] = "approve", ["HideRows"] = true, ["ApproveLabel"] = "Ship it"
+            ["Title"] = "Send {{ json.Customer }}",
+            ["Message"] = "Check the totals",
+            ["Decision"] = "approve",
+            ["HideRows"] = true,
+            ["ApproveLabel"] = "Ship it"
         });
         var hold = await HoldAsync(client, paused);
         var request = hold["request"]!;

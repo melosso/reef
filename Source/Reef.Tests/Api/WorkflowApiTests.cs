@@ -18,8 +18,14 @@ public class WorkflowApiTests(ReefApiFactory factory)
     private async Task<(HttpClient Client, string ConnectionId, string DestinationId)> SetupAsync()
     {
         var client = await factory.CreateAdminClientAsync();
-        var created = await client.PostAsJsonAsync("/api/connections", new { name = $"Shop {Guid.NewGuid():N}", type = "Sqlite",
-            connectionString = $"Data Source={Path.Combine(factory.DataFolder, "shop.db")}", isActive = true, hash = "" }, _ct);
+        var created = await client.PostAsJsonAsync("/api/connections", new
+        {
+            name = $"Shop {Guid.NewGuid():N}",
+            type = "Sqlite",
+            connectionString = $"Data Source={Path.Combine(factory.DataFolder, "shop.db")}",
+            isActive = true,
+            hash = ""
+        }, _ct);
         created.EnsureSuccessStatusCode();
         var connectionId = (await created.Content.ReadFromJsonAsync<JsonObject>(_ct))!["id"]!.GetValue<string>();
         var destinations = await client.GetFromJsonAsync<JsonArray>("/api/destinations", _ct);

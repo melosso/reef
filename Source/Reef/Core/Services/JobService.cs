@@ -229,7 +229,7 @@ public class JobService
         try
         {
             // Validate job configuration before updating
-    
+
             using var conn = new SqliteConnection(_connectionString);
 
             job.Hash = Reef.Helpers.HashHelper.ComputeDestinationHash(

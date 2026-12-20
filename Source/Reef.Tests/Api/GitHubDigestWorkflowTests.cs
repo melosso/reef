@@ -44,11 +44,15 @@ public class GitHubDigestWorkflowTests(ReefApiFactory factory)
 
         var templateId = await EmailProfiles.IdOfAsync(await client.PostAsJsonAsync("/api/templates", new
         {
-            name = $"Digest {Guid.NewGuid():N}", type = "ScribanTemplate", outputFormat = "HTML", template = await File.ReadAllTextAsync(Path.Combine(templates, Template), ct)
+            name = $"Digest {Guid.NewGuid():N}",
+            type = "ScribanTemplate",
+            outputFormat = "HTML",
+            template = await File.ReadAllTextAsync(Path.Combine(templates, Template), ct)
         }, ct));
         var mailServerId = await EmailProfiles.IdOfAsync(await client.PostAsJsonAsync("/api/destinations", new
         {
-            name = $"Resend {Guid.NewGuid():N}", type = "Email",
+            name = $"Resend {Guid.NewGuid():N}",
+            type = "Email",
             configurationJson = JsonSerializer.Serialize(new { EmailProvider = "Resend", ResendApiKey = "re_test", ResendApiUrl = resend.BaseUrl + "api/send", FromAddress = "digest@example.com", FromName = "Reef" })
         }, ct));
         var workflow = (await File.ReadAllTextAsync(Path.Combine(templates, Example), ct))
@@ -98,7 +102,11 @@ public class GitHubDigestWorkflowTests(ReefApiFactory factory)
 
     private static object Item(string title, string login, string created, string path) => new
     {
-        id = path.GetHashCode(), title, state = "open", created_at = created, updated_at = created,
+        id = path.GetHashCode(),
+        title,
+        state = "open",
+        created_at = created,
+        updated_at = created,
         repository_url = "https://api.github.com/repos/acme/reef",
         html_url = $"https://github.com/acme/reef/{path}",
         user = new { login, html_url = $"https://github.com/{login}" }

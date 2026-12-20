@@ -1,5 +1,7 @@
 import {
   Bell,
+  Cable,
+  BookOpen,
   CalendarClock,
   History,
   KeyRound,
@@ -27,6 +29,13 @@ export const adminSections = [
       { id: 'users', icon: Users, label: 'Users' },
       { id: 'api-keys', icon: KeyRound, label: 'API keys' },
       { id: 'oidc', icon: ShieldCheck, label: 'OIDC' },
+    ],
+  },
+  {
+    title: 'Integration',
+    tabs: [
+      { id: 'mcp', icon: Cable, label: 'MCP' },
+      { id: 'context', icon: BookOpen, label: 'Context' },
     ],
   },
   {

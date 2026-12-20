@@ -39,7 +39,8 @@ public class WorkflowRevisionTests(ReefApiFactory factory)
         var client = await factory.CreateAdminClientAsync();
         var created = await client.PostAsJsonAsync("/api/workflows", new
         {
-            name = $"Revisions {Guid.NewGuid():N}", nodes = new[] { TestWorkflows.Node("hook", "webhook") }
+            name = $"Revisions {Guid.NewGuid():N}",
+            nodes = new[] { TestWorkflows.Node("hook", "webhook") }
         }, _ct);
         var original = (await created.Content.ReadFromJsonAsync<JsonObject>(_ct))!;
         var id = original["id"]!.GetValue<string>();

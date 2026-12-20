@@ -42,6 +42,8 @@
   import NodeInspector from '../workflow/NodeInspector.svelte';
   import { fitInspector, loadInspectorWidth, saveInspectorWidth } from '../workflow/inspectorWidth';
   import TriggerSwitches from '../workflow/TriggerSwitches.svelte';
+  import McpSwitch from '../workflow/McpSwitch.svelte';
+  import { isAdmin } from '../lib/session.svelte';
   import WorkflowEdgeLine from '../workflow/WorkflowEdgeLine.svelte';
   import WorkflowNodeCard from '../workflow/WorkflowNodeCard.svelte';
   import WorkflowToolbar from '../workflow/WorkflowToolbar.svelte';
@@ -57,6 +59,7 @@
     nextId,
     outputsOf,
     PALETTE_ID,
+    rowsLabel,
     samples,
     stepKind,
     stepTitle,
@@ -363,7 +366,7 @@
                 ? ''
                 : pass.status === 'Skipped' || pass.status === 'Running'
                   ? pass.status
-                  : `${pass.rowCount} ${pass.rowCount === 1 ? 'row' : 'rows'}${count > 1 ? `, ${count} passes` : ''}`
+                  : `${rowsLabel(pass)}${count > 1 ? `, ${count} passes` : ''}`
             : '',
           error: pass?.errorMessage ?? null,
           arrived: pass ? arrived[n.id] : undefined,
@@ -978,6 +981,7 @@
             changed();
           }}
         />
+        {#if doc.id && isAdmin()}<McpSwitch workflowId={doc.id} />{/if}
         <label for="wf-passes" {@attach tooltip(() => 'Stops a run when one step runs more often than this, to end loops without an exit')}>
           Pass limit per step
         </label>

@@ -135,8 +135,15 @@ public class NotificationService
     {
         var execution = new ProfileExecution
         {
-            Id = run.Id, ProfileId = run.WorkflowId, ProfileName = workflowName, StartedAt = run.StartedAt, CompletedAt = run.CompletedAt, Status = run.Status,
-            ErrorMessage = run.ErrorMessage, RowCount = run.Nodes.Count == 0 ? 0 : run.Nodes.Max(n => n.RowCount), TriggeredBy = run.TriggerNodeId,
+            Id = run.Id,
+            ProfileId = run.WorkflowId,
+            ProfileName = workflowName,
+            StartedAt = run.StartedAt,
+            CompletedAt = run.CompletedAt,
+            Status = run.Status,
+            ErrorMessage = run.ErrorMessage,
+            RowCount = run.Nodes.Count == 0 ? 0 : run.Nodes.Max(n => n.RowCount),
+            TriggeredBy = run.TriggerNodeId,
             ExecutionTimeMs = run.CompletedAt is { } done ? (long)(done - run.StartedAt).TotalMilliseconds : null
         };
         var workflow = new Profile { Id = run.WorkflowId, Name = workflowName, Code = "", Query = "", Hash = "" };
