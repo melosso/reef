@@ -75,29 +75,8 @@ public static class AuthEndpoints
             }
         }
 
-        // the web ui is served by reef itself, so its own origin needs no configuration
-        if (string.Equals(origin, $"{context.Request.Scheme}://{context.Request.Host}", StringComparison.OrdinalIgnoreCase))
-        {
-            return (true, origin);
-        }
-
-        var config = context.RequestServices.GetService(typeof(Microsoft.Extensions.Configuration.IConfiguration)) as Microsoft.Extensions.Configuration.IConfiguration;
-        var allowedOrigins = config?.GetList("Reef:AllowedOrigins") ?? [];
-
-        if (allowedOrigins.Contains("*"))
-        {
-            return (true, origin);
-        }
-
-        var isValid = allowedOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase);
-
-        // Also check if allowedOrigins have trailing slashes and the origin matches if we add one (common mistake)
-        if (!isValid)
-        {
-            isValid = allowedOrigins.Contains(origin + "/", StringComparer.OrdinalIgnoreCase);
-        }
-
-        return (isValid, origin);
+        var configured = context.RequestServices.GetRequiredService<IConfiguration>().GetList(AllowedOrigins.Key);
+        return (AllowedOrigins.Allows(context.Request, origin, configured), origin);
     }
 
     private sealed class OriginValidationFilter : IEndpointFilter

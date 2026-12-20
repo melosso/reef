@@ -13,6 +13,7 @@ services:
     environment:
       - ENCRYPTION_KEY=YourKeyHere
       - DATABASE_PATH=/app/data/Reef.db
+      #- CORS_ORIGIN=https://reef.example.com
       #- KNOWN_NETWORKS=172.16.0.0/12
 
 volumes:

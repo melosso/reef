@@ -14,7 +14,7 @@ Settings are read from environment variables and from the `Reef` section in `app
 | `EXPORTS_PATH` | Folder for local output | `exports` |
 | `LISTEN_PORT` | HTTP port | `8085` |
 | `LOCALHOST_ONLY` | Accepts local requests only | `false` |
-| `ALLOWED_ORIGINS` | URLs that can sign in | `http://localhost:8085`, `http://localhost:3000` |
+| `CORS_ORIGIN` | An alias for `ALLOWED_ORIGINS`, comma seperated | `http://localhost:8085`, `http://localhost:3000` |
 | `KNOWN_PROXIES` | Addresses of trusted reverse proxies | None |
 | `KNOWN_NETWORKS` | Trusted proxy networks in CIDR notation | None |
 | `SCHEDULER_ENABLED` | Runs scheduled jobs and workflows | `true` |
@@ -24,7 +24,7 @@ Every other setting follows the same pattern: `Jwt:ExpirationMinutes` is `JWT_EX
 
 ## Reverse proxy
 
-Set `ALLOWED_ORIGINS` to the public URL. If the URL is missing, sign-in fails with `Invalid request origin`.
+Set `CORS_ORIGIN` to the public URL, like `https://reef.example.com`. If the URL is missing, sign-in fails with `Invalid request origin`.
 
 Set `KNOWN_PROXIES` or `KNOWN_NETWORKS` to read the client address from `X-Forwarded-For`. Reef ignores the header from other senders.
 

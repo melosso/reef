@@ -117,7 +117,7 @@ public static partial class EnvAliases
             : (Normalize(name), Rank.Bare);
     }
 
-    private static string Normalize(string name) => name.Replace("_", "").ToLowerInvariant();
+    private static string Normalize(string name) => name.Replace("_", "").ToLowerInvariant() is var key && key == "corsorigin" ? "allowedorigins" : key;
 
     private static bool IsLegacy(string name) => name.StartsWith(LegacyPrefix, StringComparison.OrdinalIgnoreCase);
 
