@@ -358,6 +358,22 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         groups.ToDictionary(g => g.Key, g => g.Value!["total"]!.GetValue<int>()).Should().Equal(new Dictionary<string, int> { ["new"] = 0, ["changed"] = 1, ["unchanged"] = 3 });
         groups["unchanged"]!["items"]!.AsArray().Select(r => r!["OrderId"]!.GetValue<long>()).Should().NotContain(2);
     }
+    [Fact]
+    public async Task RunWarnsAboutStepsNoTriggerLeadsTo()
+    {
+        var (client, connectionId, _) = await SetupAsync();
+        JsonObject Query() => new() { ["ConnectionId"] = connectionId, ["Query"] = "SELECT 1 AS Id" };
+        var off = Node("off", "query", Query());
+        off["disabled"] = true;
+
+        var run = await RunAsync(client,
+            [Node("start", "manual"), Node("hook", "webhook"), Node("used", "query", Query()), Node("other", "query", Query()), Node("loose", "query", Query()), off],
+            [Edge("start", "used"), Edge("hook", "other")]);
+
+        run["status"]!.GetValue<string>().Should().Be("Success", run.ToJsonString());
+        run["errorMessage"]!.GetValue<string>().Split('\n').Should().ContainSingle().Which.Should().Contain("not connected");
+    }
+
     [Theory]
     [InlineData("Skip", "Skip")]
     [InlineData("Strict", "Skip")]

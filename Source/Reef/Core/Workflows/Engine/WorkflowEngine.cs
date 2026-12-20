@@ -206,6 +206,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 await SkipAsync(run, new NodeRun { WorkflowExecutionId = run.Id, NodeId = node.Id, StartedAt = DateTime.UtcNow });
             run.Status = WorkflowRunStatus.Success;
             var warnings = run.Nodes.Where(n => n.Status == WorkflowRunStatus.Warning).GroupBy(n => n.NodeId).Select(g => $"{Title(graph.Nodes[g.Key])}: {g.Last().ErrorMessage}").ToList();
+            warnings.AddRange(WorkflowGraph.Unconnected(workflow).Select(n => $"{Title(n)}: not connected, so it did not run. Connect it or turn it off."));
             run.ErrorMessage = warnings.Count == 0 ? null : string.Join('\n', warnings);
         }
         try

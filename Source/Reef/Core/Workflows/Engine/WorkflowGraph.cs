@@ -1,3 +1,4 @@
+using Reef.Core.Workflows.Catalogs;
 using Reef.Core.Workflows.Models;
 
 namespace Reef.Core.Workflows.Engine;
@@ -16,6 +17,14 @@ public class WorkflowGraph
 
     public IReadOnlyDictionary<string, WorkflowNode> Nodes { get; }
     public HashSet<string> Reachable { get; } = [];
+
+    // Unreachable steps; disabled steps are intentionally omitted.
+    public static List<WorkflowNode> Unconnected(WorkflowDocument workflow)
+    {
+        var connected = workflow.Nodes.Where(n => WorkflowNodeCatalog.Catalog.Find(n.Type)?.Group == WorkflowNodeGroups.Triggers)
+            .SelectMany(t => new WorkflowGraph(workflow, t.Id).Reachable).ToHashSet();
+        return [.. workflow.Nodes.Where(n => !n.Disabled && !connected.Contains(n.Id))];
+    }
 
     public IEnumerable<WorkflowEdge> From(string nodeId) => _edges.Where(e => e.From == nodeId);
 
