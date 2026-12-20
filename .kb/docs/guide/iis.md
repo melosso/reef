@@ -5,9 +5,9 @@ description: "Publish the Reef API and webhooks through IIS"
 
 # IIS reverse proxy
 
-This setup publishes `/api`, `/health` and `/webhooks/workflows`. Every other path, including the web UI and `/mcp`, returns an error.
+This setup publishes `/api`, `/health` and `/webhooks/workflows`. Every other path, including the web UI and `/mcp`, returns `404`.
 
-You need IIS with the URL Rewrite and Static Content features, and administrator rights. Create an IIS site with its own folder, such as `C:\Apps\Reef Proxy`, and run the scripts in that folder.
+You need IIS with the URL Rewrite module, and administrator rights. Create an IIS site with its own folder, such as `C:\Apps\Reef Proxy`.
 
 ## 1. Install ARR
 
@@ -37,15 +37,9 @@ foreach ($name in 'HTTP_X_ORIGINAL_HOST', 'HTTP_X_FORWARDED_FOR', 'HTTP_X_FORWAR
 }
 ```
 
-## 3. Create the error response
+## 3. Create web.config
 
-```powershell
-'{"error":"Authentication required","success":false}' | Out-File -Encoding ascii error401.json
-```
-
-## 4. Create web.config
-
-Save the following as `web.config` in the same folder:
+Save the following as `web.config` in the site folder:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -103,15 +97,10 @@ Save the following as `web.config` in the same folder:
           </serverVariables>
         </rule>
 
-        <!-- Block all other requests and serve JSON -->
+        <!-- Refuse all other requests, keep this rule last -->
         <rule name="BlockOther" stopProcessing="true">
           <match url=".*" />
-          <conditions>
-            <add input="{REQUEST_URI}" pattern="^/health" negate="true" />
-            <add input="{REQUEST_URI}" pattern="^/api" negate="true" />
-            <add input="{REQUEST_URI}" pattern="^/webhooks/workflows/" negate="true" />
-          </conditions>
-          <action type="Rewrite" url="/error401.json" />
+          <action type="CustomResponse" statusCode="404" statusReason="Not Found" statusDescription="Not Found" />
         </rule>
 
       </rules>
@@ -145,9 +134,9 @@ Save the following as `web.config` in the same folder:
 > [!IMPORTANT]
 > Anyone with the URL of a workflow webhook can start that workflow. Remove the `ProxyWebhooks` rule if you do not use webhooks from outside your network.
 
-To publish the MCP server, copy the `ProxyWebhooks` rule, give it a new name and set its pattern to `^mcp(/.*)?$`. Add `^/mcp` to the conditions of the `BlockOther` rule.
+To publish the MCP server, copy the `ProxyWebhooks` rule above `BlockOther`, give it a new name and set its pattern to `^mcp(/.*)?$`.
 
-## 5. Configure Reef
+## 4. Configure Reef
 
 Add the proxy address to `.env` and restart Reef. For IIS on the same server:
 
@@ -157,11 +146,11 @@ KNOWN_PROXIES=127.0.0.1,::1
 
 See [Configuration](/guide/configuration) for the other proxy settings.
 
-## 6. Test
+## 5. Test
 
 ```powershell
 Invoke-WebRequest https://reef.example.com/health
 Invoke-WebRequest https://reef.example.com/other
 ```
 
-The first request returns the status of Reef. The second returns `error401.json`.
+The first request returns the status of Reef. The second fails with `404`.
