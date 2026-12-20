@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { navigate, route } from '../lib/router.svelte';
   import { peek } from '../lib/responseCache';
   import { overviewTabs } from '../lib/nav';
   import { Pencil, Plus, Trash2 } from '@lucide/svelte';
@@ -88,8 +89,11 @@
   const fields = $derived(form ? (DESTINATION_FIELDS[form.type] ?? []).filter((f) => !f.when || f.when(form!.config)) : []);
   const hasEndpoints = $derived(!!form?.id && ENDPOINT_TYPES.includes(form.type));
 
+  const fromNotifications = $derived(route.path === '/destinations/new' && route.query.get('from') === 'notifications');
+
   function create() {
-    form = { name: '', type: 'Local', description: '', tags: '', isActive: true, config: defaultsFor('Local') };
+    const type = fromNotifications ? 'Email' : 'Local';
+    form = { name: '', type, description: '', tags: '', isActive: true, config: defaultsFor(type) };
     endpoints = [];
     advanced = false;
   }
@@ -131,7 +135,8 @@
   function close() {
     errors = [];
     dismiss();
-    records.close();
+    if (fromNotifications) void navigate('/admin/notifications', true);
+    else records.close();
   }
 
   async function testConfig(configurationJson: string, label: string) {
@@ -187,11 +192,11 @@
     const off = form.isActive;
     if (
       !(await confirm({
-        title: `${off ? 'Turn off' : 'Turn on'} ${form.name}?`,
+        title: `${off ? 'Disable' : 'Enable'} ${form.name}?`,
         message: off
           ? 'Profiles that deliver to this destination fail until the destination is turned on.'
           : 'The destination becomes available to profiles.',
-        confirm: off ? 'Turn off' : 'Turn on',
+        confirm: off ? 'Disable' : 'Enable',
         danger: off,
       }))
     )
@@ -284,7 +289,7 @@
 {#snippet configField(f: DestField)}
   {#if f.kind === 'bool'}
     <label class="check">
-      <input type="checkbox" bind:checked={() => form!.config[f.key] === true, (v) => (form!.config[f.key] = v)} />{f.label}
+      <input type="checkbox" role="switch" bind:checked={() => form!.config[f.key] === true, (v) => (form!.config[f.key] = v)} />{f.label}
     </label>
   {:else}
     <div class="field">
@@ -505,7 +510,7 @@
     {#snippet footer()}
       {#if form?.id}
         <button type="button" class="btn danger" onclick={() => remove({ id: form!.id!, name: form!.name })}>Delete</button>
-        <button type="button" class="btn" onclick={toggle}>{form.isActive ? 'Turn off' : 'Turn on'}</button>
+        <button type="button" class="btn" onclick={toggle}>{form.isActive ? 'Disable' : 'Enable'}</button>
       {/if}
       <span class="grow"></span>
       <button

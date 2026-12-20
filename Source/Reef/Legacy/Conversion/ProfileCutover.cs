@@ -23,24 +23,19 @@ public class ProfileCutover(LegacyProfileReader legacy, WorkflowConversionServic
 
         var exports = hasExports ? await legacy.ExportsAsync(ct: ct) : [];
         var imports = hasImports ? await legacy.ImportsAsync(ct: ct) : [];
+        await legacy.CheckSyncOwnersAsync(exports.Where(p => p.DeltaSyncEnabled).Select(p => p.Id),
+            imports.Where(p => p.DeltaSyncEnabled).Select(p => p.Id), ct);
         if (exports.Count + imports.Count > 0)
             await BackupAsync(ct);
 
         var converted = 0;
         foreach (var (kind, id, name) in exports.Select(p => ("export", p.Id, p.Name)).Concat(imports.Select(p => ("import", p.Id, p.Name))))
         {
-            try
-            {
-                var conversion = kind == "import" ? await conversions.ConvertImportAsync(id, null, ct) : await conversions.ConvertExportAsync(id, null, ct);
-                converted++;
-                Log.Information("Profile {Profile} is now workflow {Workflow}", name, conversion.Workflow.Name);
-                foreach (var note in conversion.Notes)
-                    Log.Warning("Workflow {Workflow}: {Note}", conversion.Workflow.Name, note);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                Log.Error(ex, "Profile {Profile} could not be converted, it stays in the backup", name);
-            }
+            var conversion = kind == "import" ? await conversions.ConvertImportAsync(id, null, ct) : await conversions.ConvertExportAsync(id, null, ct);
+            converted++;
+            Log.Information("Profile {Profile} is now workflow {Workflow}", name, conversion.Workflow.Name);
+            foreach (var note in conversion.Notes)
+                Log.Warning("Workflow {Workflow}: {Note}", conversion.Workflow.Name, note);
         }
 
         await DropAsync(hasExports, ct);

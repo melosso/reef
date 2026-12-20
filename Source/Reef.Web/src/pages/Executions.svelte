@@ -14,7 +14,7 @@
   import { match, navigate, route, setQuery } from '../lib/router.svelte';
   import { statusKind, statusLabel } from '../lib/status';
   import { tooltip } from '../lib/tooltip';
-  import { runWorkflow } from '../lib/workflows';
+  import { listWorkflows, runWorkflow } from '../lib/workflows';
   import type { PagedResult } from '../models/PagedResult';
   import type { Workflow } from '../models/Workflow';
   import { stepTitle } from '../workflow/graph';
@@ -54,8 +54,7 @@
   }
 
   $effect(() => {
-    api
-      .get<Workflow[]>('/api/workflows')
+    listWorkflows()
       .then((list) => (workflows = list))
       .catch(() => []);
   });

@@ -168,6 +168,7 @@ export const DESTINATION_FIELDS: Record<string, DestField[]> = {
         ['Smtp', 'SMTP'],
         ['Resend', 'Resend'],
         ['SendGrid', 'SendGrid'],
+        ['Pickup', 'Save .eml files locally'],
       ],
     },
     { key: 'SmtpServer', label: 'SMTP host', kind: 'text', placeholder: 'smtp.example.com', when: smtp },

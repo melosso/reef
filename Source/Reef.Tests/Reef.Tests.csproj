@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <None Update="Database\Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Services\Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

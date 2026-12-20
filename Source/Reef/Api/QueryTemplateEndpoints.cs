@@ -142,7 +142,7 @@ public static class QueryTemplatesEndpoints
 
                 // Create database connection using ConnectionService (handles ApplicationName properly)
                 await using var dbConnection = await connectionService.CreateDatabaseConnectionAsync(request.ConnectionId);
-                await dbConnection.OpenAsync();
+                if (dbConnection.State != System.Data.ConnectionState.Open) await dbConnection.OpenAsync();
 
                 // Apply transformation
                 var result = await service.ApplyTransformationAsync(dbConnection, new TransformationRequest
@@ -280,19 +280,21 @@ public static class QueryTemplatesEndpoints
         .WithName("ValidateTemplate")
         .Produces<ValidateTemplateResponse>(200);
 
-        // POST: Preview template with mock data
         group.MapPost("/preview", async (
             [FromBody] PreviewTemplateRequest request,
-            [FromServices] IConfiguration configuration) =>
+            [FromServices] Core.TemplateEngines.ScribanTemplateEngine engine,
+            [FromServices] Core.DocumentGeneration.DocumentTemplateEngine documents,
+            CancellationToken ct) =>
         {
             try
             {
-                var engine = new Reef.Core.TemplateEngines.ScribanTemplateEngine(configuration);
-
-                // Generate mock data
                 var mockData = GenerateMockData(request.Type);
+                if (request.Type == QueryTemplateType.DocumentTemplate)
+                {
+                    var pdf = await documents.PreviewPdfAsync(mockData, request.Template, ct);
+                    return Results.Ok(new PreviewTemplateResponse { Pdf = pdf, Success = true });
+                }
 
-                // Transform using the template engine
                 var preview = await engine.TransformAsync(mockData, request.Template);
 
                 return Results.Ok(new PreviewTemplateResponse
@@ -694,18 +696,4 @@ public class ValidateTemplateResponse
     public bool IsValid { get; set; }
     public string? ErrorMessage { get; set; }
     public string? Message { get; set; }
-}
-
-public class PreviewTemplateRequest
-{
-    public string Template { get; set; } = string.Empty;
-    public QueryTemplateType Type { get; set; }
-    public string OutputFormat { get; set; } = string.Empty;
-}
-
-public class PreviewTemplateResponse
-{
-    public string Preview { get; set; } = string.Empty;
-    public bool Success { get; set; }
-    public string? ErrorMessage { get; set; }
 }

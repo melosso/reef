@@ -536,13 +536,7 @@ public class EmailExportService
                 var provider = emailConfig.EmailProvider?.ToLower() ?? "smtp";
                 if (provider != "smtp")
                 {
-                    // For Resend/SendGrid, send each HTML document as a separate email
-                    IEmailProvider emailProvider = provider switch
-                    {
-                        "resend" => new ResendEmailProvider(),
-                        "sendgrid" => new SendGridEmailProvider(),
-                        _ => new SmtpEmailProvider()
-                    };
+                    var emailProvider = EmailDestination.ProviderFor(provider);
 
                     for (int i = 0; i < htmlDocuments.Count && i < rows.Count; i++)
                     {
@@ -748,17 +742,10 @@ public class EmailExportService
                 AttachFilesToMessage(builder, attachments);
                 message.Body = builder.ToMessageBody();
 
-                // Send via appropriate provider
                 var provider = emailConfig.EmailProvider?.ToLower() ?? "smtp";
                 if (provider != "smtp")
                 {
-                    // Use Resend/SendGrid provider
-                    IEmailProvider emailProvider = provider switch
-                    {
-                        "resend" => new ResendEmailProvider(),
-                        "sendgrid" => new SendGridEmailProvider(),
-                        _ => new SmtpEmailProvider()
-                    };
+                    var emailProvider = EmailDestination.ProviderFor(provider);
 
                     var result = await emailProvider.SendEmailAsync(message, emailConfig);
                     if (result.Success)

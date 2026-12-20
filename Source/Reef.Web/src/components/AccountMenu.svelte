@@ -1,13 +1,16 @@
 <script lang="ts">
-  import { ChevronsUpDown, LogOut, Monitor, Moon, Sun, User } from '@lucide/svelte';
-  import { displayName, session } from '../lib/session.svelte';
-  import { setTheme, theme, type ThemeChoice } from '../lib/theme.svelte';
+  import { ChevronsUpDown, CircleQuestionMark, CircleUser, LogOut, Megaphone } from '@lucide/svelte';
+  import { api } from '../lib/api';
   import { navigate } from '../lib/router.svelte';
-  import { tooltip } from '../lib/tooltip';
+  import { displayName, session } from '../lib/session.svelte';
+  import type { AccountProfile } from '../models/AccountProfile';
 
   let { rail = false }: { rail?: boolean } = $props();
 
+  const REPOSITORY = 'https://github.com/melosso/reef';
+
   let menu: HTMLElement;
+  let email = $state('');
   const initials = $derived(
     displayName()
       .split(/\s+/)
@@ -16,15 +19,16 @@
       .slice(0, 2)
       .toUpperCase(),
   );
-  const THEMES: [ThemeChoice, string, typeof Sun][] = [
-    ['system', 'System', Monitor],
-    ['light', 'Light', Sun],
-    ['dark', 'Dark', Moon],
-  ];
 
   function go(path: string) {
     menu.hidePopover();
     navigate(path);
+  }
+
+  async function ontoggle(e: ToggleEvent) {
+    if (e.newState !== 'open') return;
+    const profile = await api.get<AccountProfile>('/api/account/profile').catch(() => null);
+    if (profile) email = profile.email ?? '';
   }
 </script>
 
@@ -32,27 +36,24 @@
   <span class="avatar" aria-hidden="true">{initials}</span>
   {#if !rail}<span class="name">{displayName()}</span><ChevronsUpDown size={14} strokeWidth={1.75} />{/if}
 </button>
-<div id="account-menu" popover bind:this={menu} class="menu">
+<div id="account-menu" popover bind:this={menu} class="menu" {ontoggle}>
   <div class="who">
-    <strong>{displayName()}</strong>
-    <span class="muted">{session.username} · {session.role}</span>
+    <span class="avatar" aria-hidden="true">{initials}</span>
+    <div>
+      <strong>{displayName()}</strong>
+      <span class="muted">{email || session.username}</span>
+    </div>
   </div>
-  <button type="button" onclick={() => go('/account')}><User size={15} />Account settings</button>
-  <div class="theme" role="radiogroup" aria-label="Theme">
-    {#each THEMES as [value, label, Icon] (value)}
-      <button
-        type="button"
-        role="radio"
-        aria-checked={theme.choice === value}
-        aria-label={label}
-        use:tooltip={label}
-        onclick={() => setTheme(value)}
-      >
-        <Icon size={15} />
-      </button>
-    {/each}
-  </div>
-  <button type="button" onclick={() => go('/logout')}><LogOut size={15} />Sign out</button>
+  <hr />
+  <button type="button" class="item" onclick={() => go('/account')}><CircleUser size={16} />Personal settings</button>
+  <a class="item" href="{REPOSITORY}/releases" target="_blank" rel="noreferrer" onclick={() => menu.hidePopover()}>
+    <Megaphone size={16} />What's new
+  </a>
+  <a class="item" href="{REPOSITORY}#readme" target="_blank" rel="noreferrer" onclick={() => menu.hidePopover()}>
+    <CircleQuestionMark size={16} />Help
+  </a>
+  <hr />
+  <button type="button" class="item" onclick={() => go('/logout')}><LogOut size={16} />Sign out</button>
 </div>
 
 <style>
@@ -100,7 +101,7 @@
     position: fixed;
     inset: auto auto 60px 12px;
     margin: 0;
-    width: 240px;
+    width: 264px;
     padding: 6px;
     border: 1px solid var(--line-strong);
     border-radius: var(--radius);
@@ -110,16 +111,32 @@
   }
   .who {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 8px 10px 10px;
-    border-bottom: 1px solid var(--line);
-    margin-bottom: 4px;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px;
   }
-  .who span {
+  .who div {
+    min-width: 0;
+  }
+  .who :is(strong, .muted) {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .who strong {
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .who .muted {
     font-size: 12px;
   }
-  .menu > button {
+  hr {
+    margin: 6px -6px;
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .item {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -128,36 +145,13 @@
     border: 0;
     border-radius: var(--radius);
     background: none;
-    cursor: pointer;
+    color: inherit;
+    font-size: 14px;
     text-align: left;
-  }
-  .menu > button:hover {
-    background: var(--hover);
-  }
-  .theme {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 2px;
-    margin: 4px 0;
-    padding: 2px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-  }
-  .theme button {
-    display: grid;
-    place-items: center;
-    height: 28px;
-    border: 0;
-    border-radius: var(--radius);
-    background: none;
-    color: var(--muted);
+    text-decoration: none;
     cursor: pointer;
   }
-  .theme button:hover {
-    color: var(--ink);
-  }
-  .theme button[aria-checked='true'] {
+  .item:hover {
     background: var(--hover);
-    color: var(--ink);
   }
 </style>

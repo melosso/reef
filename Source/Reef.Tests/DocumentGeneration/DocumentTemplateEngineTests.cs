@@ -32,6 +32,18 @@ public class DocumentTemplateEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task PreviewsDocumentsAsPdfWithoutSavingAnExport()
+    {
+        var configuration = new ConfigurationBuilder().Build();
+        _mockGeneratorFactory.Setup(f => f.GetGenerator("PDF")).Returns(new PdfGenerator());
+        var engine = new DocumentTemplateEngine(new ScribanTemplateEngine(configuration), _mockGeneratorFactory.Object, configuration);
+        var pdf = await engine.PreviewPdfAsync([new() { ["name"] = "Alex" }],
+            "{{! format: docx }}{{# content }}Hello {{ name }}{{/ content }}", TestContext.Current.CancellationToken);
+
+        pdf.Should().StartWith("%PDF-"u8.ToArray());
+    }
+
+    [Fact]
     public async Task TransformAsyncWithValidPdfTemplateShouldGeneratePdf()
     {
         // Arrange

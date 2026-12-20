@@ -24,6 +24,7 @@ public static class WorkflowsEndpoints
         group.MapGet("/{id:ulid(Workflows)}", Get);
         group.MapPost("/", Create);
         group.MapPut("/{id:ulid(Workflows)}", Update);
+        group.MapPut("/{id:ulid(Workflows)}/active", SetActive);
         group.MapDelete("/{id:ulid(Workflows)}", Delete);
         group.MapPost("/{id:ulid(Workflows)}/run", Run);
         group.MapPost("/{id:ulid(Workflows)}/nodes/{node}/test", Test);
@@ -124,6 +125,15 @@ public static class WorkflowsEndpoints
     private static Task<IResult> Update(int id, WorkflowDocument document, HttpContext context, [FromServices] WorkflowService service,
         [FromServices] WorkflowIds ids, [FromServices] AuditService audit, [FromServices] PrivilegedSettingsGuard guard, CancellationToken ct) =>
         Save(id, document, context, service, ids, audit, guard, ct);
+
+    private static async Task<IResult> SetActive(int id, SetWorkflowActiveRequest request, HttpContext context, [FromServices] WorkflowService service,
+        [FromServices] AuditService audit, CancellationToken ct)
+    {
+        if (await service.SetActiveAsync(id, request.Active, ct, request.Version) is not { } version)
+            return Results.NotFound();
+        await audit.LogAsync("Workflow", id, request.Active ? "Activated" : "Deactivated", context.User.Identity?.Name ?? "Unknown", (string?)null, context);
+        return request.Version is null ? Results.NoContent() : Results.Ok(new { version });
+    }
 
     private static async Task<IResult> Delete(int id, HttpContext context, [FromServices] WorkflowService service, [FromServices] AuditService audit, CancellationToken ct)
     {

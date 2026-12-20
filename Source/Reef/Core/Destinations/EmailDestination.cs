@@ -195,7 +195,7 @@ public class EmailDestination : IDestination
                     return (false, null, "SMTP host is required");
                 }
             }
-            else
+            else if (provider != "pickup")
             {
                 return (false, null, $"Unknown email provider: {provider}");
             }
@@ -285,6 +285,7 @@ This is an automated message from Reef.";
 
     public static IEmailProvider ProviderFor(string? provider) => provider?.ToLowerInvariant() switch
     {
+        "pickup" => new PickupEmailProvider(),
         "resend" => new ResendEmailProvider(),
         "sendgrid" => new SendGridEmailProvider(),
         _ => new SmtpEmailProvider()

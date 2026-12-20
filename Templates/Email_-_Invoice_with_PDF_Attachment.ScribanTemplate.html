@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Invoice {{~ row.invoice_number | html.escape ~}}</title>
+    <title>Invoice {{ row.invoice_number | html.escape }}</title>
     <style>
         body { margin:0; padding:0; font-family: Arial, sans-serif; line-height: 1.6; color: #333; background-color:#f4f6f8; }
         table { border-collapse:collapse; }
@@ -29,46 +29,46 @@
                         <!-- Header -->
                         <tr>
                             <td class="header">
-                                <h1>{{~ row.company_name | html.escape ~}}</h1>
+                                <h1>{{ row.company_name | html.escape }}</h1>
                             </td>
                         </tr>
                         
                         <!-- Content -->
                         <tr>
                             <td class="content">
-                                <p>Dear {{~ row.customer_name | html.escape ~}},</p>
+                                <p>Dear {{ row.customer_name | html.escape }},</p>
                                 
-                                <p>Thank you for your business! Please find your invoice <strong>#{{~ row.invoice_number | html.escape ~}}</strong> attached to this email.</p>
+                                <p>Thank you for your business! Please find your invoice <strong>#{{ row.invoice_number | html.escape }}</strong> attached to this email.</p>
                                 
                                 <h3>Invoice Summary:</h3>
                                 <ul>
-                                    <li><strong>Invoice Number:</strong> {{~ row.invoice_number | html.escape ~}}</li>
-                                    <li><strong>Invoice Date:</strong> {{~ row.invoice_date | date.to_string "%B %d, %Y" ~}}</li>
-                                    <li><strong>Due Date:</strong> {{~ row.due_date | date.to_string "%B %d, %Y" ~}}</li>
-                                    <li><strong>Total Amount:</strong> ${{~ row.total_amount | math.format "0.00" ~}}</li>
-                                    <li><strong>Amount Due:</strong> ${{~ row.amount_due | math.format "0.00" ~}}</li>
+                                    <li><strong>Invoice Number:</strong> {{ row.invoice_number | html.escape }}</li>
+                                    <li><strong>Invoice Date:</strong> {{ row.invoice_date | date.to_string "%B %d, %Y" }}</li>
+                                    <li><strong>Due Date:</strong> {{ row.due_date | date.to_string "%B %d, %Y" }}</li>
+                                    <li><strong>Total Amount:</strong> ${{ row.total_amount | math.format "0.00" }}</li>
+                                    <li><strong>Amount Due:</strong> ${{ row.amount_due | math.format "0.00" }}</li>
                                 </ul>
                                 
                                 {{~ if row.payment_terms ~}}
-                                <p><strong>Payment Terms:</strong> {{~ row.payment_terms | html.escape ~}}</p>
+                                <p><strong>Payment Terms:</strong> {{ row.payment_terms | html.escape }}</p>
                                 {{~ end ~}}
                                 
                                 {{~ if row.notes ~}}
-                                <p><strong>Notes:</strong> {{~ row.notes | html.escape ~}}</p>
+                                <p><strong>Notes:</strong> {{ row.notes | html.escape }}</p>
                                 {{~ end ~}}
                                 
-                                <p>If you have any questions about this invoice, please don't hesitate to contact us at {{~ row.company_email | html.escape ~}} or {{~ row.company_phone | html.escape ~}}.</p>
+                                <p>If you have any questions about this invoice, please don't hesitate to contact us at {{ row.company_email | html.escape }} or {{ row.company_phone | html.escape }}.</p>
                                 
                                 <p>Best regards,<br>
-                                {{~ row.company_name | html.escape ~}} Accounts Team</p>
+                                {{ row.company_name | html.escape }} Accounts Team</p>
                             </td>
                         </tr>
                         
                         <!-- Footer -->
                         <tr>
                             <td class="footer">
-                                <p>&copy; 2025 {{~ row.company_name | html.escape ~}}. All rights reserved.</p>
-                                <p>{{~ row.company_address | html.escape ~}}</p>
+                                <p>&copy; 2025 {{ row.company_name | html.escape }}. All rights reserved.</p>
+                                <p>{{ row.company_address | html.escape }}</p>
                             </td>
                         </tr>
                     </table>

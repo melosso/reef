@@ -1,9 +1,28 @@
 import { api } from './api';
 import { confirm } from './confirm.svelte';
 import { notify } from './notify';
+import { reconcileRecent } from './recent.svelte';
 import { navigate } from './router.svelte';
 import type { Workflow } from '../models/Workflow';
+import type { WorkflowRevision } from '../models/WorkflowRevision';
 import type { WorkflowExecution } from '../models/WorkflowExecution';
+
+export async function listWorkflows(): Promise<Workflow[]> {
+  const workflows = await api.get<Workflow[]>('/api/workflows');
+  reconcileRecent(workflows);
+  return workflows;
+}
+
+export const setWorkflowActive = (workflow: Workflow, active: boolean) =>
+  api.put<WorkflowRevision>(`/api/workflows/${workflow.id}/active`, { active, version: workflow.version });
+
+export function triggerHint(workflow: Workflow): string {
+  const triggers = ['schedule', 'webhook'].filter((type) => workflow.nodes.some((n) => n.type === type && !n.disabled));
+  if (!triggers.length) return 'No active schedule or webhook trigger, so this changes nothing yet.';
+  if (workflow.active) return `Runs on its ${triggers.join(' and ')}. Disable to stop it.`;
+  const stopped = triggers.join(' and ').replace(/^./, (c) => c.toUpperCase());
+  return `${stopped} ${triggers.length > 1 ? 'are' : 'is'} stopped. You can still run it by hand.`;
+}
 
 export function sendsEmail(workflow: Workflow): boolean {
   return workflow.nodes.some((n) => n.type === 'email' && n.config?.RequireApproval !== true);

@@ -40,7 +40,7 @@
 
 <aside class="runs" aria-label="Runs of this workflow">
   <header>
-    <label class="live"><input type="checkbox" bind:checked={live} /> Auto refresh</label>
+    <label class="live check"><input type="checkbox" role="switch" bind:checked={live} /> Auto refresh</label>
     <select bind:value={filter} aria-label="Filter runs by status">
       {#each FILTERS as f (f)}<option value={f}>{f === 'All' ? 'All runs' : f}</option>{/each}
     </select>
@@ -77,11 +77,6 @@
     padding: 10px 12px;
     border-bottom: 1px solid var(--line);
     font-size: 13px;
-  }
-  .live {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
   }
   .live {
     white-space: nowrap;

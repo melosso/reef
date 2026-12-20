@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { unsavedChanges } from '../../lib/unsavedChanges.svelte';
   import { Copy, Plus, Trash2 } from '@lucide/svelte';
   import StatusMark from '../StatusMark.svelte';
   import { api } from '../../lib/api';
@@ -15,6 +16,7 @@
   let permissions = $state('{"read":true,"write":false}');
   let expiresAt = $state('');
   let created = $state('');
+  const changes = unsavedChanges(() => [name, permissions, expiresAt]);
   let busy = $state(false);
 
   async function load() {
@@ -33,7 +35,12 @@
     permissions = '{"read":true,"write":false}';
     expiresAt = '';
     created = '';
+    changes.markSaved();
     dialog.showModal();
+  }
+
+  async function cancel() {
+    if (await changes.canDiscard()) dialog.close();
   }
 
   async function create(e: SubmitEvent) {
@@ -42,6 +49,7 @@
     try {
       const r = await api.post<ApiKeyCreated>('/api/admin/api-keys', { name: name.trim(), permissions, expiresAt: expiresAt || null });
       created = r.apiKey;
+      changes.markSaved();
       await load();
     } catch (err) {
       notify.fail(err, 'apikey-create');
@@ -114,7 +122,15 @@
   </table>
 </div>
 
-<dialog bind:this={dialog} aria-labelledby="key-title">
+<dialog
+  onclose={() => changes.markSaved()}
+  oncancel={(event) => {
+    event.preventDefault();
+    void cancel();
+  }}
+  bind:this={dialog}
+  aria-labelledby="key-title"
+>
   {#if created}
     <div class="dbody fields">
       <h2 id="key-title">API key created</h2>
@@ -148,7 +164,7 @@
         </div>
       </div>
       <div class="dfoot">
-        <button type="button" class="btn" onclick={() => dialog.close()}>Cancel</button>
+        <button type="button" class="btn" onclick={cancel}>Cancel</button>
         <button type="submit" class="btn primary" aria-busy={busy}>Create key</button>
       </div>
     </form>

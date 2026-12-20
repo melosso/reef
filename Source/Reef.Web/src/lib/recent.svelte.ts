@@ -1,3 +1,5 @@
+import type { Workflow } from '../models/Workflow';
+
 export interface RecentWorkflow {
   id: string;
   name: string;
@@ -14,7 +16,7 @@ function load(): RecentWorkflow[] {
   }
 }
 
-export const recent = $state({ items: load() });
+export const recent = $state({ items: load(), ready: false });
 
 function store() {
   try {
@@ -25,6 +27,15 @@ function store() {
 export function remember(item: RecentWorkflow): void {
   recent.items = [item, ...recent.items.filter((r) => r.id !== item.id)].slice(0, 5);
   store();
+}
+
+export function reconcileRecent(workflows: Workflow[]): void {
+  const kept = recent.items.filter((item) => workflows.some((w) => w.id === item.id));
+  if (kept.length !== recent.items.length) {
+    recent.items = kept;
+    store();
+  }
+  recent.ready = true;
 }
 
 export function forget(id: string): void {

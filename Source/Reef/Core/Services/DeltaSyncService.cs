@@ -61,7 +61,8 @@ public class DeltaSyncService
         int profileId,
         List<Dictionary<string, object>> rows,
         DeltaSyncConfig config,
-        string? scope = null)
+        string? scope = null,
+        bool legacyImportHashes = false)
     {
         // Validate and clean rows
         rows = await ValidateAndCleanRowsAsync(rows, config, profileId);
@@ -97,18 +98,17 @@ public class DeltaSyncService
             currentHashes[reefId] = hash;
             result.NewHashState[reefId] = hash;
 
-            bool foundInPrevious = previousHashes.ContainsKey(reefId);
-            string? previousHash = foundInPrevious ? previousHashes[reefId] : null;
+            var foundInPrevious = previousHashes.TryGetValue(reefId, out var previousHash);
 
             Log.Information("Delta sync row: ReefId='{ReefId}', CurrentHash='{CurrentHash}', FoundInPrevious={Found}, PreviousHash='{PreviousHash}'",
-                reefId, hash?.Substring(0, 8) + "...", foundInPrevious, previousHash?.Substring(0, 8) + "...");
+                reefId, hash?.Substring(0, 8) + "...", foundInPrevious, previousHash?[..Math.Min(previousHash.Length, 8)] + "...");
 
             if (!foundInPrevious)
             {
                 // New row
                 result.NewRows.Add(row);
             }
-            else if (previousHashes[reefId] != hash)
+            else if (previousHash != hash && !(legacyImportHashes && LegacyImportHash(row, config.HashAlgorithm) == previousHash))
             {
                 // Changed row
                 result.ChangedRows.Add(row);
@@ -335,6 +335,17 @@ public class DeltaSyncService
         }
 
         return normalizedRow;
+    }
+
+    private static string LegacyImportHash(Dictionary<string, object> row, string algorithm)
+    {
+        var text = new StringBuilder();
+        foreach (var key in row.Keys.Order())
+            text.Append($"{key}={row[key]};");
+        var bytes = Encoding.UTF8.GetBytes(text.ToString());
+        return Convert.ToHexString(algorithm.Equals("MD5", StringComparison.OrdinalIgnoreCase)
+            ? MD5.HashData(bytes)
+            : SHA256.HashData(bytes));
     }
 
     private string CalculateHash(string input, string algorithm)

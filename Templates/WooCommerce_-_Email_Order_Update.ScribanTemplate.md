@@ -12,7 +12,7 @@ SELECT
     'Maria Müller' AS customer_name,
     'maria.mueller@example.de' AS customer_email,
     'Your TechStore' AS company,
-    '[https://example.com/logo.png](https://example.com/logo.png)' AS company_logo_url,
+    'https://example.com/logo.png' AS company_logo_url,
     'Kurfürstendamm 123, 10711 Berlin, Germany' AS company_address,
     'support@example.de' AS support_email,
     'The TechStore Team' AS sender_name,
@@ -23,8 +23,8 @@ SELECT
     'Kurfürstendamm 123, 10711 Berlin' AS pickup_address,
     'Mon-Fri: 09:00 - 20:00' AS pickup_hours,
     'Please bring a valid photo ID and this email.' AS pickup_instructions,
-    '[https://maps.google.com/?q=Kurfürstendamm+123+Berlin](https://maps.google.com/?q=Kurfürstendamm+123+Berlin)' AS directions_url,
-    '[https://example.de/unsubscribe](https://example.de/unsubscribe)' AS unsubscribe_url,
+    'https://maps.google.com/?q=Kurfürstendamm+123+Berlin' AS directions_url,
+    'https://example.de/unsubscribe' AS unsubscribe_url,
 
     -- Order Items
     JSON_QUERY('[
@@ -39,7 +39,7 @@ SELECT
             "quantity": "2"
         }
     ]') AS items_json;
-````
+```
 
 ### MySQL Version
 
@@ -50,7 +50,7 @@ SELECT
     'Maria Müller' AS customer_name,
     'maria.mueller@example.de' AS customer_email,
     'Your TechStore' AS company,
-    '[https://example.com/logo.png](https://example.com/logo.png)' AS company_logo_url,
+    'https://example.com/logo.png' AS company_logo_url,
     'Kurfürstendamm 123, 10711 Berlin, Germany' AS company_address,
     'support@example.de' AS support_email,
     'The TechStore Team' AS sender_name,
@@ -61,8 +61,8 @@ SELECT
     'Kurfürstendamm 123, 10711 Berlin' AS pickup_address,
     'Mon-Fri: 09:00 - 20:00' AS pickup_hours,
     'Please bring a valid photo ID and this email.' AS pickup_instructions,
-    '[https://maps.google.com/?q=Kurfürstendamm+123+Berlin](https://maps.google.com/?q=Kurfürstendamm+123+Berlin)' AS directions_url,
-    '[https://example.de/unsubscribe](https://example.de/unsubscribe)' AS unsubscribe_url,
+    'https://maps.google.com/?q=Kurfürstendamm+123+Berlin' AS directions_url,
+    'https://example.de/unsubscribe' AS unsubscribe_url,
 
     -- Order Items
     JSON_ARRAY(
@@ -88,7 +88,7 @@ SELECT
     'Maria Müller' AS customer_name,
     'maria.mueller@example.de' AS customer_email,
     'Your TechStore' AS company,
-    '[https://example.com/logo.png](https://example.com/logo.png)' AS company_logo_url,
+    'https://example.com/logo.png' AS company_logo_url,
     'Kurfürstendamm 123, 10711 Berlin, Germany' AS company_address,
     'support@example.de' AS support_email,
     'The TechStore Team' AS sender_name,
@@ -99,8 +99,8 @@ SELECT
     'Kurfürstendamm 123, 10711 Berlin' AS pickup_address,
     'Mon-Fri: 09:00 - 20:00' AS pickup_hours,
     'Please bring a valid photo ID and this email.' AS pickup_instructions,
-    '[https://maps.google.com/?q=Kurfürstendamm+123+Berlin](https://maps.google.com/?q=Kurfürstendamm+123+Berlin)' AS directions_url,
-    '[https://example.de/unsubscribe](https://example.de/unsubscribe)' AS unsubscribe_url,
+    'https://maps.google.com/?q=Kurfürstendamm+123+Berlin' AS directions_url,
+    'https://example.de/unsubscribe' AS unsubscribe_url,
 
     -- Order Items
     jsonb_build_array(
@@ -116,5 +116,3 @@ SELECT
         )
     ) AS items_json;
 ```
-
-````

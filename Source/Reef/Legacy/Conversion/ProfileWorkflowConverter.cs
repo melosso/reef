@@ -95,18 +95,20 @@ public static class ProfileWorkflowConverter
         if (profile.SourceDestinationId is not null)
             notes.Add("The profile reads from a saved destination, set its connection details on the fetch step");
 
+        if (binary && profile.DeltaSyncEnabled)
+            throw new InvalidOperationException("Binary imports cannot attach Smart Sync history to a row step.");
         if (binary)
             notes.Add("Binary files are passed to the export copies without parsing");
         else
         {
             chain.Then("parse", "parse", Config(("Format", profile.SourceFormat), ("Options", Parse(profile.FormatConfig))));
             if (Parse(profile.ColumnMappingsJson) is JsonArray { Count: > 0 } columns)
-                chain.Then("mapping", "mapping", Config(("Columns", columns), ("AutoMap", profile.AutoMapColumns && !profile.SkipUnmappedColumns)));
+                chain.Then("mapping", "mapping", Config(("Columns", columns), ("AutoMap", false)));
             if (profile.DeltaSyncEnabled)
             {
                 chain.Then("deltasync", "deltasync", Config(("IdColumn", profile.DeltaSyncReefIdColumn), ("HashAlgorithm", profile.DeltaSyncHashAlgorithm),
-                    ("TrackDeletes", profile.DeltaSyncTrackDeletes), ("RetentionDays", profile.DeltaSyncRetentionDays), ("ExcludeIdColumn", false)));
-                notes.Add("Smart Sync history of the import starts over, the first run writes every row again");
+                    ("TrackDeletes", profile.DeltaSyncTrackDeletes), ("RetentionDays", profile.DeltaSyncRetentionDays), ("ExcludeIdColumn", false),
+                    ("LegacyImportHashes", true)));
                 if (profile.DeltaSyncTrackDeletes)
                     notes.Add("Deleted rows are passed on with _ReefDeleted, the target table is not changed for them");
             }

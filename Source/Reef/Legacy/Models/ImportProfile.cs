@@ -158,6 +158,7 @@ public class ImportProfile
     public string? CanvasLayoutJson { get; set; }
 
     // METADATA
+    public string? ScheduleType { get; set; }
     public bool IsEnabled { get; set; } = true;
     public required string Hash { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

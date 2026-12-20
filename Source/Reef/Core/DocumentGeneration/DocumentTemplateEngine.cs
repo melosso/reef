@@ -29,6 +29,23 @@ public class DocumentTemplateEngine
         Directory.CreateDirectory(_exportsPath);
     }
 
+    public async Task<byte[]> PreviewPdfAsync(List<Dictionary<string, object>> data, string template, CancellationToken ct)
+    {
+        var (valid, error) = ValidateTemplate(template);
+        if (!valid) throw new FormatException(error);
+
+        var path = await TransformAsync(data, template + "\n{{! format: pdf }}",
+            filenameTemplate: "preview-{guid}.pdf", useTemporaryDirectory: true);
+        try
+        {
+            return await File.ReadAllBytesAsync(path, ct);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     /// <summary>
     /// Transform data into a document (PDF, DOCX, ODT)
     /// </summary>

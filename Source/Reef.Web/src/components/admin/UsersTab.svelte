@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { unsavedChanges } from '../../lib/unsavedChanges.svelte';
   import { Pencil, Plus, Trash2 } from '@lucide/svelte';
   import Sheet from '../Sheet.svelte';
   import StatusMark from '../StatusMark.svelte';
@@ -23,6 +24,7 @@
 
   let users = $state<User[]>([]);
   let form = $state<Form | null>(null);
+  const changes = unsavedChanges(() => form);
   let busy = $state(false);
 
   async function load() {
@@ -36,6 +38,15 @@
     load();
   });
 
+  function create() {
+    form = { username: '', newUsername: '', displayName: '', password: '', role: 'User', isActive: true };
+    changes.markSaved();
+  }
+
+  async function close() {
+    if (await changes.canDiscard()) form = null;
+  }
+
   function edit(u: User) {
     form = {
       id: u.id,
@@ -47,6 +58,7 @@
       role: u.role,
       isActive: u.isActive,
     };
+    changes.markSaved();
   }
 
   async function save(e: SubmitEvent) {
@@ -98,11 +110,7 @@
 </script>
 
 <div class="toolbar">
-  <span class="spacer"></span><button
-    type="button"
-    class="btn primary"
-    onclick={() => (form = { username: '', newUsername: '', displayName: '', password: '', role: 'User', isActive: true })}
-  >
+  <span class="spacer"></span><button type="button" class="btn primary" onclick={create}>
     <Plus size={15} />New user
   </button>
 </div>
@@ -122,7 +130,7 @@
               {#if u.username === session.username}<span class="muted">(you)</span>{/if}
             </span>
           </td>
-          <td>{u.role}</td>
+          <td><span class="role">{u.role}</span></td>
           <td><StatusMark kind={u.isActive ? 'on' : 'off'} label={u.isActive ? 'Active' : 'Off'} /></td>
           <td><span use:tooltip={formatDateTime(seen)}>{seen ? formatRelative(seen) : 'Never'}</span></td>
           <td>{formatDateTime(u.createdAt)}</td>
@@ -149,7 +157,7 @@
 </div>
 
 {#if form}
-  <Sheet title={form.id ? form.username : 'New user'} onclose={() => (form = null)}>
+  <Sheet title={form.id ? form.username : 'New user'} onclose={close}>
     <form id="user-form" class="fields" onsubmit={save}>
       {#if form.id}
         <div class="field">
@@ -177,10 +185,10 @@
           {form.id ? 'New password' : 'Password'}
         </label><input id="u-pass" type="password" autocomplete="new-password" bind:value={form.password} />
       </div>
-      {#if form.id}<label class="check"><input type="checkbox" bind:checked={form.isActive} />On</label>{/if}
+      {#if form.id}<label class="check"><input type="checkbox" role="switch" bind:checked={form.isActive} />Active account</label>{/if}
     </form>
     {#snippet footer()}
-      <button type="button" class="btn" onclick={() => (form = null)}>Cancel</button>
+      <button type="button" class="btn" onclick={close}>Cancel</button>
       <button type="submit" form="user-form" class="btn primary" aria-busy={busy}>Save</button>
     {/snippet}
   </Sheet>
@@ -192,6 +200,9 @@
   }
   .strong {
     font-weight: 500;
+  }
+  .role {
+    white-space: nowrap;
   }
   .who {
     display: inline-flex;

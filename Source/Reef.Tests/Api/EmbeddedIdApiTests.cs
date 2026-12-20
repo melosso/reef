@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json.Nodes;
 using Dapper;
 using FluentAssertions;
@@ -36,6 +37,9 @@ public class EmbeddedIdApiTests(ReefApiFactory factory)
         var workflow = await admin.GetFromJsonAsync<JsonObject>($"/api/workflows/{workflowId}", _ct);
         var mail = workflow!["nodes"]!.AsArray().First(n => n!["type"]!.GetValue<string>() == "email")!;
         JsonNode.Parse(mail["config"]!["EmailAttachmentConfig"]!.GetValue<string>())!["DocumentTemplate"]!["TemplateId"]!.GetValue<string>().Should().Be(pdfId);
+        (await admin.DeleteAsync($"/api/templates/{pdfId}", _ct)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await admin.DeleteAsync($"/api/workflows/{workflowId}", _ct)).EnsureSuccessStatusCode();
+        (await admin.DeleteAsync($"/api/templates/{pdfId}", _ct)).EnsureSuccessStatusCode();
     }
 
     [Fact]

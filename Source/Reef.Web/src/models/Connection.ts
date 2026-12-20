@@ -10,3 +10,7 @@ export interface Connection {
   lastTestedAt?: string | null;
   lastTestResult?: string | null;
 }
+
+export function usesRecords(type?: string) {
+  return type === 'Baseport' || type === 'TrailBase';
+}

@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { unsavedChanges } from '../lib/unsavedChanges.svelte';
   import { peek } from '../lib/responseCache';
-  import { Activity, CircleCheck, Copy, History, Pencil, Play, Plus, RotateCcw, Trash2, TriangleAlert, X } from '@lucide/svelte';
+  import { CircleCheck, Copy, History, Pencil, Play, Plus, RotateCcw, Trash2, TriangleAlert, X } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
   import Sheet from '../components/Sheet.svelte';
   import StatusMark from '../components/StatusMark.svelte';
@@ -27,10 +28,35 @@
     3: ['Completed', 'ok'],
     4: ['Failed', 'err'],
     5: ['Cancelled', 'off'],
+    6: ['Disabled', 'off'],
+    7: ['Waiting', 'warn'],
+    8: ['Retrying', 'run'],
   };
-  const STATUS_NAMES: Record<string, number> = { Idle: 0, Scheduled: 1, Queued: 1, Running: 2, Completed: 3, Failed: 4, Cancelled: 5 };
+  const STATUS_NAMES: Record<string, number> = {
+    Idle: 0,
+    Scheduled: 1,
+    Queued: 1,
+    Running: 2,
+    Completed: 3,
+    Failed: 4,
+    Cancelled: 5,
+    Disabled: 6,
+    Waiting: 7,
+    Retrying: 8,
+  };
   const SCHEDULES = ['Manual', 'Cron', 'Interval', 'Daily', 'Weekly', 'Monthly'];
-  const SCHEDULE_NAMES: Record<string, number> = { Manual: 0, Cron: 1, CronExpression: 1, Interval: 2, Daily: 3, Weekly: 4, Monthly: 5 };
+  const SCHEDULE_NAMES: Record<string, number> = {
+    Manual: 0,
+    Cron: 1,
+    CronExpression: 1,
+    Interval: 2,
+    Daily: 3,
+    Weekly: 4,
+    Monthly: 5,
+    OnDependency: 6,
+    Webhook: 7,
+    FileWatcher: 8,
+  };
   const PRIORITIES = ['Low', 'Normal', 'High', 'Critical'];
   const PRIORITY_NAMES: Record<string, number> = { Low: 0, Normal: 1, High: 2, Critical: 3 };
   const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -79,6 +105,7 @@
   let loaded = $state(seed !== undefined);
   let filters = $state(stored());
   let form = $state<Form | null>(null);
+  const changes = unsavedChanges(() => form);
   let tab = $state<'settings' | 'webhooks'>('settings');
   let hooks = $state<Webhook[]>([]);
   let revealed = $state('');
@@ -135,6 +162,9 @@
     if (t === 3) return `Daily at ${String(j.startTime ?? '').slice(0, 5)}`;
     if (t === 4) return `Weekly at ${String(j.startTime ?? '').slice(0, 5)}`;
     if (t === 5) return `Monthly on day ${j.monthDay ?? 1}`;
+    if (t === 6) return 'On dependency';
+    if (t === 7) return 'Webhook';
+    if (t === 8) return 'File watcher';
     return 'Manual';
   }
 
@@ -184,6 +214,7 @@
 
   function create() {
     form = blank();
+    changes.markSaved();
     tab = 'settings';
   }
 
@@ -212,6 +243,7 @@
         isEnabled: j.isEnabled !== false,
         autoPauseEnabled: j.autoPauseEnabled !== false,
       };
+      changes.markSaved();
       tab = 'settings';
       revealed = '';
       hooks = await api.get<Webhook[]>(`/api/webhooks?jobId=${id}`).catch(() => []);
@@ -225,7 +257,6 @@
   }
 
   function close() {
-    dismiss();
     records.close();
   }
 
@@ -257,6 +288,7 @@
       if (form.id) await api.put(`/api/jobs/${form.id}`, body);
       else await api.post('/api/jobs', body);
       notify.success(`${form.name} saved`, { key: 'job-save' });
+      changes.markSaved();
       close();
       await load();
     } catch (err) {
@@ -379,22 +411,30 @@
   }
 </script>
 
-<Page crumbs={[{ label: 'Jobs' }]}>
+<Page crumbs={[{ label: 'Jobs' }]} wide>
   {#snippet actions()}
     <button type="button" class="btn primary" onclick={() => records.open('new')}><Plus size={15} />New job</button>
   {/snippet}
-  <div class="page-body">
+  <div class="page-body admin">
     {#if metrics}
-      <div class="queue" aria-label="Queue">
-        <span><Activity size={14} /> Queue</span>
-        <span>
-          Active <span class="num">{formatNumber(metrics.activeJobs)}</span> of
-          <span class="num">{formatNumber(metrics.maxConcurrentJobs)}</span>
-        </span>
-        <span>Waiting <span class="num">{formatNumber(metrics.queueDepth)}</span></span>
-        <span>Free slots <span class="num">{formatNumber(metrics.availableSlots)}</span></span>
-        <span>Processed <span class="num">{formatNumber(metrics.totalDequeued)}</span></span>
-      </div>
+      <dl class="panel admin-facts" aria-label="Job queue">
+        <div>
+          <dt>Active jobs</dt>
+          <dd>{formatNumber(metrics.activeJobs)} of {formatNumber(metrics.maxConcurrentJobs)}</dd>
+        </div>
+        <div>
+          <dt>Waiting</dt>
+          <dd>{formatNumber(metrics.queueDepth)}</dd>
+        </div>
+        <div>
+          <dt>Free slots</dt>
+          <dd>{formatNumber(metrics.availableSlots)}</dd>
+        </div>
+        <div>
+          <dt>Processed</dt>
+          <dd>{formatNumber(metrics.totalDequeued)}</dd>
+        </div>
+      </dl>
     {/if}
 
     <div class="toolbar" hidden={loaded && jobs.length === 0}>
@@ -420,9 +460,7 @@
       <table class="data">
         <thead>
           <tr>
-            <th>Name</th><th>Task</th><th>Schedule</th><th>Status</th><th>Health</th><th class="secondary">Last run</th><th>
-              Next run
-            </th><th>
+            <th>Job</th><th class="schedule">Schedule</th><th>Status</th><th>Health</th><th>Runs</th><th>
               <span class="sr">Actions</span>
             </th>
           </tr>
@@ -433,87 +471,97 @@
             {@const s = STATUS[num(j.status, STATUS_NAMES)] ?? ['Unknown', 'idle']}
             <tr
               class="clickable"
+              class:failed={s[1] === 'err' || h.kind === 'err'}
               onclick={(e) => {
                 if (!(e.target as Element).closest('button, a')) records.open(j.id);
               }}
             >
               <td>
                 <span class="strong" use:tooltip={j.description}>{j.name}</span>
+                {#if taskOf(j) !== j.name}<span class="muted small">{taskOf(j)}</span>{/if}
+                <span class="compact muted small">{schedule(j)}</span>
               </td>
-              <td>{taskOf(j)}</td>
-              <td>{schedule(j)}</td>
+              <td class="schedule">{schedule(j)}</td>
               <td><StatusMark kind={s[1]} label={s[0]} /></td>
               <td><span use:tooltip={h.hint}><StatusMark kind={h.kind} label={h.label} /></span></td>
-              <td class="secondary">
-                <span use:tooltip={formatDateTime(j.lastRunTime)}>{j.lastRunTime ? formatRelative(j.lastRunTime) : 'Never'}</span>
+              <td class="times">
+                <div use:tooltip={formatDateTime(j.lastRunTime)}>
+                  <span class="muted">Last</span>
+                  {j.lastRunTime ? formatRelative(j.lastRunTime) : 'Never'}
+                </div>
+                <div use:tooltip={formatDateTime(j.nextRunTime)}>
+                  <span class="muted">Next</span>
+                  {j.nextRunTime ? formatRelative(j.nextRunTime) : '—'}
+                </div>
               </td>
-              <td><span use:tooltip={formatDateTime(j.nextRunTime)}>{j.nextRunTime ? formatRelative(j.nextRunTime) : ''}</span></td>
               <td class="actions">
-                <button
-                  type="button"
-                  class="btn ghost icon run"
-                  class:ok={outcomes[j.id] === 'success'}
-                  class:warn={outcomes[j.id] === 'partial'}
-                  class:err={outcomes[j.id] === 'failed'}
-                  aria-label={outcomes[j.id] ? `${j.name}: ${OUTCOME_LABEL[outcomes[j.id]]}` : `Run ${j.name}`}
-                  aria-busy={busy === `run-${j.id}`}
-                  use:tooltip={outcomes[j.id] ? OUTCOME_LABEL[outcomes[j.id]] : 'Run now'}
-                  onclick={() => trigger(j)}
-                >
-                  {#if outcomes[j.id] === 'success'}<CircleCheck size={15} />{:else if outcomes[j.id] === 'partial'}<TriangleAlert
-                      size={15}
-                    />{:else if outcomes[j.id] === 'failed'}<X size={15} />{:else}<Play size={15} />{/if}
-                </button>
-                {#if isPaused(j)}<button
+                <div class="job-actions">
+                  <button
+                    type="button"
+                    class="btn ghost icon run"
+                    class:ok={outcomes[j.id] === 'success'}
+                    class:warn={outcomes[j.id] === 'partial'}
+                    class:err={outcomes[j.id] === 'failed'}
+                    aria-label={outcomes[j.id] ? `${j.name}: ${OUTCOME_LABEL[outcomes[j.id]]}` : `Run ${j.name}`}
+                    aria-busy={busy === `run-${j.id}`}
+                    use:tooltip={outcomes[j.id] ? OUTCOME_LABEL[outcomes[j.id]] : 'Run now'}
+                    onclick={() => trigger(j)}
+                  >
+                    {#if outcomes[j.id] === 'success'}<CircleCheck size={15} />{:else if outcomes[j.id] === 'partial'}<TriangleAlert
+                        size={15}
+                      />{:else if outcomes[j.id] === 'failed'}<X size={15} />{:else}<Play size={15} />{/if}
+                  </button>
+                  {#if isPaused(j)}<button
+                      type="button"
+                      class="btn ghost icon"
+                      aria-label="Resume {j.name}"
+                      use:tooltip={'Resume'}
+                      onclick={() => act(j, 'resume', `${j.name} resumed`)}
+                    >
+                      <RotateCcw size={15} />
+                    </button>{/if}
+                  {#if (j.consecutiveFailures || 0) > 0}<button
+                      type="button"
+                      class="btn ghost icon"
+                      aria-label="Acknowledge failures of {j.name}"
+                      use:tooltip={'Acknowledge failures'}
+                      onclick={() => act(j, 'acknowledge-failures', 'Failures acknowledged')}
+                    >
+                      <CircleCheck size={15} />
+                    </button>{/if}
+                  <button
                     type="button"
                     class="btn ghost icon"
-                    aria-label="Resume {j.name}"
-                    use:tooltip={'Resume'}
-                    onclick={() => act(j, 'resume', `${j.name} resumed`)}
+                    aria-label="History of {j.name}"
+                    use:tooltip={'Execution history'}
+                    onclick={() => navigate(`/executions?job=${j.id}`)}
                   >
-                    <RotateCcw size={15} />
-                  </button>{/if}
-                {#if (j.consecutiveFailures || 0) > 0}<button
+                    <History size={15} />
+                  </button>
+                  <button
                     type="button"
                     class="btn ghost icon"
-                    aria-label="Acknowledge failures of {j.name}"
-                    use:tooltip={'Acknowledge failures'}
-                    onclick={() => act(j, 'acknowledge-failures', 'Failures acknowledged')}
+                    aria-label="Edit {j.name}"
+                    use:tooltip={'Edit'}
+                    onclick={() => records.open(j.id)}
                   >
-                    <CircleCheck size={15} />
-                  </button>{/if}
-                <button
-                  type="button"
-                  class="btn ghost icon"
-                  aria-label="History of {j.name}"
-                  use:tooltip={'Execution history'}
-                  onclick={() => navigate(`/executions?job=${j.id}`)}
-                >
-                  <History size={15} />
-                </button>
-                <button
-                  type="button"
-                  class="btn ghost icon"
-                  aria-label="Edit {j.name}"
-                  use:tooltip={'Edit'}
-                  onclick={() => records.open(j.id)}
-                >
-                  <Pencil size={15} />
-                </button>
-                <button
-                  type="button"
-                  class="btn ghost icon danger"
-                  aria-label="Delete {j.name}"
-                  use:tooltip={'Delete'}
-                  onclick={() => remove(j)}
-                >
-                  <Trash2 size={15} />
-                </button>
+                    <Pencil size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    class="btn ghost icon danger"
+                    aria-label="Delete {j.name}"
+                    use:tooltip={'Delete'}
+                    onclick={() => remove(j)}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
               </td>
             </tr>
           {:else}
             <tr>
-              <td colspan="8" class="empty">
+              <td colspan="6" class="empty">
                 {#if !loaded}Loading jobs
                 {:else if jobs.length === 0}
                   <div class="empty-state">
@@ -578,6 +626,7 @@
               <legend>Days</legend>{#each DAYS as day, i (day)}<label class="check">
                   <input
                     type="checkbox"
+                    role="switch"
                     checked={form.weekDays.includes(i)}
                     onchange={(e) => {
                       form!.weekDays = e.currentTarget.checked ? [...form!.weekDays, i] : form!.weekDays.filter((d) => d !== i);
@@ -616,10 +665,10 @@
         <div class="field">
           <label for="j-tags">Tags</label><input id="j-tags" bind:value={form.tags} use:tooltip={'Comma-separated'} />
         </div>
-        <label class="check"><input type="checkbox" bind:checked={form.allowConcurrent} />Allow concurrent runs</label>
-        <label class="check"><input type="checkbox" bind:checked={form.isEnabled} />On</label>
+        <label class="check"><input type="checkbox" role="switch" bind:checked={form.allowConcurrent} />Allow concurrent runs</label>
+        <label class="check"><input type="checkbox" role="switch" bind:checked={form.isEnabled} />Enable job</label>
         <label class="check" use:tooltip={'Pause the job after 10 consecutive failures'}>
-          <input type="checkbox" bind:checked={form.autoPauseEnabled} />Auto-pause on repeated failures
+          <input type="checkbox" role="switch" bind:checked={form.autoPauseEnabled} />Auto-pause on repeated failures
         </label>
       </form>
     {:else}
@@ -634,7 +683,7 @@
                 <Copy size={12} /> curl
               </button>
               <button type="button" class="link" onclick={() => hookAction('toggle', hook)}>
-                {hook.isActive ? 'Turn off' : 'Turn on'}
+                {hook.isActive ? 'Disable' : 'Enable'}
               </button>
               <button type="button" class="link" onclick={() => hookAction('regenerate', hook)}>New token</button>
               <button type="button" class="link danger" onclick={() => hookAction('delete', hook)}>Delete</button>
@@ -681,23 +730,35 @@
     font-weight: 500;
     display: block;
   }
-  .queue {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 24px;
-    align-items: center;
-    padding: 10px 14px;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    color: var(--soft);
+  .small {
+    font-size: 12px;
   }
-  .queue span:first-child {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-weight: 500;
-    color: var(--ink);
+  .compact {
+    display: none;
+  }
+  .times span {
+    display: inline-block;
+    width: 34px;
+  }
+  .job-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  @media (max-width: 1150px) {
+    .schedule {
+      display: none;
+    }
+    .compact {
+      display: block;
+    }
+    .times {
+      min-width: 132px;
+    }
+    .job-actions {
+      flex-wrap: wrap;
+      width: 52px;
+    }
   }
   .days {
     border: 1px solid var(--line);

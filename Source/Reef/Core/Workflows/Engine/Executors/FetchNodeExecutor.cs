@@ -33,7 +33,7 @@ public class FetchNodeExecutor(DestinationSourceAdapter sourceAdapter) : INodeEx
         var files = new List<WorkflowFile>();
         var fetchedIds = new List<string>();
         ImportSourceFile? http = null;
-        var folder = Directory.CreateDirectory(Path.Combine(context.WorkFolder, context.Node.Id)).FullName;
+        var folder = Directory.CreateDirectory(Path.Combine(context.WorkFolder, context.Node.Id, context.Scope.ItemIndex.ToString())).FullName;
         foreach (var fetched in await source.FetchAsync(profile, ct))
         {
             await using var content = fetched.Content;

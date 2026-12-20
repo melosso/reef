@@ -201,6 +201,14 @@
     --altcha-color-success: var(--ok);
     --altcha-color-error: var(--err);
   }
+  /* Undo the global toggle styling inside the widget */
+  altcha-widget :global(input::before) {
+    inset: 0;
+    border: 0;
+  }
+  altcha-widget :global(input::after) {
+    content: none;
+  }
   .label-row {
     display: flex;
     justify-content: space-between;

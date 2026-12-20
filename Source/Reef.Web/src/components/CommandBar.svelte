@@ -6,10 +6,9 @@
   import { navigate } from '../lib/router.svelte';
   import { isAdmin } from '../lib/session.svelte';
   import { setTheme } from '../lib/theme.svelte';
-  import { api } from '../lib/api';
   import type { Workflow } from '../models/Workflow';
   import { notify } from '../lib/notify';
-  import { runWorkflow } from '../lib/workflows';
+  import { listWorkflows, runWorkflow } from '../lib/workflows';
 
   interface Command {
     id: string;
@@ -25,13 +24,13 @@
   let workflows = $state<Workflow[]>([]);
 
   async function loadWorkflows() {
-    workflows = await api.get<Workflow[]>('/api/workflows').catch(() => []);
+    workflows = await listWorkflows().catch(() => []);
   }
 
   const commands = $derived<Command[]>([
     ...goItems.map((n) => ({ id: n.href, label: n.label, group: 'Go to', icon: n.icon, run: () => navigate(n.href) })),
     ...(isAdmin() ? [{ id: '/admin', label: 'Admin', group: 'Go to', icon: SlidersHorizontal, run: () => navigate('/admin') }] : []),
-    { id: '/account', label: 'Account settings', group: 'Go to', icon: User, run: () => navigate('/account') },
+    { id: '/account', label: 'Personal settings', group: 'Go to', icon: User, run: () => navigate('/account') },
     { id: 'new-workflow', label: 'New workflow', group: 'Create', icon: Plus, run: () => navigate('/workflows/new') },
     ...workflows.map((w) => ({
       id: `open-${w.id}`,

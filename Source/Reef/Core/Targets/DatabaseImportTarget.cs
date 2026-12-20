@@ -1,3 +1,4 @@
+using Reef.Core.Database.Records;
 using System.Data;
 using System.Data.Common;
 using System.Text;
@@ -13,17 +14,15 @@ using Reef.Legacy.Models;
 
 namespace Reef.Core.Targets;
 
-/// <summary>
-/// Writes imported rows to a SQL Server, MySQL, PostgreSQL, or SQLite database.
-/// Supports Insert, Upsert, FullReplace, and Append load strategies.
-/// </summary>
 public class DatabaseImportTarget : IImportTarget
 {
     private readonly EncryptionService _encryptionService;
+    private readonly RecordDatabase _records;
 
-    public DatabaseImportTarget(EncryptionService encryptionService)
+    public DatabaseImportTarget(EncryptionService encryptionService, RecordDatabase records)
     {
         _encryptionService = encryptionService;
+        _records = records;
     }
 
     // WriteBatchAsync (Insert / Upsert / Append) 
@@ -33,6 +32,8 @@ public class DatabaseImportTarget : IImportTarget
         ImportWriteContext context,
         CancellationToken ct = default)
     {
+        if (context.TargetConnection is { } target && RecordConnection.Supports(target.Type))
+            return await _records.InsertAsync(target, context, rows, ct);
         if (!rows.Any()) return new ImportBatchResult();
 
         using var db = OpenConnection(context.TargetConnection!);
@@ -139,6 +140,17 @@ public class DatabaseImportTarget : IImportTarget
         string tableName,
         CancellationToken ct = default)
     {
+        if (RecordConnection.Supports(connection.Type))
+        {
+            var sample = await _records.ProbeAsync(connection.Type, connection.ConnectionString, ct, tableName);
+            return sample?.Select(field => new TargetColumnInfo
+            {
+                ColumnName = field.Key,
+                DataType = field.Value?.GetValueKind().ToString() ?? "Null",
+                IsNullable = true
+            }).ToList() ?? [];
+        }
+
         using var db = OpenConnection(connection);
         await db.OpenAsync(ct);
 
@@ -183,6 +195,12 @@ public class DatabaseImportTarget : IImportTarget
     {
         try
         {
+            if (RecordConnection.Supports(connection.Type))
+            {
+                await _records.ProbeAsync(connection.Type, connection.ConnectionString, ct, tableName);
+                return (true, "Record API reachable.");
+            }
+
             using var db = OpenConnection(connection);
             await db.OpenAsync(ct);
 
@@ -626,6 +644,9 @@ ON CONFLICT ({keyList}) {conflictAction}";
 
     private DbConnection OpenConnection(Connection connection)
     {
+        if (RecordConnection.Supports(connection.Type))
+            throw new InvalidOperationException($"{connection.Type} supports Insert new only and Always insert.");
+
         var cs = _encryptionService.IsEncrypted(connection.ConnectionString)
             ? _encryptionService.Decrypt(connection.ConnectionString)
             : connection.ConnectionString;

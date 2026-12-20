@@ -33,6 +33,27 @@ public partial class GalleryTemplateEscapingTests
         unescaped.Should().BeEmpty();
     }
 
+    [Fact]
+    public void HtmlValuesKeepTheSpacesAroundThem()
+    {
+        var trimmed = Directory.GetFiles(TemplatesDir, "*Template*.html")
+            .SelectMany(path => Expression().Matches(File.ReadAllText(path))
+                .Where(m => m.Value.Contains('~') && IsOutput(m.Groups["body"].Value.Trim()))
+                .Select(m => $"{Path.GetFileName(path)} {m.Value}"));
+
+        trimmed.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ExampleQueriesUsePlainUrls()
+    {
+        var links = Directory.GetFiles(TemplatesDir, "*.md")
+            .Where(path => Regex.IsMatch(File.ReadAllText(path), @"'\[https?://[^\]]+\]\("))
+            .Select(Path.GetFileName);
+
+        links.Should().BeEmpty();
+    }
+
     [Theory]
     [MemberData(nameof(MarkupTemplates))]
     public async Task EveryTemplateParsesAndRenders(string fileName)
@@ -67,7 +88,8 @@ public partial class GalleryTemplateEscapingTests
 
         var xml = await engine.TransformAsync([row], template);
 
-        FluentActions.Invoking(() => XDocument.Parse(xml)).Should().NotThrow();
+        using var file = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(xml));
+        FluentActions.Invoking(() => XDocument.Load(file)).Should().NotThrow();
     }
 
     private static bool IsOutput(string body) =>

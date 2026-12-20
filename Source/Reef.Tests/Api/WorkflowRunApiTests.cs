@@ -192,9 +192,41 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
             [Edge("start", "orders"), Edge("orders", "render"), Edge("render", "file")]);
 
         run["status"]!.GetValue<string>().Should().Be("Success", run.ToJsonString());
+        var rendered = Output(run, "render");
+        rendered["nodeType"]!.GetValue<string>().Should().Be("template");
+        rendered["activity"]!["preview"]!.GetValue<string>().Should().Be("Alpha;Beta;Gamma;Delta;");
+        rendered["activity"]!["truncated"]!.GetValue<bool>().Should().BeFalse();
+        Output(run, "file")["total"]!.GetValue<int>().Should().Be(4);
+        Output(run, "file")["activity"].Should().BeNull();
         var files = Output(run, "file")["files"]!.AsArray();
         files.Should().HaveCount(1);
         (await File.ReadAllTextAsync(files[0]!["path"]!.GetValue<string>(), _ct)).Should().Be("Alpha;Beta;Gamma;Delta;");
+    }
+
+    [Fact]
+    public async Task TemplateLogLimitsTheFirstPreviewAcrossRowInvocations()
+    {
+        var (client, connectionId, _) = await SetupAsync();
+        var templateId = await EmailProfiles.IdOfAsync(await client.PostAsJsonAsync("/api/templates", new
+        {
+            name = $"Long output {Guid.NewGuid():N}", type = "ScribanTemplate", outputFormat = "XML",
+            template = "<customer>{{ data[0].Customer }}</customer>" + new string('x', 9000)
+        }, _ct));
+
+        var run = await RunAsync(client,
+            [
+                Node("start", "manual"),
+                Node("orders", "query", new JsonObject { ["ConnectionId"] = connectionId, ["Query"] = "SELECT Customer FROM Orders ORDER BY OrderId" }),
+                Node("render", "template", new JsonObject { ["TemplateId"] = templateId, ["RunPerRow"] = true })
+            ],
+            [Edge("start", "orders"), Edge("orders", "render")]);
+
+        var output = Output(run, "render");
+        output["files"]!.AsArray().Should().HaveCount(4);
+        var activity = output["activity"]!;
+        activity["count"]!.GetValue<int>().Should().Be(4);
+        activity["preview"]!.GetValue<string>().Should().StartWith("<customer>Alpha</customer>").And.HaveLength(8192);
+        activity["truncated"]!.GetValue<bool>().Should().BeTrue();
     }
 
     [Fact]
@@ -302,12 +334,45 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         Output(run, "fetch")["files"]!.AsArray().Should().ContainSingle();
         Output(run, "map")["columns"]!.AsArray().Select(c => c!["name"]!.GetValue<string>()).Should().Equal("OrderId", "CustomerName");
         NodeRun(run, "write")["rowCount"]!.GetValue<int>().Should().Be(2);
+        Output(run, "write")["activity"]!["count"]!.GetValue<int>().Should().Be(2);
         await using var db = new SqliteConnection($"Data Source={_shopDb}");
         await db.OpenAsync(_ct);
         await using var cmd = db.CreateCommand();
         cmd.CommandText = "SELECT CustomerName FROM ImportedOrders WHERE OrderId = 11";
         (await cmd.ExecuteScalarAsync(_ct)).Should().Be("Delta");
     }
+    [Fact]
+    public async Task FetchReportsBackOncePerSyncedRow()
+    {
+        var (client, connectionId, _) = await SetupAsync();
+        using var api = new MockHttpServer();
+        var paths = new List<string>();
+        api.Respond = url =>
+        {
+            paths.Add(url.AbsolutePath);
+            return """{"id":1}""";
+        };
+        var id = await CreateAsync(client,
+            [
+                Node("start", "manual"),
+                Node("orders", "query", new JsonObject { ["ConnectionId"] = connectionId, ["Query"] = "SELECT OrderId, Customer FROM Orders WHERE OrderId < 3 ORDER BY OrderId" }),
+                Node("sync", "deltasync", new JsonObject { ["IdColumn"] = "OrderId" }),
+                Node("note", "fetch", new JsonObject { ["From"] = "Http", ["Method"] = "POST", ["RunPerRow"] = true, ["SkipWhenEmpty"] = true,
+                    ["Settings"] = new JsonObject { ["url"] = api.BaseUrl + "orders/{{ json.OrderId }}/notes" }, ["Body"] = """{"note":"Mail sent"}""" })
+            ],
+            [Edge("start", "orders"), Edge("orders", "sync"), Edge("sync", "note")]);
+
+        var first = await RunAgainAsync(client, id);
+        first["status"]!.GetValue<string>().Should().Be("Success", first.ToJsonString());
+        paths.Should().Equal("/orders/1/notes", "/orders/2/notes");
+        api.LastMethod.Should().Be("POST");
+        api.LastRequestBody.Should().Be("""{"note":"Mail sent"}""");
+
+        var second = await RunAgainAsync(client, id);
+        NodeRun(second, "note")["status"]!.GetValue<string>().Should().Be("Skipped");
+        paths.Should().HaveCount(2);
+    }
+
     [Fact]
     public async Task FetchTurnsAnApiResponseIntoNestedItems()
     {
@@ -450,6 +515,8 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
 
         run["status"]!.GetValue<string>().Should().Be(status, run.ToJsonString());
         smtp.Messages.Should().HaveCount(2);
+        if (status == "Success")
+            Output(run, "mail")["activity"]!["count"]!.GetValue<int>().Should().Be(2);
         NodeRun(run, "mail")["errorMessage"]!.GetValue<string>().Should().Contain("user2@example.com");
     }
     [Fact]
@@ -608,6 +675,7 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
             [Edge("start", "names"), Edge("names", "log")]);
 
         run["status"]!.GetValue<string>().Should().Be("Success", run.ToJsonString());
+        Output(run, "log")["activity"]!["count"]!.GetValue<int>().Should().Be(3);
         (await RunLogAsync()).Should().Equal("North", "South", attack);
         await using var db = new SqliteConnection($"Data Source={_shopDb}");
         await db.OpenAsync(_ct);

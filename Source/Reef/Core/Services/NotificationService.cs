@@ -8,7 +8,7 @@ using Reef.Core.PublicIds;
 using Reef.Core.Models;
 using Reef.Core.Notifications;
 using Reef.Core.TemplateEngines;
-using Scriban;
+using static Reef.Core.Notifications.NotificationTemplateRenderer;
 using Scriban.Runtime;
 using Serilog;
 using System.Text.Json;
@@ -618,12 +618,7 @@ public class NotificationService
                 else providerType = "smtp";
             }
 
-            IEmailProvider emailProvider = providerType switch
-            {
-                "resend" => new ResendEmailProvider(),
-                "sendgrid" => new SendGridEmailProvider(),
-                _ => new SmtpEmailProvider()
-            };
+            var emailProvider = EmailDestination.ProviderFor(providerType);
 
             var result = await emailProvider.SendEmailAsync(message, emailConfig);
             if (!result.Success)
@@ -738,13 +733,7 @@ public class NotificationService
                 }
             }
 
-            // Route to appropriate provider based on configuration
-            IEmailProvider emailProvider = providerType switch
-            {
-                "resend" => new ResendEmailProvider(),
-                "sendgrid" => new SendGridEmailProvider(),
-                _ => new SmtpEmailProvider() // Default to SMTP
-            };
+            var emailProvider = EmailDestination.ProviderFor(providerType);
 
             var result = await emailProvider.SendEmailAsync(message, emailConfig);
 
@@ -777,54 +766,17 @@ public class NotificationService
         return $"{len:0.##} {sizes[order]}";
     }
 
-    /// <summary>
-    /// Render email template using Scriban template engine
-    /// </summary>
-    private async Task<string> RenderEmailTemplateAsync(string template, ScriptObject context)
+    private static async Task<string> RenderEmailTemplateAsync(string template, ScriptObject context)
     {
         try
         {
-            var scribanTemplate = Template.Parse(template);
-
-            if (scribanTemplate.HasErrors)
-            {
-                var errors = string.Join("; ", scribanTemplate.Messages.Select(m => m.Message));
-                Log.Warning("Template parsing error: {Errors}", errors);
-                return template; // Return original if parsing fails
-            }
-
-            var templateContext = new TemplateContext
-            {
-                StrictVariables = false,
-                EnableRelaxedMemberAccess = true
-            };
-
-            templateContext.PushGlobal(context);
-
-            var rendered = await scribanTemplate.RenderAsync(templateContext);
-            return rendered;
+            return await NotificationTemplateRenderer.RenderAsync(template, context);
         }
         catch (Exception ex)
         {
             Log.Error("Error rendering email template with Scriban: {Error}", ex.Message);
-            return template; // Return original template on error
+            return template;
         }
-    }
-
-    /// <summary>
-    /// Add CTA variables to Scriban context
-    /// </summary>
-    private void AddCTAToContext(ScriptObject context, NotificationSettings settings, string? templateButtonText = null, string? templateUrlOverride = null)
-    {
-        // Enable CTA if either:
-        // 1. Global EnableCTA is true, OR
-        // 2. Template has its own URL override (template-level opt-in)
-        var ctaUrl = templateUrlOverride ?? settings.CTAUrl ?? "";
-        var enableCta = settings.EnableCTA || !string.IsNullOrWhiteSpace(templateUrlOverride);
-
-        context["EnableCTA"] = enableCta && !string.IsNullOrWhiteSpace(ctaUrl);
-        context["CTAButtonText"] = templateButtonText ?? "Open Dashboard";
-        context["CTAUrl"] = ctaUrl;
     }
 
     /// <summary>

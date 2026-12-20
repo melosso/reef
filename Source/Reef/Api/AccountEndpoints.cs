@@ -27,7 +27,7 @@ public static class AccountEndpoints
         group.MapPost("/mfa/totp/setup", SetupTotp);
         group.MapPost("/mfa/totp/confirm", ConfirmTotp);
         group.MapPost("/mfa/email/enable", EnableEmailMfa);
-        group.MapDelete("/mfa", DisableMfa);
+        group.MapPost("/mfa/disable", DisableMfa);
     }
 
     private static async Task<IResult> GetProfile(
@@ -125,6 +125,9 @@ public static class AccountEndpoints
             new { Username = username.ToLowerInvariant() });
 
         if (user == null) return Results.NotFound();
+
+        if (user.MfaEnabled && user.MfaMethod == "email")
+            return Results.Json(new { success = false, message = "Disable email codes first" }, statusCode: 400);
 
         // If TOTP is currently active, require the existing code before proceeding
         if (user.MfaEnabled && user.MfaMethod == "totp")
@@ -242,6 +245,9 @@ public static class AccountEndpoints
 
         if (user == null) return Results.NotFound();
 
+        if (user.MfaEnabled && user.MfaMethod == "totp")
+            return Results.Json(new { success = false, message = "Disable the authenticator app first" }, statusCode: 400);
+
         // Require system notifications to be configured and enabled
         var notificationsEnabled = await conn.ExecuteScalarAsync<int>(
             "SELECT COUNT(*) FROM NotificationSettings WHERE IsEnabled = 1") > 0;
@@ -263,8 +269,10 @@ public static class AccountEndpoints
     }
 
     private static async Task<IResult> DisableMfa(
+        [FromBody] DisableMfaRequest request,
         HttpContext httpContext,
         [FromServices] DatabaseConfig dbConfig,
+        [FromServices] UserPasswordHasher passwordHasher,
         [FromServices] AuditService auditService)
     {
         var username = httpContext.User.Identity?.Name;
@@ -272,10 +280,15 @@ public static class AccountEndpoints
 
         await using var conn = new SqliteConnection(dbConfig.ConnectionString);
         var user = await conn.QueryFirstOrDefaultAsync<User>(
-            "SELECT Id FROM Users WHERE LOWER(Username) = @Username AND IsDeleted = 0",
+            "SELECT * FROM Users WHERE LOWER(Username) = @Username AND IsDeleted = 0",
             new { Username = username.ToLowerInvariant() });
 
         if (user == null) return Results.NotFound();
+        if (!passwordHasher.VerifyPassword(request.Password, user.PasswordHash))
+        {
+            Log.Warning("Turning off MFA failed for user {Username} because the password was incorrect", username);
+            return Results.Json(new { success = false, message = "Password is incorrect" }, statusCode: 400);
+        }
 
         await conn.ExecuteAsync(
             "UPDATE Users SET MfaEnabled = 0, MfaMethod = NULL, TotpSecret = NULL, PendingTotpSecret = NULL, ModifiedAt = datetime('now') WHERE Id = @Id",

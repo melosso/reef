@@ -23,7 +23,7 @@ describe('offline bar', () => {
 
     markOffline();
     flushSync();
-    expect(screen.getByRole('status').textContent).toContain('Reef API unreachable');
+    expect(screen.getByRole('status').textContent).toContain('Unable to reach automation service');
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
 
     markOnline();

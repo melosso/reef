@@ -179,12 +179,17 @@ public static class DestinationsEndpoints
                 await service.DeleteEndpointAsync(epId);
                 return Results.NoContent();
             }
+            catch (InvalidOperationException ex)
+            {
+                return Results.Conflict(new { message = ex.Message });
+            }
             catch (Exception ex)
             {
                 return Results.BadRequest(new { message = ex.Message });
             }
         })
         .WithName("DeleteDestinationEndpoint")
+        .Produces(409)
         .Produces(204)
         .Produces(404)
         .Produces(400);

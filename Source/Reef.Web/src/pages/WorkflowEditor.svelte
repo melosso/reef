@@ -17,7 +17,7 @@
   import { confirm } from '../lib/confirm.svelte';
   import { connection } from '../lib/connectivity.svelte';
   import { formatMoment, formatNumber } from '../lib/format';
-  import { notify } from '../lib/notify';
+  import { copyText, notify } from '../lib/notify';
   import { match, navigate, route, setLeaveGuard, setQuery } from '../lib/router.svelte';
   import { remember } from '../lib/recent.svelte';
   import { runOutcome } from '../lib/runOutcome';
@@ -32,7 +32,13 @@
   import type { WorkflowEdge } from '../models/WorkflowEdge';
   import type { WorkflowNode } from '../models/WorkflowNode';
   import type { WorkflowNodeDefinition } from '../models/WorkflowNodeDefinition';
+  import ContextMenu from '../components/ContextMenu.svelte';
+  import type { MenuItem } from '../models/MenuItem';
+  import type { WorkflowClip } from '../models/WorkflowClip';
+  import { rightClick } from '../workflow/rightClick';
+  import ActiveSwitch from '../workflow/ActiveSwitch.svelte';
   import NodeInspector from '../workflow/NodeInspector.svelte';
+  import { fitInspector, loadInspectorWidth, saveInspectorWidth } from '../workflow/inspectorWidth';
   import WorkflowEdgeLine from '../workflow/WorkflowEdgeLine.svelte';
   import WorkflowNodeCard from '../workflow/WorkflowNodeCard.svelte';
   import WorkflowToolbar from '../workflow/WorkflowToolbar.svelte';
@@ -59,6 +65,7 @@
   let settings = $state<HTMLElement>();
   let dirty = $state(false);
   let saving = $state(false);
+  let switching = $state(false);
   let running = $state(false);
   let errors = $state<FieldError[]>([]);
   let zoom = $state(1);
@@ -68,11 +75,17 @@
   let appendFrom = $state<{ node: string; port: string } | null>(null);
   let selectedNote = $state<string | null>(null);
   let testRequest = $state<{ id: string; n: number } | null>(null);
+  let renameRequest = $state<{ id: string } | null>(null);
+  let addAt: XYPosition | null = null;
+  let menu = $state<ReturnType<typeof ContextMenu>>();
   let logsOpen = $state(false);
   const view = $derived(route.query.get('view') === 'executions' ? 'executions' : 'editor');
   const pinnedRun = $derived(route.query.get('run'));
   const readonly = $derived(view === 'executions');
   let logsHeight = $state(Number(localStorage.getItem('reef.logsHeight')) || 300);
+  let editorWidth = $state(0);
+  let chosenWidth = $state(loadInspectorWidth());
+  const inspectorWidth = $derived(chosenWidth === null ? null : fitInspector(chosenWidth, editorWidth));
   let runsReload = $state(0);
   $effect(() => {
     if (readonly) untrack(() => panel === 'node' && (panel = 'closed'));
@@ -284,7 +297,7 @@
           canRun: !!def?.inputs.length,
           readonly,
           run: () => runStep(n.id),
-          toggle: () => toggleNode(n.id),
+          toggle: () => toggleNodes([n.id]),
           duplicate: () => duplicate(n.id),
           remove: () => removeNode(n.id),
           append: (port: string) => openAppend(n.id, port),
@@ -345,9 +358,9 @@
 
   function restore(snapshot: string | null) {
     if (!snapshot) return;
-    doc = JSON.parse(snapshot) as Workflow;
-    baseline = snapshot;
-    dirty = snapshot !== savedJson;
+    doc = { ...(JSON.parse(snapshot) as Workflow), active: doc?.active ?? false, version: doc?.version };
+    baseline = JSON.stringify(doc);
+    dirty = baseline !== savedJson;
     if (selected && !doc.nodes.some((n) => n.id === selected)) close();
     revision++;
   }
@@ -356,11 +369,12 @@
   const redo = () => doc && restore(history.redo(JSON.stringify(doc)));
 
   function select(id: string | null) {
+    renameRequest = null;
     selected = id;
     selectedNote = null;
     selectedEdge = null;
     panel = id ? 'node' : 'closed';
-    if (id) reveal?.(id, parseInt(getComputedStyle(document.documentElement).getPropertyValue('--inspector')));
+    if (id) reveal?.(id, inspectorWidth ?? parseInt(getComputedStyle(document.documentElement).getPropertyValue('--inspector')));
   }
 
   function close() {
@@ -378,7 +392,7 @@
     const from = split && doc.nodes.find((n) => n.id === split.from);
     const to = split && doc.nodes.find((n) => n.id === split.to);
     const right = doc.nodes.reduce((max, n) => Math.max(max, n.x), -CARD_WIDTH);
-    let position = at ?? (source ? { x: source.x + CARD_WIDTH + GAP, y: source.y } : { x: right + CARD_WIDTH + GAP, y: 160 });
+    let position = at ?? addAt ?? (source ? { x: source.x + CARD_WIDTH + GAP, y: source.y } : { x: right + CARD_WIDTH + GAP, y: 160 });
     if (from && to) {
       position = { x: from.x + CARD_WIDTH + GAP, y: to.y };
       const room = position.x + CARD_WIDTH + GAP - to.x;
@@ -394,6 +408,7 @@
       doc.edges.push({ from: source.id, fromPort: appendFrom.port, to: id, toPort: def.inputs[0] });
     insertAt = null;
     appendFrom = null;
+    addAt = null;
     changed();
     select(id);
   }
@@ -409,10 +424,13 @@
     testRequest = { id, n: (testRequest?.n ?? 0) + 1 };
   }
 
-  function toggleNode(id: string) {
-    const node = doc?.nodes.find((n) => n.id === id);
-    if (!node || definition(node.type)?.group === 'Triggers') return;
-    node.disabled = !node.disabled;
+  const switchable = (ids: string[]) => doc?.nodes.filter((n) => ids.includes(n.id) && definition(n.type)?.group !== 'Triggers') ?? [];
+  const allOff = (ids: string[]) => switchable(ids).every((n) => n.disabled);
+
+  function toggleNodes(ids: string[]) {
+    if (!switchable(ids).length) return;
+    const disabled = !allOff(ids);
+    for (const n of switchable(ids)) n.disabled = disabled;
     changed();
   }
 
@@ -426,10 +444,14 @@
     select(copy.id);
   }
 
-  function addNote() {
+  function addNote(at?: XYPosition) {
     if (!doc) return;
     const pane = document.querySelector('.canvas')?.getBoundingClientRect();
-    const center = toFlow && pane ? toFlow({ x: pane.left + pane.width / 2, y: pane.top + pane.height / 3 }) : { x: 0, y: 0 };
+    const center = at
+      ? { x: at.x + 120, y: at.y + 80 }
+      : toFlow && pane
+        ? toFlow({ x: pane.left + pane.width / 2, y: pane.top + pane.height / 3 })
+        : { x: 0, y: 0 };
     const notes = (doc.notes ??= []);
     let n = notes.length + 1;
     while (notes.some((x) => x.id === `note${n}`)) n++;
@@ -493,8 +515,18 @@
     changed(`${nodeId}:${key}`);
   }
 
+  function recordRevision(version: number, active?: boolean) {
+    if (!doc) return;
+    doc.version = version;
+    const saved = JSON.parse(savedJson) as Workflow;
+    saved.version = version;
+    if (active !== undefined) saved.active = active;
+    savedJson = JSON.stringify(saved);
+    baseline = JSON.stringify(doc);
+  }
+
   async function save(): Promise<boolean> {
-    if (!doc || saving) return false;
+    if (!doc || saving || switching) return false;
     saving = true;
     try {
       const saved = doc.id ? await api.put<Workflow>(`/api/workflows/${doc.id}`, doc) : await api.post<Workflow>('/api/workflows', doc);
@@ -576,13 +608,29 @@
       logsOpen = !logsOpen;
       return;
     }
-    if (!mod && !e.shiftKey && e.key.toLowerCase() === 'd' && selected) {
-      toggleNode(selected);
+    if (!mod && !e.shiftKey && e.key.toLowerCase() === 'd' && picked().cards.length) {
+      toggleNodes(picked().cards);
+      return;
+    }
+    if (mod && e.key.toLowerCase() === 'd') {
+      e.preventDefault();
+      const { cards, notes } = picked();
+      duplicatePicked(cards, notes);
+      return;
+    }
+    if (e.shiftKey && e.altKey && !mod && e.code === 'KeyT') {
+      e.preventDefault();
+      tidyUp();
+      return;
+    }
+    if (e.key === 'F2' && picked().cards.length === 1) {
+      e.preventDefault();
+      renameStep(picked().cards[0]);
       return;
     }
     if (mod && e.key.toLowerCase() === 'a') {
       e.preventDefault();
-      nodes = nodes.map((n) => (n.selected ? n : { ...n, selected: true }));
+      selectAll();
       return;
     }
     if (mod && e.key.toLowerCase() === 'z') {
@@ -603,9 +651,7 @@
         removeEdge(selectedEdge);
       }
     } else if (e.key === 'Escape') {
-      if (panel !== 'closed') close();
-      selectedNote = null;
-      nodes = nodes.map((n) => (n.selected ? { ...n, selected: false } : n));
+      clearSelection();
     }
   }
 
@@ -644,11 +690,27 @@
     if (!clip || !doc || view !== 'editor') return;
     e.preventDefault();
     if (oneLine) field.blur();
+    const pane = document.querySelector('.canvas')?.getBoundingClientRect();
+    const at = toFlow && pane ? toFlow(pointer ?? { x: pane.left + pane.width / 3, y: pane.top + pane.height / 3 }) : { x: 0, y: 0 };
+    insertClip(clip, at);
+  }
+
+  async function pasteAt(at: XYPosition) {
+    const text = await navigator.clipboard.readText().catch(() => null);
+    if (text === null) {
+      notify.info('The browser blocked the clipboard. Press Ctrl V to paste.', { key: 'canvas-paste' });
+      return;
+    }
+    const clip = readClip(text);
+    if (clip) insertClip(clip, at);
+    else notify.info('Copy steps first, then paste them here', { key: 'canvas-paste' });
+  }
+
+  function insertClip(clip: WorkflowClip, at: XYPosition) {
+    if (!doc) return;
     if (!doc.name && clip.name) doc.name = clip.name;
     const untouched = !doc.id && !doc.edges.length && doc.nodes.length === 1 && definition(doc.nodes[0].type)?.group === 'Triggers';
     if (untouched && clip.nodes.some((n) => definition(n.type)?.group === 'Triggers')) doc.nodes = [];
-    const pane = document.querySelector('.canvas')?.getBoundingClientRect();
-    const at = toFlow && pane ? toFlow(pointer ?? { x: pane.left + pane.width / 3, y: pane.top + pane.height / 3 }) : { x: 0, y: 0 };
     const pasted = pasteClip(doc!, clip, at, (type) => !!definition(type));
     if (pasted.skipped)
       notify.warning(`${pasted.skipped} unknown ${pasted.skipped === 1 ? 'step was' : 'steps were'} left out`, { key: 'canvas-paste' });
@@ -665,6 +727,108 @@
     nodes = nodes.map((n) => (n.selected ? { ...n, selected: false } : n));
     pickNext = [...pasted.nodes, ...pasted.notes].map((n) => n.id);
     changed();
+  }
+
+  function tidyUp() {
+    if (!doc) return;
+    tidy(doc);
+    changed();
+    setTimeout(() => fit?.(), 50);
+  }
+
+  function selectAll() {
+    nodes = nodes.map((n) => (n.selected ? n : { ...n, selected: true }));
+  }
+
+  function clearSelection() {
+    if (panel !== 'closed') close();
+    selected = null;
+    selectedNote = null;
+    selectedEdge = null;
+    nodes = nodes.map((n) => (n.selected ? { ...n, selected: false } : n));
+    edges = edges.map((e) => (e.selected ? { ...e, selected: false } : e));
+  }
+
+  function renameStep(id: string) {
+    select(id);
+    renameRequest = { id };
+  }
+
+  function duplicatePicked(cards: string[], notes: string[]) {
+    if (!doc || !(cards.length || notes.length)) return;
+    if (cards.length === 1 && !notes.length) {
+      duplicate(cards[0]);
+      return;
+    }
+    const clip = $state.snapshot(clipOf(doc, cards, notes)) as WorkflowClip;
+    const boxes = [...clip.nodes, ...clip.notes];
+    insertClip(clip, { x: Math.min(...boxes.map((b) => b.x)) + 40, y: Math.min(...boxes.map((b) => b.y)) + 40 });
+  }
+
+  function openMenu(at: XYPosition, target: Element): boolean {
+    if (!doc || readonly || !toFlow) return false;
+    const spot = toFlow(at);
+    const snapped = { x: Math.round(spot.x / 8) * 8, y: Math.round(spot.y / 8) * 8 };
+    const id = target.closest<HTMLElement>('.svelte-flow__node')?.dataset.id;
+    if (id && !nodes.find((n) => n.id === id)?.selected) {
+      clearSelection();
+      nodes = nodes.map((n) => (n.id === id ? { ...n, selected: true } : n));
+    }
+    const { cards, notes } = picked();
+    const whole: MenuItem[][] = [
+      [{ label: 'Tidy up', keys: 'Shift Alt T', run: tidyUp }],
+      [
+        { label: 'Select all', keys: 'Ctrl A', run: selectAll },
+        { label: 'Clear selection', keys: 'Esc', disabled: !cards.length && !notes.length && !selectedEdge, run: clearSelection },
+      ],
+    ];
+    if (!id) {
+      menu?.show(at, [
+        [
+          {
+            label: 'Add step',
+            keys: '/',
+            run: () => {
+              addAt = snapped;
+              document.getElementById(PALETTE_ID)?.showPopover();
+            },
+          },
+          { label: 'Add note', keys: 'Shift S', run: () => addNote(snapped) },
+          { label: 'Paste', keys: 'Ctrl V', disabled: !navigator.clipboard?.readText, run: () => pasteAt(snapped) },
+        ],
+        ...whole,
+      ]);
+      return true;
+    }
+    const step = cards.length === 1 && !notes.length ? doc.nodes.find((n) => n.id === cards[0]) : undefined;
+    const single: MenuItem[] = step
+      ? [
+          { label: 'Open', keys: 'Enter', run: () => select(step.id) },
+          ...(definition(step.type)?.inputs.length ? [{ label: 'Run step', run: () => runStep(step.id) }] : []),
+          { label: 'Rename', keys: 'F2', run: () => renameStep(step.id) },
+        ]
+      : [];
+    menu?.show(at, [
+      single,
+      [
+        ...(switchable(cards).length ? [{ label: allOff(cards) ? 'Enable' : 'Disable', keys: 'D', run: () => toggleNodes(cards) }] : []),
+        { label: 'Copy', keys: 'Ctrl C', run: () => copyText(JSON.stringify(clipOf(doc!, cards, notes), null, 2)) },
+        { label: 'Duplicate', keys: 'Ctrl D', run: () => duplicatePicked(cards, notes) },
+      ],
+      ...whole,
+      [
+        {
+          label: 'Delete',
+          keys: 'Del',
+          danger: true,
+          run: () => {
+            if (cards.length) removeNode(...cards);
+            for (const note of notes) removeNote(note);
+          },
+        },
+      ],
+    ]);
+    return true;
   }
 
   function ondrop(e: DragEvent) {
@@ -700,17 +864,13 @@
   {/snippet}
   {#snippet actions()}
     {#if doc}
-      <label class="check" use:tooltip={'Schedule and webhook triggers start the workflow only when it is published'}>
-        <input
-          type="checkbox"
-          role="switch"
-          checked={doc.active}
-          onchange={(e) => {
-            doc!.active = e.currentTarget.checked;
-            changed();
-          }}
-        />Published
-      </label>
+      <ActiveSwitch
+        workflow={doc}
+        disabled={saving}
+        bind:busy={switching}
+        onchange={(active) => (doc!.active = active)}
+        onsaved={(active, version) => recordRevision(version, active)}
+      />
       <button type="button" class="btn icon" popovertarget="wf-settings" aria-label="Workflow settings" use:tooltip={'Workflow settings'}>
         <Settings2 size={15} />
       </button>
@@ -736,14 +896,20 @@
       class="btn primary"
       aria-busy={saving}
       disabled={!dirty || saving}
-      use:tooltip={connection.state === 'offline' ? 'Reef API unreachable. Changes stay here until it is back.' : 'Ctrl S'}
+      use:tooltip={connection.state === 'offline' ? 'Unable to reach automation service. Changes will be saved locally until it is back online.' : 'Ctrl S'}
       onclick={save}
     >
       Save
     </button>
   {/snippet}
 
-  <div class="editor" style:--logs={logsOpen ? `${logsHeight}px` : '37px'} style:--runs={view === 'executions' ? '280px' : '0px'}>
+  <div
+    class="editor"
+    bind:clientWidth={editorWidth}
+    style:--logs={logsOpen ? `${logsHeight}px` : '37px'}
+    style:--runs={view === 'executions' ? '280px' : '0px'}
+    style:--inspector={inspectorWidth === null ? null : `${inspectorWidth}px`}
+  >
     {#if doc && catalog.length}
       {#if view === 'executions' && doc.id}
         <div class="runlist">
@@ -752,6 +918,7 @@
       {/if}
       <div
         class="canvas"
+        use:rightClick={openMenu}
         class:inset={panel !== 'closed'}
         onpointermove={(e) => (pointer = { x: e.clientX, y: e.clientY })}
         onpointerleave={() => (pointer = null)}
@@ -873,21 +1040,19 @@
             {running}
             {readonly}
             runHint={dirty ? 'Save and run from the manual trigger' : 'Run from the manual trigger'}
-            onnote={addNote}
+            onnote={() => addNote()}
             onrun={runNow}
             canUndo={revision >= 0 && history.canUndo}
             canRedo={revision >= 0 && history.canRedo}
             onadd={addNode}
             onundo={undo}
             onredo={redo}
-            ontidy={() => {
-              tidy(doc!);
-              changed();
-            }}
+            ontidy={tidyUp}
             onclose={() =>
               setTimeout(() => {
                 insertAt = null;
                 appendFrom = null;
+                addAt = null;
               })}
             register={(t, r, f) => {
               fit = f;
@@ -898,6 +1063,7 @@
         </SvelteFlow>
       </div>
 
+      <ContextMenu bind:this={menu} label="Canvas" />
       <div class="logbar" class:inset={panel !== 'closed'}>
         <RunLogs
           {run}
@@ -905,6 +1071,7 @@
           bind:open={logsOpen}
           bind:height={logsHeight}
           focus={selected}
+          typeOf={(id) => doc!.nodes.find((x) => x.id === id)?.type ?? ''}
           iconOf={(id) => definition(doc!.nodes.find((x) => x.id === id)?.type ?? '')?.icon ?? ''}
           titleOf={(id) => {
             const n = doc!.nodes.find((x) => x.id === id);
@@ -930,13 +1097,19 @@
           {run}
           {dirty}
           {testRequest}
+          {renameRequest}
           onchange={(key) => onfieldchange(selectedNode!.id, key)}
+          onversion={recordRevision}
           onrename={(value) => {
             selectedNode!.name = value || null;
             changed(`${selectedNode!.id}:name`);
           }}
           onremove={() => removeNode(selectedNode!.id)}
           onclose={close}
+          onresize={(width) => {
+            chosenWidth = width === null ? null : fitInspector(width, editorWidth);
+            saveInspectorWidth(chosenWidth);
+          }}
           labelOf={(id) => {
             const n = doc!.nodes.find((x) => x.id === id);
             return n ? titleOf(n) : id;
@@ -962,6 +1135,7 @@
     min-height: 0;
   }
   .canvas {
+    container: canvas / inline-size;
     position: absolute;
     inset: 0 0 var(--logs) var(--runs);
   }
@@ -1028,48 +1202,6 @@
     background: var(--hover);
     color: var(--ink);
     font-weight: 500;
-  }
-  .check {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 13px;
-    color: var(--soft);
-  }
-  .check input[role='switch'] {
-    appearance: none;
-    position: relative;
-    width: 28px;
-    height: 16px;
-    margin: 0;
-    border-radius: 8px;
-    background: var(--line-strong);
-    cursor: pointer;
-    transition: background-color 0.15s ease-out;
-  }
-  .check input[role='switch']::before {
-    content: '';
-    position: absolute;
-    top: 2px;
-    left: 2px;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: var(--surface);
-    transition: transform 0.15s ease-out;
-  }
-  .check input[role='switch']:checked {
-    background: var(--accent);
-  }
-  .check input[role='switch']:checked::before {
-    transform: translateX(12px);
-  }
-  .check input[role='switch']:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-  .check {
-    cursor: pointer;
   }
   .popover:popover-open {
     display: grid;

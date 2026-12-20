@@ -3,6 +3,7 @@
 
 using Microsoft.AspNetCore.Mvc;
 using Reef.Core.Models;
+using Reef.Core.Notifications;
 using Reef.Core.Services;
 using Reef.Core.Security;
 using Reef.Core.Destinations;
@@ -44,6 +45,7 @@ public static class AdminEndpoints
         group.MapPut("/notification-templates/{templateType}", UpdateNotificationTemplate);
         group.MapDelete("/notification-templates/{templateType}", DeleteNotificationTemplate);
         group.MapPost("/notification-templates/{templateType}/reset", ResetNotificationTemplate);
+        group.MapPost("/notification-templates/{templateType}/preview", PreviewNotificationTemplate);
         group.MapGet("/logs", (Delegate)GetLogs);
         group.MapGet("/version", GetVersion);
         group.MapGet("/interpreters", async ([FromServices] InterpreterService interpreters) => Results.Ok(await interpreters.CheckAllAsync()));
@@ -55,16 +57,14 @@ public static class AdminEndpoints
         group.MapPost("/danger/clear-all-executions", ClearAllExecutions);
     }
 
-    /// <summary>
-    /// GET /api/admin/logs - Get application logs with pagination
-    /// Retrieves logs from the latest Serilog output file with pagination support.
-    /// Query parameters: page, pageSize, minimumLevel
-    /// </summary>
     private static async Task<IResult> GetLogs(
         HttpContext context,
+        [FromServices] ApplicationLogReader reader,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 100,
-        [FromQuery] string? minimumLevel = null)
+        [FromQuery] string? minimumLevel = null,
+        [FromQuery] string? level = null,
+        [FromQuery] string? search = null)
     {
         if (!IsAdmin(context))
         {
@@ -72,114 +72,11 @@ public static class AdminEndpoints
                 context.User.Identity?.Name ?? "Unknown");
             return Results.Forbid();
         }
-
         try
         {
-            // Validate pagination parameters
-            if (page < 1) page = 1;
-            if (pageSize < 1 || pageSize > 500) pageSize = 100;
-
-            // appsettings resolves log/reef-.log against the working directory, the Program.cs fallback against the base directory
-            var logDirectory = new[] { Path.GetFullPath("log"), Path.Combine(AppContext.BaseDirectory, "log") }
-                .FirstOrDefault(Directory.Exists) ?? Path.GetFullPath("log");
-
-            Log.Debug("GetLogs: Checking log directory: {LogDirectory}", logDirectory);
-
-            if (!Directory.Exists(logDirectory))
-            {
-                Log.Warning("GetLogs: Log directory does not exist: {LogDirectory}", logDirectory);
-                return Results.Ok(new { logs = Array.Empty<object>() });
-            }
-
-            // Find the most recently modified file matching the Serilog rolling log pattern
-            var logFiles = Directory.GetFiles(logDirectory, "reef-*.log");
-            Log.Debug("GetLogs: Found {Count} log files", logFiles.Length);
-
-            var latestLogFile = logFiles
-                .OrderByDescending(f => new FileInfo(f).LastWriteTime)
-                .FirstOrDefault();
-
-            if (latestLogFile == null)
-            {
-                Log.Warning("GetLogs: No log files found matching pattern 'reef-*.log'");
-                return Results.Ok(new { logs = Array.Empty<object>() });
-            }
-
-            Log.Debug("GetLogs: Reading log file: {LogFile}", latestLogFile);
-
-            // Read the entire file content. Use FileShare.ReadWrite to allow reading 
-            // a file that Serilog might be actively writing to.
-            string content;
-            using (var stream = new FileStream(latestLogFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-            using (var reader = new StreamReader(stream))
-            {
-                content = await reader.ReadToEndAsync();
-            }
-
-            // Split content into lines and parse
-            var allLines = content
-                .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-                .ToArray();
-
-            // Parse each log line into an object with Timestamp, Level, and Message
-            var parsedLogs = allLines.Select(line =>
-            {
-                // Example: 2025-10-31 20:27:02 [INF] Message
-                var firstBracket = line.IndexOf('[');
-                var lastBracket = line.IndexOf(']', firstBracket + 1);
-                string? timestamp = null;
-                string? level = null;
-                string? message = null;
-                if (firstBracket > 0 && lastBracket > firstBracket)
-                {
-                    timestamp = line.Substring(0, firstBracket).Trim();
-                    level = line.Substring(firstBracket + 1, lastBracket - firstBracket - 1).Trim();
-                    message = line.Substring(lastBracket + 1).Trim();
-                }
-                else
-                {
-                    // Fallback: treat whole line as message
-                    message = line;
-                }
-                return new
-                {
-                    Timestamp = timestamp,
-                    Level = level,
-                    Message = message
-                };
-            }).Reverse().ToList(); // Reverse to show newest first
-
-            // Filter by minimum level if specified
-            if (!string.IsNullOrWhiteSpace(minimumLevel))
-            {
-                parsedLogs = parsedLogs.Where(log =>
-                    log.Level != null && log.Level.Equals(minimumLevel, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
-            }
-
-            // Calculate pagination
-            var totalCount = parsedLogs.Count;
-            var totalPages = (int)Math.Ceiling(totalCount / (double)pageSize);
-            var skip = (page - 1) * pageSize;
-
-            var pagedLogs = parsedLogs
-                .Skip(skip)
-                .Take(pageSize)
-                .ToArray();
-
-            Log.Debug("GetLogs: Found {Count} log lines, returning page {Page} with {PageSize} items",
-                totalCount, page, pagedLogs.Length);
-
-            return Results.Ok(new
-            {
-                data = pagedLogs,
-                page,
-                pageSize,
-                totalCount,
-                totalPages
-            });
+            return Results.Ok(await reader.ReadAsync(page, pageSize, minimumLevel, level, search, context.RequestAborted));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log.Error(ex, "Error fetching log data");
             return Results.Problem("Error fetching log data");
@@ -536,13 +433,7 @@ public static class AdminEndpoints
                         }
                     }
 
-                    // Send via appropriate provider
-                    IEmailProvider emailProvider = providerType switch
-                    {
-                        "resend" => new ResendEmailProvider(),
-                        "sendgrid" => new SendGridEmailProvider(),
-                        _ => new SmtpEmailProvider()
-                    };
+                    var emailProvider = EmailDestination.ProviderFor(providerType);
 
                     var result = await emailProvider.SendEmailAsync(message, emailConfig);
                     if (result.Success)
@@ -674,6 +565,23 @@ public static class AdminEndpoints
         {
             Log.Error(ex, "Error creating notification template");
             return Results.Problem("Error creating notification template: " + ex.Message);
+        }
+    }
+
+    private static async Task<IResult> PreviewNotificationTemplate(
+        string templateType,
+        [FromBody] NotificationEmailTemplate draft,
+        [FromServices] AdminService service)
+    {
+        draft.TemplateType = templateType;
+        var settings = await service.GetNotificationSettingsAsync() ?? new NotificationSettings();
+        try
+        {
+            return Results.Ok(await NotificationTemplatePreview.RenderAsync(draft, settings));
+        }
+        catch (Exception ex) when (ex is FormatException or Scriban.Syntax.ScriptRuntimeException)
+        {
+            return Results.BadRequest(new { error = ex.Message });
         }
     }
 
@@ -857,7 +765,7 @@ public static class AdminEndpoints
                 return Results.BadRequest(new { error = "Page size must be between 1 and 200" });
             }
 
-            var (logs, totalCount) = await service.GetAuditLogsAsync(
+            var (logs, totalCount, entityTypes, actions) = await service.GetAuditLogsAsync(
                 page, pageSize, entityType, action, username, startDate, endDate);
 
             var totalPages = (int)Math.Ceiling(totalCount / (double)pageSize);
@@ -865,6 +773,8 @@ public static class AdminEndpoints
             return Results.Ok(new
             {
                 data = logs,
+                entityTypes,
+                actions,
                 page,
                 pageSize,
                 totalCount,

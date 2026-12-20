@@ -18,20 +18,20 @@ public static class WorkflowWebhooksEndpoints
         app.MapPost("/webhooks/workflows/{token}", Trigger);
     }
 
-    private static async Task<IResult> CreateToken(int id, string node, HttpContext context, [FromServices] WorkflowService workflows,
+    private static async Task<IResult> CreateToken(int id, string node, [FromQuery] int? version, HttpContext context, [FromServices] WorkflowService workflows,
         [FromServices] AuditService audit, CancellationToken ct)
     {
         var token = WebhookService.GenerateWebhookToken();
         try
         {
-            await workflows.SetWebhookTokenHashAsync(id, node, WebhookService.ComputeTokenHash(token), ct);
+            version = await workflows.SetWebhookTokenHashAsync(id, node, WebhookService.ComputeTokenHash(token), ct, version);
         }
         catch (KeyNotFoundException ex)
         {
             return Results.NotFound(new { message = ex.Message });
         }
         await audit.LogAsync("Workflow", id, "WebhookTokenCreated", context.User.Identity?.Name ?? "Unknown", node, context);
-        return Results.Ok(new { url = $"/webhooks/workflows/{token}", token });
+        return Results.Ok(new { url = $"/webhooks/workflows/{token}", token, version });
     }
 
     // shortcut runs synchronously until callers time out
@@ -56,7 +56,7 @@ public static class WorkflowWebhooksEndpoints
         if (!WebhookService.IsValidTokenFormat(token) || await workflows.FindWebhookAsync(WebhookService.ComputeTokenHash(token), ct) is not var (workflow, node))
             return Results.NotFound(new { error = "webhook_not_found", message = "Webhook token is invalid or does not exist" });
         if (!workflow.Active)
-            return Results.Json(new { error = "workflow_inactive", message = "Turn on the workflow to accept webhook calls" }, statusCode: StatusCodes.Status403Forbidden);
+            return Results.Json(new { error = "workflow_inactive", message = "Enable the workflow to accept webhook calls" }, statusCode: StatusCodes.Status403Forbidden);
         if (!webhooks.CheckRateLimit($"workflow_{workflow.Id}_{node.Id}", MaxRequestsPerHour, 1))
             return Results.Json(new { error = "rate_limit_exceeded", message = $"Webhook allows {MaxRequestsPerHour} calls per hour" }, statusCode: StatusCodes.Status429TooManyRequests);
 

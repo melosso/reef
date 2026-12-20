@@ -20,6 +20,8 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
             ?? throw new KeyNotFoundException(triggerNodeId is null ? "Workflow has no manual trigger" : $"Trigger '{triggerNodeId}' not found");
         if (WorkflowNodeCatalog.Catalog.Find(trigger.Type)?.Group != WorkflowNodeGroups.Triggers)
             throw new InvalidOperationException($"Node '{trigger.Id}' is not a trigger");
+        if (trigger.Disabled)
+            throw new InvalidOperationException($"Trigger '{trigger.Id}' is disabled");
 
         var run = new WorkflowExecution { WorkflowId = workflowId, WorkflowVersion = workflow.Version, TriggerNodeId = trigger.Id, StartedAt = DateTime.UtcNow };
         run.Id = await runs.StartAsync(run, ct);
@@ -53,7 +55,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 record.Status = WorkflowRunStatus.Success;
                 record.CompletedAt = DateTime.UtcNow;
                 record.ErrorMessage = $"{(approved ? "Approved" : "Rejected")} by {hold.DecidedBy}";
-                record.OutputSampleJson = Sample(outputs);
+                record.OutputSampleJson = Sample(outputs, graph.Nodes[hold.NodeId].Type);
                 await runs.UpdateNodeAsync(record);
             }
             Push(state.Pending, Deliver(graph, hold.NodeId, outputs, state.Waiting));
@@ -150,7 +152,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                         if (result.OnRunFailure is { } undo)
                             undos.Insert(0, undo);
                         record.RowCount = outputs.Values.Sum(o => o.Items.Count);
-                        record.OutputSampleJson = Sample(outputs);
+                        record.OutputSampleJson = Sample(outputs, node.Type, result.Activity);
                     }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -244,13 +246,17 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
 
     private static string WorkFolder(int runId) => Path.Combine(Path.GetTempPath(), Reef.Helpers.TempPaths.WorkflowRoot, runId.ToString());
 
-    private static string Sample(Dictionary<string, WorkflowItems> outputs) => JsonSerializer.Serialize(outputs.ToDictionary(o => o.Key, o => new
-    {
-        o.Value.Columns,
-        Items = SampleRows.Take(o.Value.Items, SampleCount),
-        o.Value.Files,
-        Total = o.Value.Items.Count
-    }), Json);
+    private static string Sample(Dictionary<string, WorkflowItems> outputs, string? nodeType = null, StepActivity? activity = null) =>
+        JsonSerializer.Serialize(outputs.ToDictionary(o => o.Key, o => new
+        {
+            o.Value.Columns,
+            Items = SampleRows.Take(o.Value.Items, SampleCount),
+            o.Value.Files,
+            Total = o.Value.Items.Count,
+            NodeType = nodeType,
+            Activity = activity,
+            SplitColumn = o.Value.Split?.Column
+        }), Json);
 
     // Partial inputs run when idle
     private static PendingNode? Next(LinkedList<PendingNode> pending, List<PendingNode> waiting)

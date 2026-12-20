@@ -11,10 +11,17 @@
   import { notify } from '../lib/notify';
   import { detailRoute } from '../lib/detailRoute.svelte';
   import { tooltip } from '../lib/tooltip';
-  import type { Connection } from '../models/Connection';
+  import { usesRecords, type Connection } from '../models/Connection';
   import type { ConnectionTestResult } from '../models/ConnectionTestResult';
 
-  const TYPES: Record<string, string> = { SqlServer: 'SQL Server', MySQL: 'MySQL', PostgreSQL: 'PostgreSQL', Sqlite: 'SQLite' };
+  const TYPES: Record<string, string> = {
+    SqlServer: 'SQL Server',
+    MySQL: 'MySQL',
+    PostgreSQL: 'PostgreSQL',
+    Sqlite: 'SQLite',
+    Baseport: 'Baseport',
+    TrailBase: 'TrailBase',
+  };
   const EXAMPLES: Record<string, string> = {
     SqlServer: 'Server=localhost;Database=mydb;User Id=sa;Password=***;TrustServerCertificate=True;',
     MySQL: 'Server=localhost;Port=3306;Database=mydb;User=root;Password=***;',
@@ -27,6 +34,9 @@
     name: string;
     type: string;
     connectionString: string;
+    url: string;
+    table: string;
+    token: string;
     tags: string;
     isActive: boolean;
   }
@@ -81,13 +91,23 @@
   );
 
   function create() {
-    form = { name: '', type: 'SqlServer', connectionString: '', tags: '', isActive: true };
+    form = { url: '', table: '', token: '', name: '', type: 'SqlServer', connectionString: '', tags: '', isActive: true };
   }
 
   async function edit(id: string) {
     try {
       const c = await api.get<Connection>(`/api/connections/${id}`);
-      form = { id: c.id, name: c.name, type: c.type, connectionString: c.connectionString ?? '', tags: c.tags ?? '', isActive: c.isActive };
+      form = {
+        url: '',
+        table: '',
+        token: '',
+        id: c.id,
+        name: c.name,
+        type: c.type,
+        connectionString: c.connectionString ?? '',
+        tags: c.tags ?? '',
+        isActive: c.isActive,
+      };
     } catch (e) {
       notify.fail(e);
     }
@@ -103,12 +123,19 @@
     records.close();
   }
 
+  function connectionString(f: Form) {
+    if (!usesRecords(f.type)) return f.connectionString;
+    if (f.id && !f.url && !f.table && !f.token) return '';
+    const quote = (value: string) => `"${value.replaceAll('"', '""')}"`;
+    return `Url=${quote(f.url)};Table=${quote(f.table)};Token=${quote(f.token)}`;
+  }
+
   async function test(f: Form, quiet = false) {
     busy = 'test';
     try {
       const result = await api.post<ConnectionTestResult>('/api/connections/test', {
         type: f.type,
-        connectionString: f.connectionString,
+        connectionString: connectionString(f),
         ...(f.id ? { connectionId: f.id } : {}),
       });
       if (result?.success)
@@ -136,7 +163,7 @@
       const body = {
         name: form.name,
         type: form.type,
-        connectionString: form.connectionString,
+        connectionString: connectionString(form),
         tags: form.tags,
         isActive: form.isActive,
         hash: '',
@@ -164,11 +191,11 @@
     const off = form.isActive;
     if (
       !(await confirm({
-        title: `${off ? 'Turn off' : 'Turn on'} ${form.name}?`,
+        title: `${off ? 'Disable' : 'Enable'} ${form.name}?`,
         message: off
           ? 'Workflows that use this connection fail until the connection is turned on.'
           : 'The connection becomes available to workflows.',
-        confirm: off ? 'Turn off' : 'Turn on',
+        confirm: off ? 'Disable' : 'Enable',
         danger: off,
       }))
     )
@@ -304,26 +331,69 @@
       </div>
       <div class="field">
         <label for="c-type">Type</label>
-        <select id="c-type" bind:value={form.type}>
+        <select
+          id="c-type"
+          bind:value={form.type}
+          onchange={() => {
+            if (form) Object.assign(form, { token: '', connectionString: '', url: '', table: '' });
+          }}
+        >
           {#each Object.entries(TYPES) as [value, label] (value)}<option {value}>{label}</option>{/each}
         </select>
       </div>
-      <div class="field">
-        <label for="c-string">
-          Connection string
-          {#if !form.id}<button type="button" class="link small" onclick={() => (form!.connectionString = EXAMPLES[form!.type])}>
-              Insert example
-            </button>{/if}
-        </label>
-        <textarea
-          id="c-string"
-          rows="4"
-          spellcheck="false"
-          autocomplete="off"
-          placeholder={form.id ? 'Saved and encrypted. Type a new connection string to replace it.' : ''}
-          aria-invalid={invalid('ConnectionString')}
-          bind:value={form.connectionString}></textarea>
-      </div>
+      {#if usesRecords(form.type)}
+        {#if form.id}
+          <span class="muted">Leave all three fields blank to keep the saved connection.</span>
+        {/if}
+        <div class="field">
+          <label for="c-url">Server URL</label>
+          <input
+            id="c-url"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder={form.type === 'Baseport' ? 'http://localhost:5000' : 'http://localhost:4000'}
+            bind:value={form.url}
+          />
+        </div>
+        <div class="field">
+          <label for="c-table">Table API name</label>
+          <input
+            id="c-table"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="orders"
+            bind:value={form.table}
+            use:tooltip={'Query steps fetch this table and run SQL locally. Use SELECT * FROM records. Write steps support insert and append.'}
+          />
+        </div>
+        <div class="field">
+          <label for="c-token">{form.type === 'Baseport' ? 'API token' : 'Bearer token'}</label>
+          <input
+            id="c-token"
+            type="password"
+            autocomplete="new-password"
+            placeholder={form.type === 'TrailBase' ? 'Optional for public records' : 'Paste the token'}
+            bind:value={form.token}
+          />
+        </div>
+      {:else}
+        <div class="field">
+          <label for="c-string">
+            Connection string
+            {#if !form.id}<button type="button" class="link small" onclick={() => (form!.connectionString = EXAMPLES[form!.type])}>
+                Insert example
+              </button>{/if}
+          </label>
+          <textarea
+            id="c-string"
+            rows="4"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder={form.id ? 'Saved and encrypted. Type a new connection string to replace it.' : ''}
+            aria-invalid={invalid('ConnectionString')}
+            bind:value={form.connectionString}></textarea>
+        </div>
+      {/if}
       <div class="field">
         <label for="c-tags">Tags</label><input
           id="c-tags"
@@ -336,7 +406,7 @@
     {#snippet footer()}
       {#if form?.id}
         <button type="button" class="btn danger" onclick={() => remove({ id: form!.id!, name: form!.name })}>Delete</button>
-        <button type="button" class="btn" onclick={toggle}>{form.isActive ? 'Turn off' : 'Turn on'}</button>
+        <button type="button" class="btn" onclick={toggle}>{form.isActive ? 'Disable' : 'Enable'}</button>
       {/if}
       <span class="grow"></span>
       <button type="button" class="btn" aria-busy={busy === 'test'} onclick={() => test(form!)}>Test connection</button>

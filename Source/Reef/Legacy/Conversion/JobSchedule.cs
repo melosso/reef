@@ -8,6 +8,8 @@ public static class JobSchedule
     // Job weekdays start Monday cron Sunday
     public static JsonObject? ToTrigger(Job job)
     {
+        if (job.StartDate.HasValue || job.EndDate.HasValue || job.EndTime.HasValue || !string.IsNullOrWhiteSpace(job.DependsOnJobIds))
+            return null;
         var at = job.StartTime ?? TimeSpan.Zero;
         var time = $"{at.Minutes} {at.Hours}";
         return job.ScheduleType switch

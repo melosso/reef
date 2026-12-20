@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>{{~ row.subject | html.escape ~}}</title>
+  <title>{{ row.subject | html.escape }}</title>
   <style>
     body { margin:0; padding:0; background-color:#f4f6f8; font-family: Roboto, Arial, sans-serif; }
     table { border-collapse:collapse; width:100%; }
@@ -59,22 +59,22 @@
       <div class="header">
         <div class="header-title">Daily System Health Report</div>
         <div class="header-meta">
-          Report ID: {{~ row.report_id | html.escape ~}}<br>
-          Generated: {{~ row.generated_at | html.escape ~}}
+          Report ID: {{ row.report_id | html.escape }}<br>
+          Generated: {{ row.generated_at | html.escape }}
         </div>
       </div>
 
       <div class="summary-grid">
         <div class="card">
-          <span class="card-num">{{~ row.total_count | html.escape ~}}</span>
+          <span class="card-num">{{ row.total_count | html.escape }}</span>
           <span class="card-label">Total Events</span>
         </div>
         <div class="card">
-          <span class="card-num text-red">{{~ row.critical_count | html.escape ~}}</span>
+          <span class="card-num text-red">{{ row.critical_count | html.escape }}</span>
           <span class="card-label">Critical</span>
         </div>
         <div class="card">
-          <span class="card-num text-orange">{{~ row.warn_count | html.escape ~}}</span>
+          <span class="card-num text-orange">{{ row.warn_count | html.escape }}</span>
           <span class="card-label">Warnings</span>
         </div>
       </div>
@@ -122,16 +122,16 @@
         {{~ end ~}}
 
         <div style="margin-top:20px; text-align:center;">
-            <a href="{{~ row.dashboard_url | html.escape ~}}" style="background:#202124; color:#fff; padding:10px 20px; text-decoration:none; border-radius:4px; font-weight:500; margin-top: 10px; margin-bottom:10px;">Open Full Dashboard</a>
+            <a href="{{ row.dashboard_url | html.escape }}" style="background:#202124; color:#fff; padding:10px 20px; text-decoration:none; border-radius:4px; font-weight:500; margin-top: 10px; margin-bottom:10px;">Open Full Dashboard</a>
         </div>
       </div>
 
 	<div class="footer">
         <span>&copy;</span>
-		<span>{{~ row.year | html.escape ~}}</span>
-		<span>{{~ row.company | html.escape ~}}</span>
+		<span>{{ row.year | html.escape }}</span>
+		<span>{{ row.company | html.escape }}</span>
         <br>
-        <a href="{{~ row.unsubscribe_url | html.escape ~}}">Unsubscribe from daily digests</a>
+        <a href="{{ row.unsubscribe_url | html.escape }}">Unsubscribe from daily digests</a>
       </div>
 
     </div>

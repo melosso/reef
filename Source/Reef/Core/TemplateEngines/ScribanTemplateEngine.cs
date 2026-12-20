@@ -267,7 +267,7 @@ TEST Loop Type: {% for row in data limit:1 %}{{ row | object.typeof }}{% endfor 
                 NewLineOnAttributes = false
             };
 
-            using var stringWriter = new StringWriter();
+            using var stringWriter = new Utf8StringWriter();
             using (var xmlWriter = XmlWriter.Create(stringWriter, settings))
             {
                 doc.Save(xmlWriter);

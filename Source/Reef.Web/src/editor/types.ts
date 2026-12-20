@@ -1,4 +1,5 @@
 export interface FieldOption {
+  recordApi?: boolean;
   value: string | number | boolean;
   label: string;
 }

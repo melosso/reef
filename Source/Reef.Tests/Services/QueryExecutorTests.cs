@@ -8,7 +8,11 @@ namespace Reef.Tests.Services;
 public class QueryExecutorTests
 {
     // plain connection strings skip decryption, and a real EncryptionService would pin the process wide key before the api tests set theirs
-    private static QueryExecutor Executor() => new((EncryptionService)RuntimeHelpers.GetUninitializedObject(typeof(EncryptionService)), new ValidationService());
+    private static QueryExecutor Executor()
+    {
+        var encryption = (EncryptionService)RuntimeHelpers.GetUninitializedObject(typeof(EncryptionService));
+        return new(new(encryption, new(Moq.Mock.Of<IHttpClientFactory>(), encryption)), new ValidationService());
+    }
 
     private static readonly Connection Sqlite = new() { Name = "memory", Type = "SQLite", ConnectionString = "Data Source=:memory:", Hash = "" };
 

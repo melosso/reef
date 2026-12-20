@@ -13,6 +13,8 @@
   --edge: #9aa6ba;
   --note: #fbf3d5;
   --note-line: #e8d9a0;
+  --cta: #0f766e;
+  --on-cta: #ffffff;
   --accent: #0f766e;
   --on-accent: #ffffff;
   --accent-soft: #e6f2f1;
@@ -29,52 +31,56 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --bg: #0f141b;
-    --side: #0b0f15;
-    --surface: #161c25;
-    --line: #252d3a;
-    --line-strong: #2f3949;
-    --ink: #e6eaf1;
-    --soft: #bac3d3;
-    --muted: #98a3b8;
-    --hover: #1e2633;
-    --dot: #2a3342;
-    --edge: #556178;
-    --note: #2e2a1c;
-    --note-line: #4a4329;
-    --accent: #5eead4;
-    --on-accent: #06201d;
-    --accent-soft: #12302d;
-    --accent-ink: #7ff0de;
-    --ok: #5eead4;
-    --warn: #fbbf24;
-    --err: #f59e9e;
+    --bg: #15171a;
+    --side: #1f2226;
+    --surface: #1f2226;
+    --line: #2e3237;
+    --line-strong: #3f444b;
+    --ink: #eaecef;
+    --soft: #c5c9cf;
+    --muted: #9fa4ac;
+    --hover: #292d32;
+    --dot: #383c42;
+    --edge: #767c85;
+    --note: #2b2f36;
+    --note-line: #484e58;
+    --cta: #4db6a6;
+    --on-cta: #0b1f1c;
+    --accent: #c6cad0;
+    --on-accent: #15171a;
+    --accent-soft: #353a41;
+    --accent-ink: #dde0e4;
+    --ok: #86b89a;
+    --warn: #cfa865;
+    --err: #e08c96;
     --shadow: rgba(0, 0, 0, 0.4);
     color-scheme: dark;
   }
 }
 
 :root[data-theme='dark'] {
-  --bg: #0f141b;
-  --side: #0b0f15;
-  --surface: #161c25;
-  --line: #252d3a;
-  --line-strong: #2f3949;
-  --ink: #e6eaf1;
-  --soft: #bac3d3;
-  --muted: #98a3b8;
-  --hover: #1e2633;
-  --dot: #2a3342;
-  --edge: #556178;
-  --note: #2e2a1c;
-  --note-line: #4a4329;
-  --accent: #5eead4;
-  --on-accent: #06201d;
-  --accent-soft: #12302d;
-  --accent-ink: #7ff0de;
-  --ok: #5eead4;
-  --warn: #fbbf24;
-  --err: #f59e9e;
+  --bg: #15171a;
+  --side: #1f2226;
+  --surface: #1f2226;
+  --line: #2e3237;
+  --line-strong: #3f444b;
+  --ink: #eaecef;
+  --soft: #c5c9cf;
+  --muted: #9fa4ac;
+  --hover: #292d32;
+  --dot: #383c42;
+  --edge: #767c85;
+  --note: #2b2f36;
+  --note-line: #484e58;
+  --cta: #4db6a6;
+  --on-cta: #0b1f1c;
+  --accent: #c6cad0;
+  --on-accent: #15171a;
+  --accent-soft: #353a41;
+  --accent-ink: #dde0e4;
+  --ok: #86b89a;
+  --warn: #cfa865;
+  --err: #e08c96;
   --shadow: rgba(0, 0, 0, 0.4);
   color-scheme: dark;
 }

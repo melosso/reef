@@ -16,7 +16,7 @@
   import { forget } from '../lib/recent.svelte';
   import { statusKind, statusLabel } from '../lib/status';
   import type { WorkflowExecution } from '../models/WorkflowExecution';
-  import { runWorkflow } from '../lib/workflows';
+  import { listWorkflows, runWorkflow, setWorkflowActive, triggerHint } from '../lib/workflows';
 
   const TRIGGERS: Record<string, string> = { manual: 'Manual', schedule: 'Schedule', webhook: 'Webhook' };
 
@@ -32,7 +32,7 @@
 
   async function load() {
     const [list, latest] = await Promise.all([
-      api.get<Workflow[]>('/api/workflows').catch((e) => {
+      listWorkflows().catch((e) => {
         notify.fail(e, 'workflows');
         return [];
       }),
@@ -54,14 +54,13 @@
     selected = selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id];
   }
 
-  async function turnOff() {
+  async function setActive(active: boolean) {
     busy = 'bulk';
-    const results = await Promise.allSettled(
-      chosen.filter((w) => w.active).map((w) => api.put(`/api/workflows/${w.id}`, { ...w, active: false })),
-    );
+    const verb = active ? 'activated' : 'deactivated';
+    const results = await Promise.allSettled(chosen.filter((w) => w.active !== active).map((w) => setWorkflowActive(w, active)));
     const failed = results.filter((r) => r.status === 'rejected').length;
-    if (failed) notify.error(`${failed} ${failed === 1 ? 'workflow' : 'workflows'} could not be unpublished`, { key: 'bulk' });
-    else notify.success('Workflows unpublished', { key: 'bulk' });
+    if (failed) notify.error(`${failed} ${failed === 1 ? 'workflow' : 'workflows'} could not be ${verb}`, { key: 'bulk' });
+    else notify.success(`${results.length} ${results.length === 1 ? 'workflow' : 'workflows'} ${verb}`, { key: 'bulk' });
     selected = [];
     busy = null;
     await load();
@@ -104,6 +103,10 @@
   const rows = $derived(visible.slice((Math.min(paging.page, pages) - 1) * paging.size, Math.min(paging.page, pages) * paging.size));
   const allVisible = $derived(rows.length > 0 && rows.every((w) => selected.includes(w.id!)));
 
+  function selectPage() {
+    selected = [...new Set([...selected, ...rows.map((w) => w.id!)])];
+  }
+
   function triggers(w: Workflow): string {
     return [...new Set(w.nodes.filter((n) => TRIGGERS[n.type]).map((n) => TRIGGERS[n.type]))].join(', ') || 'None';
   }
@@ -138,11 +141,22 @@
         <option value="Never">Never run</option>
       </select>
       {#if chosen.length}
-        <button type="button" class="btn" disabled={busy === 'bulk'} onclick={turnOff}>Unpublish</button>
+        {#if chosen.some((w) => !w.active)}
+          <button type="button" class="btn" disabled={busy === 'bulk'} onclick={() => setActive(true)}>Activate</button>
+        {/if}
+        {#if chosen.some((w) => w.active)}
+          <button type="button" class="btn" disabled={busy === 'bulk'} onclick={() => setActive(false)}>Deactivate</button>
+        {/if}
         <button type="button" class="btn danger" disabled={busy === 'bulk'} onclick={removeChosen}>Delete</button>
         <span class="muted"><span class="num">{chosen.length}</span> selected</span>
       {/if}
       <span class="spacer"></span>
+      {#if rows.length > 1 && !allVisible}
+        <button type="button" class="link" disabled={busy === 'bulk'} onclick={selectPage}>Select page</button>
+      {/if}
+      {#if chosen.length}
+        <button type="button" class="link" disabled={busy === 'bulk'} onclick={() => (selected = [])}>Clear selection</button>
+      {/if}
       {#if visible.length < workflows.length}<span class="muted">
           <span class="num">{visible.length}</span> of <span class="num">{workflows.length}</span>
         </span>{/if}
@@ -151,14 +165,7 @@
       <table class="data">
         <thead>
           <tr>
-            <th class="sel">
-              {#if visible.length}<input
-                  type="checkbox"
-                  aria-label="Select all workflows"
-                  checked={allVisible}
-                  onchange={() => (selected = allVisible ? [] : rows.map((w) => w.id!))}
-                />{/if}
-            </th>
+            <th class="sel" scope="col">Select</th>
             <th aria-sort={ariaSort('name')}>
               <button type="button" onclick={() => sortBy('name')}>Name{@render arrow('name')}</button>
             </th><th>Triggers</th><th class="secondary"> Steps </th><th aria-sort={ariaSort('run')}>
@@ -172,12 +179,16 @@
           {#each rows as w (w.id)}
             <tr
               class="clickable"
+              class:failed={lastStatus(w) === 'Failed'}
+              class:inactive={!w.active}
               onclick={(e) => {
-                if (!(e.target as Element).closest('button, input, a')) navigate(`/workflows/${w.id}`);
+                if (!(e.target as Element).closest('button, input, label, a')) navigate(`/workflows/${w.id}`);
               }}
             >
               <td class="sel">
-                <input type="checkbox" aria-label="Select {w.name}" checked={selected.includes(w.id!)} onchange={() => toggle(w.id!)} />
+                <label>
+                  <input type="checkbox" aria-label="Select {w.name}" checked={selected.includes(w.id!)} onchange={() => toggle(w.id!)} />
+                </label>
               </td>
               <td class="strong">{w.name}</td>
               <td class="nowrap">{triggers(w)}</td>
@@ -192,8 +203,8 @@
               </td>
               <td class="secondary"><span use:tooltip={formatDateTime(w.updatedAt)}>{formatRelative(w.updatedAt)}</span></td>
               <td>
-                <span use:tooltip={'Schedule and webhook triggers start the workflow only when it is on'}>
-                  <StatusMark kind={w.active ? 'on' : 'off'} label={w.active ? 'Published' : 'Draft'} />
+                <span use:tooltip={triggerHint(w)}>
+                  <StatusMark kind={w.active ? 'on' : 'off'} label={w.active ? 'Active' : 'Inactive'} />
                 </span>
               </td>
               <td class="actions">
@@ -235,7 +246,21 @@
 
 <style>
   .sel {
-    width: 36px;
+    width: 1%;
+    text-align: center;
+  }
+  td.sel {
+    position: relative;
+  }
+  .sel label {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  .inactive td {
+    color: var(--muted);
   }
   .nowrap {
     white-space: nowrap;

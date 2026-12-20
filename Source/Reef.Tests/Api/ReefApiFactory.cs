@@ -2,6 +2,9 @@ using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Reef.Core.Database.Records;
 
 namespace Reef.Tests.Api;
 
@@ -14,18 +17,15 @@ public class ReefApiFactory : WebApplicationFactory<Reef.Program>
     {
         Environment.SetEnvironmentVariable("DATABASE_PATH", Path.Combine(DataFolder, "Reef.db"));
         Environment.SetEnvironmentVariable("ENCRYPTION_KEY", "ReefApiTestsEncryptionKey0123456789");
-        Environment.SetEnvironmentVariable("LISTEN_PORT", FreePort().ToString());
         // a log of its own so a parallel test run cannot hold the file
         Environment.SetEnvironmentVariable("Serilog__WriteTo__0__Args__path", Path.Combine(DataFolder, "log", "reef-.log"));
     }
 
-    // Main refuses to start when its configured port is taken.
-    private static int FreePort()
-    {
-        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-        listener.Start();
-        return ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-    }
+    public RecordApiHandler Records { get; } = new();
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+        builder.ConfigureServices(services => services.AddHttpClient(nameof(RecordDatabase))
+            .ConfigurePrimaryHttpMessageHandler(() => Records).SetHandlerLifetime(Timeout.InfiniteTimeSpan));
 
     public const string AdminPassword = "Admin-Pass-123";
 

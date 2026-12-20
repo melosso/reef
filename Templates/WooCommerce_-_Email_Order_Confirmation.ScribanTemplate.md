@@ -11,7 +11,6 @@ SELECT
     'WOO-2025-00089' AS order_number,
     FORMAT(GETDATE(), 'MMMM dd, yyyy') AS order_date,
     'COMPLETED' AS order_status,
-    'Processing' AS order_status,
     'Maria Müller' AS customer_name,
     'maria.mueller@example.de' AS customer_email,
     'Your TechStore' AS company,
@@ -80,12 +79,12 @@ SELECT
     ]') AS items_json,
 
     -- Pricing
-    '169,99' AS subtotal,
-    '0,00' AS discount,
+    '179.96' AS subtotal,
+    '0.00' AS discount,
     'New Customer Discount' AS discount_label,
-    '15,99' AS shipping,
-    '35,21' AS tax,
-    '221,19' AS total;
+    '15.99' AS shipping,
+    '35.21' AS tax,
+    '231.16' AS total;
 ```
 
 ### MySQL Version
@@ -160,12 +159,12 @@ SELECT
     ) AS items_json,
 
     -- Pricing
-    '169,99' AS subtotal,
-    '0,00' AS discount,
+    '179.96' AS subtotal,
+    '0.00' AS discount,
     'New Customer Discount' AS discount_label,
-    '15,99' AS shipping,
-    '35,21' AS tax,
-    '221,19' AS total;
+    '15.99' AS shipping,
+    '35.21' AS tax,
+    '231.16' AS total;
 ```
 
 ### PostgreSQL Version
@@ -240,10 +239,10 @@ SELECT
     ) AS items_json,
 
     -- Pricing
-    '169,99' AS subtotal,
-    '0,00' AS discount,
+    '179.96' AS subtotal,
+    '0.00' AS discount,
     'New Customer Discount' AS discount_label,
-    '15,99' AS shipping,
-    '35,21' AS tax,
-    '221,19' AS total;
+    '15.99' AS shipping,
+    '35.21' AS tax,
+    '231.16' AS total;
 ```

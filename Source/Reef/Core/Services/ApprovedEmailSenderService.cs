@@ -464,14 +464,8 @@ public class ApprovedEmailSenderService : BackgroundService
 
         message.Body = bodyBuilder.ToMessageBody();
 
-        // Route to appropriate email provider
         var provider = emailConfig.EmailProvider?.ToLower() ?? "smtp";
-        IEmailProvider emailProvider = provider switch
-        {
-            "resend" => new ResendEmailProvider(),
-            "sendgrid" => new SendGridEmailProvider(),
-            _ => new SmtpEmailProvider() // Default to SMTP
-        };
+        var emailProvider = EmailDestination.ProviderFor(provider);
 
         try
         {

@@ -40,7 +40,7 @@ public class EmailNodeExecutor(DestinationService destinations, QueryTemplateSer
 
         var input = context.Input;
         if (input.Items.Count == 0)
-            return NodeResult.Main(input);
+            return NodeResult.Main(input, new("sent", 0));
         var rows = input.Items.Select(r => r.ToDictionary(c => c.Key, c => RowValues.Flat(c.Value) ?? DBNull.Value)).ToList();
         if (NodeConfig.Flag(config, "RequireApproval"))
             return await HoldAsync(context, settings, server.Id, template, rows);
@@ -52,7 +52,7 @@ public class EmailNodeExecutor(DestinationService destinations, QueryTemplateSer
         var failed = failures.Count == 0 ? null : $"{failureCount} of {total} emails failed, first {failures[0].Recipient}: {failures[0].Error}";
         if (!sent && (total == 0 || successCount * 100 / total < threshold))
             throw new NodeExecutionException(failed ?? message ?? "Sending failed");
-        return new NodeResult { Outputs = { [WorkflowPorts.Main] = input }, Warning = failed };
+        return new NodeResult { Outputs = { [WorkflowPorts.Main] = input }, Activity = new("sent", successCount), Warning = failed };
     }
 
     // Later steps do not wait

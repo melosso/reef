@@ -1,3 +1,4 @@
+using Reef.Core.Database;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Reef.Core.Models;
@@ -15,15 +16,18 @@ public class ConnectionService
     private readonly string _connectionString;
     private readonly EncryptionService _encryptionService;
     private readonly HashValidator _hashValidator;
+    private readonly DatabaseConnections _databases;
 
     public ConnectionService(
         DatabaseConfig config,
         EncryptionService encryptionService,
-        HashValidator hashValidator)
+        HashValidator hashValidator,
+        DatabaseConnections databases)
     {
         _connectionString = config.ConnectionString;
         _encryptionService = encryptionService;
         _hashValidator = hashValidator;
+        _databases = databases;
     }
 
     /// <summary>
@@ -147,16 +151,8 @@ public class ConnectionService
     /// <summary>
     /// Delete a connection
     /// </summary>
-    public async Task<bool> DeleteAsync(int id, CancellationToken ct = default)
-    {
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(ct);
-
-        const string sql = "DELETE FROM Connections WHERE Id = @Id";
-        var rowsAffected = await connection.ExecuteAsync(new CommandDefinition(sql, new { Id = id }, cancellationToken: ct));
-        Log.Information("Deleted connection (ID: {Id})", id);
-        return rowsAffected > 0;
-    }
+    public Task<bool> DeleteAsync(int id, CancellationToken ct = default) =>
+        WorkflowUse.DeleteAsync(_connectionString, "Connections", id, ct);
 
     /// <summary>
     /// Create a database connection for production use by connection ID
@@ -177,7 +173,7 @@ public class ConnectionService
 
         try
         {
-            return CreateDatabaseConnection(conn.Type, conn.ConnectionString);
+            return await _databases.CreateAsync(conn.Type, conn.ConnectionString, ct);
         }
         catch (System.Security.Cryptography.CryptographicException ex)
         {
@@ -212,7 +208,7 @@ public class ConnectionService
 
         try
         {
-            return CreateDatabaseConnection(conn.Type, conn.ConnectionString);
+            return await _databases.CreateAsync(conn.Type, conn.ConnectionString, ct);
         }
         catch (System.Security.Cryptography.CryptographicException ex)
         {
@@ -228,70 +224,9 @@ public class ConnectionService
         }
     }
 
-    /// <summary>
-    /// Create a database connection with Application Name set to 'Reef'
-    /// </summary>
-    private DbConnection CreateDatabaseConnection(string type, string connectionString)
-    {
-        // Decrypt if encrypted
-        if (_encryptionService.IsEncrypted(connectionString))
-        {
-            connectionString = _encryptionService.Decrypt(connectionString);
-        }
-
-        return type switch
-        {
-            "SqlServer" => new Microsoft.Data.SqlClient.SqlConnection(
-                new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connectionString)
-                {
-                    ApplicationName = "Reef"
-                }.ConnectionString),
-
-            "MySQL" => new MySqlConnector.MySqlConnection(
-                new MySqlConnector.MySqlConnectionStringBuilder(connectionString)
-                {
-                    ApplicationName = "Reef"
-                }.ConnectionString),
-
-            "PostgreSQL" => new Npgsql.NpgsqlConnection(
-                new Npgsql.NpgsqlConnectionStringBuilder(connectionString)
-                {
-                    ApplicationName = "Reef"
-                }.ConnectionString),
-
-            // Sqlite connections point at a dedicated staging file chosen by the caller
-            // (e.g. "Data Source=/path/to/file.db"). This is NEVER Reef's own app database.
-            "Sqlite" => new Microsoft.Data.Sqlite.SqliteConnection(connectionString),
-
-            _ => throw new NotSupportedException($"Database type {type} is not supported")
-        };
-    }
-
-    /// <summary>
-    /// Test a connection
-    /// </summary>
-    public async Task<(bool Success, string? Message, long ResponseTimeMs)> TestConnectionAsync(string type, string connectionString, CancellationToken ct = default)
-    {
-        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-
-        try
-        {
-            DbConnection testConnection = CreateDatabaseConnection(type, connectionString);
-
-            await using (testConnection)
-            {
-                await testConnection.OpenAsync(ct);
-                stopwatch.Stop();
-                return (true, "Connection successful", stopwatch.ElapsedMilliseconds);
-            }
-        }
-        catch (Exception ex)
-        {
-            stopwatch.Stop();
-            Log.Warning(ex, "Connection test failed for type {Type}", type);
-            return (false, ex.Message, stopwatch.ElapsedMilliseconds);
-        }
-    }
+    public Task<(bool Success, string? Message, long ResponseTimeMs)> TestConnectionAsync(
+        string type, string connectionString, CancellationToken ct = default) =>
+        _databases.TestAsync(type, connectionString, ct);
 
     /// <summary>
     /// Update last test result

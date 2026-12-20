@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>A shipment for your order {{~ row.order_number | html.escape ~}} is on its way</title>
+  <title>A shipment for your order {{ row.order_number | html.escape }} is on its way</title>
   <style>
     body { margin:0; padding:0; -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%; background-color:#f4f6f8; font-family: Roboto, Arial, sans-serif; }
     table { border-collapse:collapse; }
@@ -86,12 +86,12 @@
               <td class="header">
                 <div class="header-left">
                   {{~ if row.company_logo_url ~}}
-                    <img src="{{~ row.company_logo_url | html.escape ~}}" alt="{{~ row.company | html.escape ~}}" class="header-logo">
+                    <img src="{{ row.company_logo_url | html.escape }}" alt="{{ row.company | html.escape }}" class="header-logo">
                   {{~ end ~}}
-                  <div class="header-title">{{~ row.company | default "Tracking Update" | html.escape ~}}</div>
+                  <div class="header-title">{{ row.company | default "Tracking Update" | html.escape }}</div>
                 </div>
                 <div class="header-right">
-                  <div class="order-number">Order #{{~ row.order_number | html.escape ~}}</div>
+                  <div class="order-number">Order #{{ row.order_number | html.escape }}</div>
                 </div>
               </td>
             </tr>
@@ -100,7 +100,7 @@
             <tr>
               <td class="email-body">
                 <h1>Your order is on the way!</h1>
-                <p>{{~ row.greeting | default "Hi " + row.customer_name | html.escape ~}},</p>
+                <p>{{ row.greeting | default "Hi " + row.customer_name | html.escape }},</p>
                 <p>Great news! Your order has been shipped and is on its way to you.</p>
 
                 <!-- Tracking Summary Cards -->
@@ -108,21 +108,21 @@
                   {{~ if row.tracking_number ~}}
                   <div class="summary-card">
                     <div class="summary-label">Tracking Number</div>
-                    <div class="summary-value">{{~ row.tracking_number | html.escape ~}}</div>
+                    <div class="summary-value">{{ row.tracking_number | html.escape }}</div>
                   </div>
                   {{~ end ~}}
 
                   {{~ if row.carrier ~}}
                   <div class="summary-card">
                     <div class="summary-label">Carrier</div>
-                    <div class="summary-value">{{~ row.carrier | html.escape ~}}</div>
+                    <div class="summary-value">{{ row.carrier | html.escape }}</div>
                   </div>
                   {{~ end ~}}
 
                   {{~ if row.estimated_delivery_date ~}}
                   <div class="summary-card">
                     <div class="summary-label">Est. Delivery</div>
-                    <div class="summary-value">{{~ row.estimated_delivery_date | html.escape ~}}</div>
+                    <div class="summary-value">{{ row.estimated_delivery_date | html.escape }}</div>
                   </div>
                   {{~ end ~}}
                 </div>
@@ -134,10 +134,10 @@
                   <div class="customer-info">
                     <div class="customer-label">Shipping To</div>
                     <div class="customer-value">
-                      {{~ shipping.name | default "" | html.escape ~}}<br>
-                      {{~ shipping.street | default "" | html.escape ~}}<br>
-                      {{~ shipping.city | default "" | html.escape ~}}{{~ if shipping.state ~}}, {{~ shipping.state | html.escape ~}}{{~ end ~}} {{~ shipping.postal | default "" | html.escape ~}}<br>
-                      {{~ shipping.country | default "" | html.escape ~}}
+                      {{ shipping.name | default "" | html.escape }}<br>
+                      {{ shipping.street | default "" | html.escape }}<br>
+                      {{ shipping.city | default "" | html.escape }}{{ if shipping.state && shipping.state != "" }}, {{ shipping.state | html.escape }}{{ end }} {{ shipping.postal | default "" | html.escape }}<br>
+                      {{ shipping.country | default "" | html.escape }}
                     </div>
                   </div>
                 </div>
@@ -158,10 +158,10 @@
                       {{~ for item in items ~}}
                       <tr>
                         <td>
-                          <div class="product-name">{{~ item.product_name | html.escape ~}}</div>
-                          {{~ if item.sku ~}}<div class="product-sku">SKU: {{~ item.sku | html.escape ~}}</div>{{~ end ~}}
+                          <div class="product-name">{{ item.product_name | html.escape }}</div>
+                          {{~ if item.sku ~}}<div class="product-sku">SKU: {{ item.sku | html.escape }}</div>{{~ end ~}}
                         </td>
-                        <td class="text-right">{{~ item.quantity | html.escape ~}}</td>
+                        <td class="text-right">{{ item.quantity | html.escape }}</td>
                       </tr>
                       {{~ end ~}}
                     </tbody>
@@ -172,16 +172,16 @@
                 <!-- CTA -->
                 {{~ if row.tracking_url ~}}
                 <div style="text-align:center;">
-                  <a href="{{~ row.tracking_url | html.escape ~}}" class="btn btn-primary" target="_blank" rel="noopener noreferrer">Track Your Package</a>
+                  <a href="{{ row.tracking_url | html.escape }}" class="btn btn-primary" target="_blank" rel="noopener noreferrer">Track Your Package</a>
                 </div>
                 {{~ end ~}}
 
                 <!-- Closing -->
                 <p style="margin-top:20px;">
                     Questions? 
-                    {{~ if row.support_email ~}}Contact us at <a href="mailto:{{~ row.support_email | html.escape ~}}" style="color:#1a73e8; text-decoration:underline;">{{~ row.support_email | html.escape ~}}</a>{{~ else ~}}Contact our support team{{~ end ~}}.
+                    {{~ if row.support_email ~}}Contact us at <a href="mailto:{{ row.support_email | html.escape }}" style="color:#1a73e8; text-decoration:underline;">{{ row.support_email | html.escape }}</a>{{~ else ~}}Contact our support team{{~ end ~}}.
                 </p>
-                <p>Thanks,<br>{{~ row.sender_name | default ("The " + row.company + " team") | html.escape ~}}</p>
+                <p>Thanks,<br>{{ row.sender_name | default ("The " + row.company + " team") | html.escape }}</p>
 
               </td>
             </tr>
@@ -190,15 +190,15 @@
             <tr>
               <td class="email-footer">
                 <div class="footer-main">
-                  <div class="footer-address muted">{{~ row.company | html.escape ~}} &nbsp;&middot;&nbsp; {{~ row.company_address | default "Your Company Address" | html.escape ~}}</div>
-                  <div class="footer-copyright muted">©&nbsp;{{~ row.year | default 2025 | html.escape ~}}</div>
+                  <div class="footer-address muted">{{ row.company | html.escape }} &nbsp;&middot; {{ row.company_address | default "Your Company Address" | html.escape }}</div>
+                  <div class="footer-copyright muted">©&nbsp;{{ row.year | default 2025 | html.escape }}</div>
                 </div>
 
                 <div class="footer-secondary">
                   {{~ if row.unsubscribe_url ~}}
-                    <a href="{{~ row.unsubscribe_url | html.escape ~}}">Unsubscribe from notifications</a>
+                    <a href="{{ row.unsubscribe_url | html.escape }}">Unsubscribe from notifications</a>
                   {{~ else ~}}
-                    <span class="muted">You are receiving this email because you made a purchase from {{~ row.company | html.escape ~}}.</span>
+                    <span class="muted">You are receiving this email because you made a purchase from {{ row.company | html.escape }}.</span>
                   {{~ end ~}}
                 </div>
               </td>

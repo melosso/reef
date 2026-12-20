@@ -14,18 +14,19 @@ namespace Reef.Core.Services;
 /// </summary>
 public class EncryptionService
 {
-    private const string EncryptedHeader = "PWENC:";
-    private const string PrivateKeyFileName = "recovery.baklz4";
+    internal const string EncryptedHeader = "PWENC:";
+    internal const string PrivateKeyFileName = "recovery.baklz4";
     private const string PublicKeyFileName = "snapshot_blob.bin";
     private readonly string _certsPath;
     private string _currentPublicKeyPem = string.Empty;
 
     private readonly string _encryptionKey;
 
-    public EncryptionService(string rootPath)
+    internal string KeyDirectory => _certsPath;
+
+    public EncryptionService(string rootPath, bool exactRoot = false)
     {
-        // Find the project root by searching upwards
-        var projectRoot = FindProjectRoot(rootPath);
+        var projectRoot = exactRoot ? rootPath : FindProjectRoot(rootPath);
         _certsPath = Path.Combine(projectRoot, ".core");
         Directory.CreateDirectory(_certsPath);
 
@@ -50,6 +51,14 @@ public class EncryptionService
     public string Encrypt(string plainText)
     {
         return Encrypt(plainText, _currentPublicKeyPem);
+    }
+
+    internal static Func<string, string> OpenDecryptor(string keyDirectory)
+    {
+        EncryptionKeyLoader.EnsureConfigured(false, EncryptionKeyLoader.Key);
+        var encrypted = File.ReadAllText(Path.Combine(keyDirectory, PrivateKeyFileName));
+        var privateKey = DecryptPrivateKey(encrypted, EncryptionKeyLoader.Key);
+        return value => Decrypt(value, privateKey);
     }
 
     /// <summary>
@@ -81,7 +90,7 @@ public class EncryptionService
         }
 
         var encrypted = File.ReadAllText(privateKeyPath);
-        var privateKey = DecryptPrivateKey(encrypted);
+        var privateKey = DecryptPrivateKey(encrypted, _encryptionKey);
         return Decrypt(encryptedContent, privateKey);
     }
 
@@ -111,7 +120,7 @@ public class EncryptionService
             throw new InvalidOperationException("Private key not found. Required for decryption.");
 
         var encrypted = File.ReadAllText(privateKeyPath);
-        var privateKey = DecryptPrivateKey(encrypted);
+        var privateKey = DecryptPrivateKey(encrypted, _encryptionKey);
         return Decrypt(value, privateKey);
     }
 
@@ -182,7 +191,7 @@ public class EncryptionService
             try
             {
                 var encrypted = File.ReadAllText(privateKeyPath);
-                var privateKeyPem = DecryptPrivateKey(encrypted);
+                var privateKeyPem = DecryptPrivateKey(encrypted, _encryptionKey);
                 using var rsa = RSA.Create();
                 rsa.ImportFromPem(privateKeyPem);
                 var derivedPublicKeyPem = ExportPublicKeyPem(rsa);
@@ -317,14 +326,14 @@ public class EncryptionService
     /// <summary>
     /// Decrypt private key using master encryption key
     /// </summary>
-    private string DecryptPrivateKey(string encrypted)
+    private static string DecryptPrivateKey(string encrypted, string encryptionKey)
     {
         var bytes = Convert.FromBase64String(encrypted);
         using var ms = new MemoryStream(bytes);
         var iv = new byte[16];
         ms.Read(iv, 0, 16);
         using var aes = Aes.Create();
-        aes.Key = Encoding.UTF8.GetBytes(_encryptionKey.PadRight(32).Substring(0, 32));
+        aes.Key = Encoding.UTF8.GetBytes(encryptionKey.PadRight(32).Substring(0, 32));
         aes.IV = iv;
         using var cs = new CryptoStream(ms, aes.CreateDecryptor(), CryptoStreamMode.Read);
         using var sr = new StreamReader(cs);

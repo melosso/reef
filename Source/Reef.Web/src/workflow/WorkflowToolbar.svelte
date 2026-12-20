@@ -118,7 +118,7 @@
 
 {#if catalog.length && showMap}<MiniMap position="bottom-right" pannable zoomable ariaLabel="Overview" />{/if}
 <Panel position="bottom-left">
-  <div class="bar column" role="toolbar" aria-label="Zoom" aria-orientation="vertical">
+  <div class="bar" class:zoom={!readonly} role="toolbar" aria-label="Zoom">
     <button
       type="button"
       class="tb icon"
@@ -142,16 +142,7 @@
     >
       {Math.round(zoom * 100)}%
     </button>
-    {#if !readonly}<button
-        type="button"
-        class="tb icon"
-        aria-label="Tidy up"
-        use:tooltip={'Tidy up'}
-        onclick={() => {
-          ontidy();
-          setTimeout(() => flow.fitView({ padding: '48px', maxZoom: 1, minZoom: 0.4, duration: 200 }), 50);
-        }}
-      >
+    {#if !readonly}<button type="button" class="tb icon" aria-label="Tidy up" use:tooltip={'Tidy up (Shift Alt T)'} onclick={ontidy}>
         <Network size={15} />
       </button>{/if}
   </div>
@@ -235,12 +226,10 @@
     border-radius: var(--radius);
     box-shadow: 0 2px 8px var(--shadow);
   }
-  .column {
-    flex-direction: column;
-  }
-  .column .num {
-    padding: 0 2px;
-    font-size: 11px;
+  @container canvas (max-width: 820px) {
+    .zoom {
+      margin-bottom: 52px;
+    }
   }
   .add {
     anchor-name: --workflow-add;
@@ -251,8 +240,8 @@
     padding: 7px 12px;
     border: 0;
     border-radius: var(--radius);
-    background: var(--accent);
-    color: var(--on-accent);
+    background: var(--cta);
+    color: var(--on-cta);
     font: inherit;
     font-size: 13px;
     font-weight: 500;

@@ -1,13 +1,23 @@
 <script lang="ts">
   import { Copy } from '@lucide/svelte';
-  import { formatBytes } from '../lib/format';
+  import SampleFiles from './SampleFiles.svelte';
   import { nestedText } from '../lib/nestedText';
   import { arrowTabs } from '../lib/arrowTabs';
   import { copyText } from '../lib/notify';
   import { tooltip } from '../lib/tooltip';
   import type { ItemsSample } from '../models/ItemsSample';
 
-  let { outputs, empty }: { outputs: Record<string, ItemsSample>; empty: string } = $props();
+  let {
+    outputs,
+    empty,
+    action = '',
+    fileMode = 'count',
+  }: {
+    outputs: Record<string, ItemsSample>;
+    empty: string;
+    action?: string;
+    fileMode?: 'count' | 'list' | 'hidden';
+  } = $props();
 
   const ports = $derived(Object.keys(outputs));
   let picked = $state<string | null>(null);
@@ -39,10 +49,18 @@
   {/if}
   <div class="bar">
     <p class="muted">
-      {#if sample.total > sample.items.length}First <span class="num">{sample.items.length}</span> of
-      {/if}<span class="num">{sample.total}</span>
-      {sample.total === 1 ? 'row' : 'rows'}{#if sample.files.length}, <span class="num">{sample.files.length}</span>
-        {sample.files.length === 1 ? 'file' : 'files'}{/if}
+      {#if !sample.total && sample.files.length && fileMode === 'list'}
+        {sample.files.length} {sample.files.length === 1 ? 'file' : 'files'}
+      {:else}
+        {#if sample.total > sample.items.length}First <span class="num">{sample.items.length}</span> of
+        {/if}<span class="num">{sample.total}</span>
+        {sample.total === 1 ? 'row' : 'rows'}{action ? ` ${action}` : ''}{#if sample.files.length && fileMode === 'count'}, <span
+            class="num"
+          >
+            {sample.files.length}
+          </span>
+          {sample.files.length === 1 ? 'file' : 'files'}{/if}
+      {/if}
     </p>
     {#if sample.items.length}
       <div class="views">
@@ -72,12 +90,8 @@
       </table>
     </div>
   {/if}
-  {#if sample.files.length}
-    <ul class="files">
-      {#each sample.files as f (f.path)}
-        <li><span>{f.name}</span><span class="num muted">{formatBytes(f.size)}</span></li>
-      {/each}
-    </ul>
+  {#if sample.files.length && fileMode !== 'hidden'}
+    <SampleFiles files={sample.files} />
   {/if}
 {/if}
 
@@ -150,17 +164,5 @@
     max-width: 420px;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-  }
-  .files {
-    list-style: none;
-    margin: 8px 0 0;
-    padding: 0;
-  }
-  .files li {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 6px 0;
-    border-bottom: 1px solid var(--line);
   }
 </style>

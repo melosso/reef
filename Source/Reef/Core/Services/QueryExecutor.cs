@@ -1,8 +1,6 @@
 using Dapper;
-using Microsoft.Data.Sqlite;
-using Microsoft.Data.SqlClient;
-using MySqlConnector;
-using Npgsql;
+using Reef.Core.Database;
+using Reef.Core.Database.Records;
 using Reef.Core.Models;
 using Serilog;
 using System.Data;
@@ -10,21 +8,9 @@ using System.Diagnostics;
 
 namespace Reef.Core.Services;
 
-/// <summary>
-/// Service for executing SQL queries against different database types
-/// Supports SQL Server, MySQL, PostgreSQL, and SQLite with native parameterization
-/// </summary>
-public class QueryExecutor
+public class QueryExecutor(DatabaseConnections databases, ValidationService validation)
 {
-    private readonly EncryptionService _encryptionService;
-    private readonly ValidationService _validationService;
     private const int DefaultCommandTimeout = 30;
-
-    public QueryExecutor(EncryptionService encryptionService, ValidationService validationService)
-    {
-        _encryptionService = encryptionService;
-        _validationService = validationService;
-    }
 
     /// <summary>
     /// Execute a SQL query against a database connection with retry logic for transient errors
@@ -142,20 +128,8 @@ public class QueryExecutor
 
         try
         {
-            // Decrypt connection string
-            string connectionString;
-            try
-            {
-                connectionString = _encryptionService.Decrypt(connection.ConnectionString);
-            }
-            catch (Exception ex)
-            {
-                Log.Error("Failed to decrypt connection string for connection {ConnectionId}: {ErrorMessage}", connection.Id, ex.Message);
-                return (false, new List<Dictionary<string, object>>(), "Failed to decrypt connection string", stopwatch.ElapsedMilliseconds);
-            }
-
             // Validate query before execution
-            var validationResult = await _validationService.ValidateQueryAsync(query, connection.Type);
+            var validationResult = await validation.ValidateQueryAsync(query, connection.Type);
             if (!validationResult.IsValid)
             {
                 Log.Warning("Query validation failed for connection {ConnectionName}: {ErrorMessage}", connection.Name, validationResult.ErrorMessage);
@@ -171,31 +145,9 @@ public class QueryExecutor
             Log.Debug("Executing query on {ConnectionType} connection {ConnectionName}", connection.Type, connection.Name);
             Log.Debug("Query: {Query}", query);
 
-            List<Dictionary<string, object>> rows;
-
-            switch (connection.Type.ToLowerInvariant())
-            {
-                case "sqlserver":
-                    rows = await ExecuteSqlServerQueryAsync(connectionString, query, parameters, commandTimeout, ct);
-                    break;
-
-                case "mysql":
-                    rows = await ExecuteMySqlQueryAsync(connectionString, query, parameters, commandTimeout, ct);
-                    break;
-
-                case "postgresql":
-                case "postgres":
-                    rows = await ExecutePostgreSqlQueryAsync(connectionString, query, parameters, commandTimeout, ct);
-                    break;
-
-                case "sqlite":
-                    rows = await ExecuteSqliteQueryAsync(connectionString, query, parameters, commandTimeout, ct);
-                    break;
-
-                default:
-                    return (false, new List<Dictionary<string, object>>(),
-                        $"Unsupported database type: {connection.Type}", stopwatch.ElapsedMilliseconds);
-            }
+            await using var db = await databases.CreateAsync(connection.Type, connection.ConnectionString, ct, commandTimeout);
+            if (db.State != ConnectionState.Open) await db.OpenAsync(ct);
+            var rows = await ExecuteQueryWithDapper(db, query, parameters, commandTimeout, ct);
 
             stopwatch.Stop();
             Log.Debug("Query executed successfully. Rows returned: {RowCount}, Time: {ExecutionTimeMs}ms",
@@ -270,20 +222,8 @@ public class QueryExecutor
 
         try
         {
-            // Decrypt connection string
-            string connectionString;
-            try
-            {
-                connectionString = _encryptionService.Decrypt(connection.ConnectionString);
-            }
-            catch (Exception ex)
-            {
-                Log.Error("Failed to decrypt connection string for connection {ConnectionId}: {ErrorMessage}", connection.Id, ex.Message);
-                return (false, 0, "Failed to decrypt connection string", stopwatch.ElapsedMilliseconds);
-            }
-
             // Validate command before execution
-            var validationResult = await _validationService.ValidateCommandAsync(command, connection.Type);
+            var validationResult = await validation.ValidateCommandAsync(command, connection.Type);
             if (!validationResult.IsValid)
             {
                 Log.Warning("Command validation failed for connection {ConnectionName}: {ErrorMessage}", connection.Name, validationResult.ErrorMessage);
@@ -298,30 +238,12 @@ public class QueryExecutor
             Log.Information("Executing command on {ConnectionType} connection {ConnectionName}", connection.Type, connection.Name);
             Log.Debug("Command: {Command}", command);
 
-            int rowsAffected;
+            if (RecordConnection.Supports(connection.Type))
+                return (false, 0, $"Use a Write step to insert {connection.Type} records.", stopwatch.ElapsedMilliseconds);
 
-            switch (connection.Type.ToLowerInvariant())
-            {
-                case "sqlserver":
-                    rowsAffected = await ExecuteSqlServerCommandAsync(connectionString, command, parameters, commandTimeout);
-                    break;
-
-                case "mysql":
-                    rowsAffected = await ExecuteMySqlCommandAsync(connectionString, command, parameters, commandTimeout);
-                    break;
-
-                case "postgresql":
-                case "postgres":
-                    rowsAffected = await ExecutePostgreSqlCommandAsync(connectionString, command, parameters, commandTimeout);
-                    break;
-
-                case "sqlite":
-                    rowsAffected = await ExecuteSqliteCommandAsync(connectionString, command, parameters, commandTimeout);
-                    break;
-
-                default:
-                    return (false, 0, $"Unsupported database type: {connection.Type}", stopwatch.ElapsedMilliseconds);
-            }
+            await using var db = await databases.CreateAsync(connection.Type, connection.ConnectionString, CancellationToken.None);
+            await db.OpenAsync();
+            var rowsAffected = await db.ExecuteAsync(command, Bind(parameters), commandTimeout: commandTimeout);
 
             stopwatch.Stop();
             Log.Information("Command executed successfully. Rows affected: {RowsAffected}, Time: {ExecutionTimeMs}ms",
@@ -335,130 +257,6 @@ public class QueryExecutor
             Log.Error("Error executing command on connection {ConnectionName}: {Error}", connection.Name, ex.Message);
             return (false, 0, ex.Message, stopwatch.ElapsedMilliseconds);
         }
-    }
-
-    /// <summary>
-    /// Execute command against SQL Server using ExecuteAsync with native parameters
-    /// </summary>
-    private async Task<int> ExecuteSqlServerCommandAsync(
-        string connectionString, string command, Dictionary<string, string>? parameters, int commandTimeout)
-    {
-        var builder = new SqlConnectionStringBuilder(connectionString)
-        {
-            ApplicationName = "Reef"
-        };
-        await using var connection = new SqlConnection(builder.ConnectionString);
-        await connection.OpenAsync();
-
-        var paramObject = Bind(parameters);
-        return await connection.ExecuteAsync(command, paramObject, commandTimeout: commandTimeout);
-    }
-
-    /// <summary>
-    /// Execute command against MySQL using ExecuteAsync with native parameters
-    /// </summary>
-    private async Task<int> ExecuteMySqlCommandAsync(
-        string connectionString, string command, Dictionary<string, string>? parameters, int commandTimeout)
-    {
-        var builder = new MySqlConnectionStringBuilder(connectionString)
-        {
-            ApplicationName = "Reef"
-        };
-        await using var connection = new MySqlConnection(builder.ConnectionString);
-        await connection.OpenAsync();
-
-        var paramObject = Bind(parameters);
-        return await connection.ExecuteAsync(command, paramObject, commandTimeout: commandTimeout);
-    }
-
-    /// <summary>
-    /// Execute command against PostgreSQL using ExecuteAsync with native parameters
-    /// </summary>
-    private async Task<int> ExecutePostgreSqlCommandAsync(
-        string connectionString, string command, Dictionary<string, string>? parameters, int commandTimeout)
-    {
-        var builder = new NpgsqlConnectionStringBuilder(connectionString)
-        {
-            ApplicationName = "Reef"
-        };
-        await using var connection = new NpgsqlConnection(builder.ConnectionString);
-        await connection.OpenAsync();
-
-        var paramObject = Bind(parameters);
-        return await connection.ExecuteAsync(command, paramObject, commandTimeout: commandTimeout);
-    }
-
-    /// <summary>
-    /// Execute command against SQLite using ExecuteAsync with native parameters
-    /// </summary>
-    private async Task<int> ExecuteSqliteCommandAsync(
-        string connectionString, string command, Dictionary<string, string>? parameters, int commandTimeout)
-    {
-        await using var connection = new SqliteConnection(connectionString);
-        await connection.OpenAsync();
-
-        var paramObject = Bind(parameters);
-        return await connection.ExecuteAsync(command, paramObject, commandTimeout: commandTimeout);
-    }
-
-    /// <summary>
-    /// Execute query against SQL Server
-    /// </summary>
-    private async Task<List<Dictionary<string, object>>> ExecuteSqlServerQueryAsync(
-        string connectionString, string query, Dictionary<string, string>? parameters, int commandTimeout, CancellationToken ct)
-    {
-        var builder = new SqlConnectionStringBuilder(connectionString)
-        {
-            ApplicationName = "Reef"
-        };
-        await using var connection = new SqlConnection(builder.ConnectionString);
-        await connection.OpenAsync(ct);
-
-        return await ExecuteQueryWithDapper(connection, query, parameters, commandTimeout, ct);
-    }
-
-    /// <summary>
-    /// Execute query against MySQL
-    /// </summary>
-    private async Task<List<Dictionary<string, object>>> ExecuteMySqlQueryAsync(
-        string connectionString, string query, Dictionary<string, string>? parameters, int commandTimeout, CancellationToken ct)
-    {
-        var builder = new MySqlConnectionStringBuilder(connectionString)
-        {
-            ApplicationName = "Reef"
-        };
-        await using var connection = new MySqlConnection(builder.ConnectionString);
-        await connection.OpenAsync(ct);
-
-        return await ExecuteQueryWithDapper(connection, query, parameters, commandTimeout, ct);
-    }
-
-    /// <summary>
-    /// Execute query against PostgreSQL
-    /// </summary>
-    private async Task<List<Dictionary<string, object>>> ExecutePostgreSqlQueryAsync(
-        string connectionString, string query, Dictionary<string, string>? parameters, int commandTimeout, CancellationToken ct)
-    {
-        var builder = new NpgsqlConnectionStringBuilder(connectionString)
-        {
-            ApplicationName = "Reef"
-        };
-        await using var connection = new NpgsqlConnection(builder.ConnectionString);
-        await connection.OpenAsync(ct);
-
-        return await ExecuteQueryWithDapper(connection, query, parameters, commandTimeout, ct);
-    }
-
-    /// <summary>
-    /// Execute query against SQLite
-    /// </summary>
-    private async Task<List<Dictionary<string, object>>> ExecuteSqliteQueryAsync(
-        string connectionString, string query, Dictionary<string, string>? parameters, int commandTimeout, CancellationToken ct)
-    {
-        await using var connection = new SqliteConnection(connectionString);
-        await connection.OpenAsync(ct);
-
-        return await ExecuteQueryWithDapper(connection, query, parameters, commandTimeout, ct);
     }
 
     // Dapper reads a dictionary only as IEnumerable<KeyValuePair<string, object>>, any other dictionary is read as a property template
@@ -496,98 +294,6 @@ public class QueryExecutor
         return rows;
     }
 
-    /// <summary>
-    /// Test database connection
-    /// </summary>
-    public async Task<(bool Success, string? Message, long ResponseTimeMs)> TestConnectionAsync(Connection connection)
-    {
-        var stopwatch = Stopwatch.StartNew();
-
-        try
-        {
-            // Decrypt connection string
-            string connectionString;
-            if (connection.ConnectionString.StartsWith("PWENC:"))
-            {
-                try
-                {
-                    connectionString = _encryptionService.Decrypt(connection.ConnectionString.Substring(6));
-                }
-                catch (Exception ex)
-                {
-                    Log.Error("Failed to decrypt connection string for connection {ConnectionId}: {ErrorMessage}", connection.Id, ex.Message);
-                    return (false, "Failed to decrypt connection string", stopwatch.ElapsedMilliseconds);
-                }
-            }
-            else
-            {
-                connectionString = connection.ConnectionString;
-            }
-
-            switch (connection.Type.ToLowerInvariant())
-            {
-                case "sqlserver":
-                    {
-                        var builder = new SqlConnectionStringBuilder(connectionString)
-                        {
-                            ApplicationName = "Reef"
-                        };
-                        await using var conn = new SqlConnection(builder.ConnectionString);
-                        await conn.OpenAsync();
-                        await conn.ExecuteAsync("SELECT 1");
-                    }
-                    break;
-
-                case "mysql":
-                    {
-                        var builder = new MySqlConnectionStringBuilder(connectionString)
-                        {
-                            ApplicationName = "Reef"
-                        };
-                        await using var conn = new MySqlConnection(builder.ConnectionString);
-                        await conn.OpenAsync();
-                        await conn.ExecuteAsync("SELECT 1");
-                    }
-                    break;
-
-                case "postgresql":
-                case "postgres":
-                    {
-                        var builder = new NpgsqlConnectionStringBuilder(connectionString)
-                        {
-                            ApplicationName = "Reef"
-                        };
-                        await using var conn = new NpgsqlConnection(builder.ConnectionString);
-                        await conn.OpenAsync();
-                        await conn.ExecuteAsync("SELECT 1");
-                    }
-                    break;
-
-                case "sqlite":
-                    {
-                        // Opening a SqliteConnection creates the file automatically if it doesn't
-                        // exist yet - this is SQLite's normal behavior, not an error case.
-                        await using var conn = new SqliteConnection(connectionString);
-                        await conn.OpenAsync();
-                        await conn.ExecuteAsync("SELECT 1");
-                    }
-                    break;
-
-                default:
-                    return (false, $"Unsupported database type: {connection.Type}", stopwatch.ElapsedMilliseconds);
-            }
-
-            stopwatch.Stop();
-            Log.Information("Connection test successful for {ConnectionName} ({Type}). Response time: {ResponseTimeMs}ms",
-                connection.Name, connection.Type, stopwatch.ElapsedMilliseconds);
-
-            return (true, "Connection successful", stopwatch.ElapsedMilliseconds);
-        }
-        catch (Exception ex)
-        {
-            stopwatch.Stop();
-            Log.Error("Connection test failed for {ConnectionName}: {Error}", connection.Name, ex.Message);
-            return (false, ex.Message, stopwatch.ElapsedMilliseconds);
-        }
-    }
+    public Task<(bool Success, string? Message, long ResponseTimeMs)> TestConnectionAsync(Connection connection) =>
+        databases.TestAsync(connection.Type, connection.ConnectionString, CancellationToken.None);
 }

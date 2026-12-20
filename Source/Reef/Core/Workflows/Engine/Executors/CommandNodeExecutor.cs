@@ -35,11 +35,17 @@ public class CommandNodeExecutor(ConnectionService connections, QueryExecutor qu
             FileSizeBytes = input.Files.LastOrDefault()?.Size
         };
 
-        var error = config.Type == "Script" ? await RunScriptAsync(config, processing, ct) : await RunCommandAsync(context, config, processing);
-        return error is null ? NodeResult.Main(input) : throw new NodeExecutionException(error);
+        if (config.Type == "Script")
+        {
+            var error = await RunScriptAsync(config, processing, ct);
+            return error is null ? NodeResult.Main(input) : throw new NodeExecutionException(error);
+        }
+
+        var affected = await RunCommandAsync(context, config, processing);
+        return NodeResult.Main(input, affected >= 0 ? new("affected", affected) : null);
     }
 
-    private async Task<string?> RunCommandAsync(NodeContext context, ProcessingConfig config, ProcessingContext processing)
+    private async Task<int> RunCommandAsync(NodeContext context, ProcessingConfig config, ProcessingContext processing)
     {
         var connection = await connections.GetByIdAsync(NodeConfig.Id(context.Config, "ConnectionId"))
             ?? throw new NodeExecutionException("Connection not found");
@@ -48,8 +54,8 @@ public class CommandNodeExecutor(ConnectionService connections, QueryExecutor qu
         var (command, parameters) = ProcessingCommandBuilder.Build(connection.Type, config, processing);
         foreach (var (name, value) in bound)
             parameters[name] = value;
-        var (success, _, error, _) = await queries.ExecuteCommandAsync(connection, command, parameters, config.Timeout);
-        return success ? null : error ?? "Command failed";
+        var (success, affected, error, _) = await queries.ExecuteCommandAsync(connection, command, parameters, config.Timeout);
+        return success ? affected : throw new NodeExecutionException(error ?? "Command failed");
     }
 
     private async Task<string?> RunScriptAsync(ProcessingConfig config, ProcessingContext processing, CancellationToken ct)

@@ -1,3 +1,4 @@
+using Reef.Core.Database.Records;
 using Microsoft.AspNetCore.Mvc;
 using Reef.Core.Models;
 using Reef.Core.Services;
@@ -67,6 +68,7 @@ public static class ConnectionsEndpoints
             var userIdClaim = context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
             var userId = int.TryParse(userIdClaim, out var uid) ? (int?)uid : null;
 
+            if (ValidateRecordConnection(connection) is { } invalid) return invalid;
             var id = await service.CreateAsync(connection, userId);
 
             await auditService.LogAsync("Connection", id, "Created", username, null, null);
@@ -99,8 +101,11 @@ public static class ConnectionsEndpoints
             if (string.IsNullOrEmpty(connection.ConnectionString))
             {
                 if (await service.GetByIdAsync(id) is not { } stored) return Results.NotFound();
+                if (connection.Type != stored.Type && (RecordConnection.Supports(connection.Type) || RecordConnection.Supports(stored.Type)))
+                    return InvalidConnectionString("Enter a new connection string when changing the type.");
                 connection.ConnectionString = stored.ConnectionString;
             }
+            else if (ValidateRecordConnection(connection) is { } invalid) return invalid;
             var success = await service.UpdateAsync(connection);
 
             if (success)
@@ -145,6 +150,10 @@ public static class ConnectionsEndpoints
 
             return Results.NotFound();
         }
+        catch (InvalidOperationException ex)
+        {
+            return Results.Conflict(new { message = ex.Message });
+        }
         catch (Exception ex)
         {
             Log.Error(ex, "Error deleting connection {Id}", id);
@@ -154,14 +163,18 @@ public static class ConnectionsEndpoints
 
     private static async Task<IResult> TestConnection(
         [FromBody] TestConnectionRequest request,
+        CancellationToken ct,
         [FromServices] ConnectionService service)
     {
         try
         {
             var connectionString = request.ConnectionString;
             if (string.IsNullOrEmpty(connectionString) && request.ConnectionId is { } storedId && await service.GetByIdAsync(storedId) is { } stored)
+            {
+                if (request.Type != stored.Type) return InvalidConnectionString("Enter a new connection string when changing the type.");
                 connectionString = stored.ConnectionString;
-            var (success, message, responseTimeMs) = await service.TestConnectionAsync(request.Type, connectionString);
+            }
+            var (success, message, responseTimeMs) = await service.TestConnectionAsync(request.Type, connectionString, ct);
 
             // If a ConnectionId is provided, update LastTestedAt and LastTestResult
             if (request.ConnectionId.HasValue)
@@ -192,6 +205,23 @@ public static class ConnectionsEndpoints
             });
         }
     }
+
+    private static IResult? ValidateRecordConnection(Connection connection)
+    {
+        if (!RecordConnection.Supports(connection.Type)) return null;
+        try
+        {
+            RecordConnection.Parse(connection.Type, connection.ConnectionString);
+            return null;
+        }
+        catch (ArgumentException ex)
+        {
+            return InvalidConnectionString(ex.Message);
+        }
+    }
+
+    private static IResult InvalidConnectionString(string message) =>
+        Results.BadRequest(new { message, errors = new[] { new { field = "ConnectionString", message } } });
 
     // stored connection strings contain credentials, the api never returns them
     private static Connection Masked(Connection connection)

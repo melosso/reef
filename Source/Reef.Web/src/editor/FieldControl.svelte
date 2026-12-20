@@ -53,6 +53,7 @@
     <input
       {id}
       type="checkbox"
+      role="switch"
       checked={value === true}
       aria-invalid={error ? 'true' : undefined}
       onchange={(e) => commit(e.currentTarget.checked, true)}
@@ -158,6 +159,7 @@
                     {#if column.kind === 'bool'}
                       <input
                         type="checkbox"
+                        role="switch"
                         aria-label={column.label}
                         checked={row[column.key] === true}
                         onchange={(e) => {

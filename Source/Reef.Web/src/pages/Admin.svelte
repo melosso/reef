@@ -31,8 +31,8 @@
   const tab = $derived(ALL.find((t) => t.id === match('/admin/:tab', route.path)?.tab) ?? ALL[0]);
 </script>
 
-<Page crumbs={[{ label: 'Admin', href: '/admin' }, { label: tab.label }]} narrow>
-  <div class="page-body">
+<Page crumbs={[{ label: 'Admin', href: '/admin' }, { label: tab.label }]} wide>
+  <div class="page-body admin">
     {#key tab.id}
       {@const Tab = TABS[tab.id]}
       <Tab />

@@ -17,7 +17,11 @@ public class DatabaseImportTargetTests : IDisposable
     private string ConnectionString => $"Data Source={Path.Combine(_folder, "target.db")};Pooling=False";
 
     // plain connection strings skip decryption, and a real EncryptionService would pin the process wide key before the api tests set theirs
-    private static DatabaseImportTarget Target() => new((EncryptionService)RuntimeHelpers.GetUninitializedObject(typeof(EncryptionService)));
+    private static DatabaseImportTarget Target()
+    {
+        var encryption = (EncryptionService)RuntimeHelpers.GetUninitializedObject(typeof(EncryptionService));
+        return new(encryption, new(Moq.Mock.Of<IHttpClientFactory>(), encryption));
+    }
 
     private ImportWriteContext Context(string targetTable) => new()
     {

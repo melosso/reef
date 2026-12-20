@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>{{~ row.subject | html.escape ~}}</title>
+  <title>{{ row.subject | html.escape }}</title>
   <style>
     body { margin:0; padding:0; -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%; background-color:#f4f6f8; }
     table { border-collapse:collapse; }
@@ -36,7 +36,7 @@
   </style>
 </head>
 <body>
-  <span style="display:none; max-height:0; max-width:0; opacity:0; overflow:hidden;">{{~ row.preheader | html.escape ~}}</span>
+  <span style="display:none; max-height:0; max-width:0; opacity:0; overflow:hidden;">{{ row.preheader | html.escape }}</span>
 
   <div class="email-wrapper">
     <table role="presentation" width="100%">
@@ -49,9 +49,9 @@
               <td>
                 <div class="brand">
                   {{~ if row.logo_url ~}}
-                    <img src="{{~ row.logo_url | html.escape ~}}" alt="{{~ row.company | html.escape ~}} logo" class="brand-logo">
+                    <img src="{{ row.logo_url | html.escape }}" alt="{{ row.company | html.escape }} logo" class="brand-logo">
                   {{~ end ~}}
-                  <div class="brand-name">{{~ row.company | html.escape ~}}</div>
+                  <div class="brand-name">{{ row.company | html.escape }}</div>
                 </div>
               </td>
             </tr>
@@ -59,16 +59,16 @@
             <!-- Body -->
             <tr>
               <td class="email-body">
-                <h1>{{~ row.greeting | default "Hi there," | html.escape ~}}</h1>
+                <h1>{{ row.greeting | default "Hi there," | html.escape }}</h1>
 
                 <!-- Dynamic body content -->
                 {{~ if row.body ~}}
-                <p>{{~ row.body | html.escape ~}}</p>
+                <p>{{ row.body | html.escape }}</p>
                 {{~ end ~}}
 
                 {{~ if row.action_url ~}}
                   <p style="margin-top:18px;">
-                    <a href="{{~ row.action_url | html.escape ~}}" class="btn btn-primary" target="_blank" rel="noopener noreferrer">{{~ row.action_text | default "View details" | html.escape ~}}</a>
+                    <a href="{{ row.action_url | html.escape }}" class="btn btn-primary" target="_blank" rel="noopener noreferrer">{{ row.action_text | default "View details" | html.escape }}</a>
                   </p>
                 {{~ end ~}}
 
@@ -85,10 +85,10 @@
                 </table>
                 {{~ end ~}}
 
-                <p style="margin-top:20px;">Thanks,<br>{{~ row.sender_name | default ("The " + row.company + " team") | html.escape ~}}</p>
+                <p style="margin-top:20px;">Thanks,<br>{{ row.sender_name | default ("The " + row.company + " team") | html.escape }}</p>
 
                 {{~ if row.note ~}}
-                  <p class="muted" style="font-size:13px; margin-top:8px;">{{~ row.note | html.escape ~}}</p>
+                  <p class="muted" style="font-size:13px; margin-top:8px;">{{ row.note | html.escape }}</p>
                 {{~ end ~}}
 
               </td>
@@ -98,15 +98,15 @@
             <tr>
               <td class="email-footer">
                 <div class="footer-main">
-                  <div class="footer-address muted">{{~ row.company | html.escape ~}} &nbsp;&middot;&nbsp; {{~ row.company_address | default "123 Example St, City" | html.escape ~}}</div>
-                  <div class="footer-copyright muted">©&nbsp;{{~ row.year | default 2025 | html.escape ~}} &nbsp; {{~ row.company | html.escape ~}}</div>
+                  <div class="footer-address muted">{{ row.company | html.escape }} &nbsp;&middot; {{ row.company_address | default "123 Example St, City" | html.escape }}</div>
+                  <div class="footer-copyright muted">©&nbsp;{{ row.year | default 2025 | html.escape }}  {{ row.company | html.escape }}</div>
                 </div>
 
                 <div class="footer-secondary">
                   {{~ if row.unsubscribe_url ~}}
-                    <a href="{{~ row.unsubscribe_url | html.escape ~}}">Unsubscribe</a>
+                    <a href="{{ row.unsubscribe_url | html.escape }}">Unsubscribe</a>
                   {{~ else ~}}
-                    <span class="muted">You are receiving this email because you signed up for updates from {{~ row.company | html.escape ~}}.</span>
+                    <span class="muted">You are receiving this email because you signed up for updates from {{ row.company | html.escape }}.</span>
                   {{~ end ~}}
                 </div>
               </td>

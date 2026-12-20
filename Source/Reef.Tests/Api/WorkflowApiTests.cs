@@ -39,6 +39,43 @@ public class WorkflowApiTests(ReefApiFactory factory)
     };
 
     [Fact]
+    public async Task ReferencedRecordsCannotBeDeletedUntilTheWorkflowIsRemoved()
+    {
+        var (client, connectionId, destinationId) = await SetupAsync();
+        var endpoints = $"/api/destinations/{destinationId}/endpoints";
+        var endpointId = await EmailProfiles.IdOfAsync(await client.PostAsJsonAsync(endpoints, new { name = $"Site {Guid.NewGuid():N}" }, _ct));
+        var graph = Branching(connectionId, destinationId);
+        graph["nodes"]![3]!["config"]!["EndpointId"] = endpointId;
+        var id = await EmailProfiles.IdOfAsync(await client.PostAsJsonAsync("/api/workflows", graph, _ct));
+
+        (await client.DeleteAsync($"/api/connections/{connectionId}", _ct)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await client.DeleteAsync($"/api/destinations/{destinationId}", _ct)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await client.DeleteAsync($"{endpoints}/{endpointId}", _ct)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        (await client.DeleteAsync($"/api/workflows/{id}", _ct)).EnsureSuccessStatusCode();
+        (await client.DeleteAsync($"{endpoints}/{endpointId}", _ct)).EnsureSuccessStatusCode();
+        (await client.DeleteAsync($"/api/connections/{connectionId}", _ct)).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/workflows", graph, _ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task EndpointMustBelongToTheSelectedDestination()
+    {
+        var (client, connectionId, destinationId) = await SetupAsync();
+        var secondId = await EmailProfiles.IdOfAsync(await client.PostAsJsonAsync("/api/destinations",
+            new { name = $"Other {Guid.NewGuid():N}", type = "Local", configurationJson = "{}" }, _ct));
+        var endpointId = await EmailProfiles.IdOfAsync(await client.PostAsJsonAsync($"/api/destinations/{secondId}/endpoints",
+            new { name = "Other endpoint" }, _ct));
+        var graph = Branching(connectionId, destinationId);
+        graph["nodes"]![3]!["config"]!["EndpointId"] = endpointId;
+
+        var result = await client.PostAsJsonAsync("/api/workflows", graph, _ct);
+
+        result.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await result.Content.ReadAsStringAsync(_ct)).Should().Contain("EndpointId");
+    }
+
+    [Fact]
     public async Task ParallelSavesAllSucceed()
     {
         var (client, connectionId, destinationId) = await SetupAsync();

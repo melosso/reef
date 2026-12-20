@@ -1,100 +1,130 @@
 <script lang="ts">
+  import { RefreshCw } from '@lucide/svelte';
   import Pager from '../Pager.svelte';
-  import { api } from '../../lib/api';
-  import type { AuditEntry } from '../../models/AuditEntry';
-  import type { PagedResult } from '../../models/PagedResult';
+  import { adminLog } from '../../lib/adminLog.svelte';
+  import type { AuditPage } from '../../models/AuditPage';
   import { queryString } from '../../lib/query';
   import { urlPaging } from '../../lib/paging.svelte';
-  import { formatDateTime } from '../../lib/format';
-  import { notify } from '../../lib/notify';
+  import { formatMoment } from '../../lib/format';
 
+  const paging = urlPaging(50);
   let entityType = $state('');
   let action = $state('');
-  const paging = urlPaging(50);
-  let total = $state(0);
-  let pages = $state(1);
-  let logs = $state<AuditEntry[]>([]);
+  let username = $state('');
+  let expanded = $state<string | null>(null);
+  const audit = adminLog<AuditPage>('audit-logs', () =>
+    queryString({
+      page: paging.page,
+      pageSize: paging.size,
+      entityType,
+      action,
+      username,
+    }),
+  );
+  const result = $derived(audit.page);
+  const entries = $derived(audit.failed ? [] : (result?.data ?? []));
 
-  $effect(() => {
-    const q = queryString({ page: paging.page, pageSize: paging.size, entityType, action });
-    api
-      .get<PagedResult<AuditEntry>>(`/api/admin/audit-logs?${q}`)
-      .then((r) => {
-        logs = r?.data ?? [];
-        total = r?.totalCount ?? 0;
-        pages = r?.totalPages ?? 1;
-      })
-      .catch((e) => notify.fail(e, 'audit'));
-  });
-
-  const pick = (l: AuditEntry, k: string) => l[k] ?? l[k.charAt(0).toLowerCase() + k.slice(1)];
+  function changes(value: string) {
+    try {
+      return JSON.stringify(JSON.parse(value), null, 2);
+    } catch {
+      return value;
+    }
+  }
 </script>
 
 <div class="toolbar">
-  <select
-    aria-label="Entity type"
-    value={entityType}
+  <select aria-label="Entity type" bind:value={entityType} onchange={() => (paging.page = 1)}>
+    <option value="">All entity types</option>
+    {#each result?.entityTypes ?? [] as type (type)}<option value={type}>{type}</option>{/each}
+  </select>
+  <select aria-label="Action" bind:value={action} onchange={() => (paging.page = 1)}>
+    <option value="">All actions</option>
+    {#each result?.actions ?? [] as a (a)}<option value={a}>{a}</option>{/each}
+  </select>
+  <input
+    type="search"
+    aria-label="Username"
+    placeholder="Exact username"
+    value={username}
     onchange={(e) => {
-      entityType = e.currentTarget.value;
+      username = e.currentTarget.value.trim();
       paging.page = 1;
     }}
-  >
-    <option value="">All entity types</option><option value="Connection">Connection</option><option value="Workflow">
-      Workflow
-    </option><option value="User">User</option><option value="ApiKey">API key</option>
-  </select>
-  <select
-    aria-label="Action"
-    value={action}
-    onchange={(e) => {
-      action = e.currentTarget.value;
-      paging.page = 1;
-    }}
-  >
-    <option value="">All actions</option>{#each ['Created', 'Updated', 'Deleted', 'Executed'] as a (a)}<option value={a}>{a}</option>{/each}
-  </select>
+  />
+  <span class="spacer"></span>
+  <button type="button" class="btn" disabled={audit.busy} onclick={audit.refresh}><RefreshCw size={14} />Refresh</button>
 </div>
 <div class="table-wrap">
-  <table class="data">
-    <thead><tr><th>Time</th><th>Entity</th><th>Action</th><th>By</th><th>Changes</th></tr></thead>
+  <table class="data" aria-label="Audit log" aria-busy={audit.busy}>
+    <thead><tr><th>Time</th><th>Action</th><th>Entity</th><th>Performed by</th><th>Changes</th></tr></thead>
     <tbody>
-      {#each logs as l, i (i)}
+      {#each entries as entry (entry.id)}
         <tr>
-          <td class="nowrap">{formatDateTime(pick(l, 'Timestamp'))}</td>
+          <td class="time">{formatMoment(entry.timestamp)}</td>
+          <td class="action">{entry.action}</td>
           <td>
-            {pick(l, 'EntityType')}
-            <span class="num muted">{pick(l, 'EntityCode') || pick(l, 'EntityId')}</span>{#if pick(l, 'EntityName')}<div
-                class="muted small"
-              >
-                {pick(l, 'EntityName')}
-              </div>{/if}
+            {entry.entityType}
+            {entry.entityName ?? ''}
+            {#if entry.entityCode || entry.entityId}<div class="muted small identifier">{entry.entityCode || entry.entityId}</div>{/if}
           </td>
-          <td>{pick(l, 'Action')}</td>
-          <td>{pick(l, 'PerformedBy')}</td>
           <td>
-            {#if pick(l, 'Changes')}<details>
-                <summary>Show</summary>
-                <pre class="code">{pick(l, 'Changes')}</pre>
-              </details>{/if}
+            {entry.performedBy}{#if entry.ipAddress}<div class="muted small">{entry.ipAddress}</div>{/if}
+          </td>
+          <td>
+            {#if entry.changes}
+              <button
+                type="button"
+                class="link"
+                aria-expanded={expanded === entry.id}
+                onclick={() => (expanded = expanded === entry.id ? null : entry.id)}
+              >
+                {expanded === entry.id ? 'Hide' : 'Show'} <span class="sr">changes</span>
+              </button>
+            {:else}<span class="muted">—</span>{/if}
           </td>
         </tr>
+        {#if entry.changes && expanded === entry.id}
+          <tr><td colspan="5"><pre class="code plain">{changes(entry.changes)}</pre></td></tr>
+        {/if}
       {:else}
-        <tr><td colspan="5" class="empty">No audit entries</td></tr>
+        <tr>
+          <td colspan="5" class="empty">
+            {audit.busy
+              ? 'Loading audit log'
+              : audit.failed
+                ? 'Audit log unavailable'
+                : entityType || action || username
+                  ? 'No entries match these filters'
+                  : 'No audit entries'}
+          </td>
+        </tr>
       {/each}
     </tbody>
   </table>
 </div>
-<Pager bind:page={paging.page} bind:pageSize={paging.size} {total} {pages} />
+<Pager bind:page={paging.page} bind:pageSize={paging.size} total={result?.totalCount ?? 0} pages={result?.totalPages ?? 1} />
 
 <style>
-  .nowrap {
-    white-space: nowrap;
-  }
   .small {
     font-size: 12px;
   }
-  summary {
-    cursor: pointer;
-    color: var(--muted);
+  .action {
+    font-weight: 500;
+  }
+  @media (max-width: 1060px) {
+    .identifier {
+      max-width: 24vw;
+    }
+    .action,
+    .time {
+      min-width: 84px;
+    }
+    .toolbar input[type='search'] {
+      flex: 1;
+    }
+    .spacer {
+      display: none;
+    }
   }
 </style>

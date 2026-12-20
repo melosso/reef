@@ -52,7 +52,7 @@ public class Connection
 {
     public int Id { get; set; }
     public required string Name { get; set; }
-    public required string Type { get; set; } // SqlServer, MySQL, PostgreSQL
+    public required string Type { get; set; }
     public required string ConnectionString { get; set; } // Encrypted with PWENC:
     public bool IsActive { get; set; } = true;
     public string? Tags { get; set; } // JSON array

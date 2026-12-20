@@ -16,6 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Baseport.Client" />
     <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="MinVer" PrivateAssets="All" IncludeAssets="runtime;build;native;contentfiles;analyzers" />
     <PackageReference Include="AWSSDK.Extensions.NETCore.Setup" />
@@ -50,6 +51,7 @@
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" />
     <PackageReference Include="SSH.NET" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
+    <PackageReference Include="TrailBase" />
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 

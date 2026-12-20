@@ -1,12 +1,16 @@
 import { api } from '../lib/api';
 import type { OptionRecord } from '../models/OptionRecord';
+import { usesRecords } from '../models/Connection';
 import type { Options } from './types';
 
 const SOURCES: Record<
   string,
   { url: string; filter?: (x: OptionRecord) => boolean; map: (x: OptionRecord) => { value: string; label: string } }
 > = {
-  connections: { url: '/api/connections', map: (c) => ({ value: c.id, label: c.name }) },
+  connections: {
+    url: '/api/connections',
+    map: (c) => ({ value: c.id, label: usesRecords(c.type) ? `${c.name} (${c.type})` : c.name, recordApi: usesRecords(c.type) }),
+  },
   destinations: {
     url: '/api/destinations',
     filter: (d) => d.type !== 'Email',

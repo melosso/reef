@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { unsavedChanges } from '../../lib/unsavedChanges.svelte';
   import { Copy } from '@lucide/svelte';
   import { api } from '../../lib/api';
   import type { OidcSettings } from '../../models/OidcSettings';
@@ -7,6 +8,7 @@
 
   const redirectUri = `${location.origin}/api/auth/oidc/callback`;
   let form = $state<OidcSettings | null>(null);
+  const changes = unsavedChanges(() => form);
   let hasSecret = $state(false);
   let busy = $state(false);
 
@@ -28,6 +30,7 @@
       ...(d ?? {}),
       clientSecret: '',
     };
+    changes.markSaved();
   }
 
   $effect(() => {
@@ -38,11 +41,14 @@
     e.preventDefault();
     busy = true;
     try {
+      const submitted = { ...form, clientSecret: '' };
       const body = { ...form };
       if (!body.clientSecret) delete body.clientSecret;
       await api.put('/api/admin/oidc-settings', body);
+      if (body.clientSecret) hasSecret = true;
+      if (form && form.clientSecret === body.clientSecret) form.clientSecret = '';
+      changes.markSaved(JSON.stringify(submitted));
       notify.success('OIDC settings saved', { key: 'oidc-save' });
-      await load();
     } catch (err) {
       notify.fail(err, 'oidc-save');
     } finally {
@@ -57,7 +63,7 @@
       Reef supports one OpenID Connect provider, for example Pocket ID or Microsoft Entra ID. Sign-in matches accounts by username or
       verified email address.
     </p>
-    <label class="check"><input type="checkbox" bind:checked={form.isEnabled} />OIDC sign-in enabled</label>
+    <label class="check"><input type="checkbox" role="switch" bind:checked={form.isEnabled} />OIDC sign-in enabled</label>
     <div class="field">
       <label for="o-name" use:tooltip={'Displayed on the sign-in button'}>Provider name</label><input
         id="o-name"
@@ -104,7 +110,7 @@
       <div class="field"><label for="o-email">Email claim</label><input id="o-email" bind:value={form.emailClaim} /></div>
     </div>
     <label class="check" use:tooltip={'Create a User account for OIDC identities without a matching Reef account'}>
-      <input type="checkbox" bind:checked={form.createAccounts} />Create accounts on first sign-in
+      <input type="checkbox" role="switch" bind:checked={form.createAccounts} />Create accounts on first sign-in
     </label>
     <div><button type="submit" class="btn primary" aria-busy={busy}>Save settings</button></div>
   </form>

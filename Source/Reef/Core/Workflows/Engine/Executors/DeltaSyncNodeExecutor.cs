@@ -34,7 +34,7 @@ public class DeltaSyncNodeExecutor(DeltaSyncService deltas) : INodeExecutor
         };
         var scope = Scope(context.Workflow.Id ?? 0, context.Node.Id);
         var rows = input.Items.Select(r => r.ToDictionary(c => c.Key, c => RowValues.Flat(c.Value) ?? DBNull.Value)).ToList();
-        var result = await deltas.ProcessDeltaAsync(0, rows, settings, scope);
+        var result = await deltas.ProcessDeltaAsync(0, rows, settings, scope, NodeConfig.Flag(config, "LegacyImportHashes"));
 
         var passed = result.NewRows.Concat(result.ChangedRows).Select(r => r.ToDictionary(c => c.Key, c => (object?)c.Value)).ToList();
         if (settings.IncludeDeleted)

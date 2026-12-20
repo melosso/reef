@@ -706,25 +706,8 @@ public class DestinationService
         return rows > 0;
     }
 
-    public async Task<bool> DeleteAsync(int id, CancellationToken ct = default)
-    {
-        using var conn = new SqliteConnection(_connectionString);
-        await conn.OpenAsync(ct);
-
-        // Check if destination is in use
-        var inUse = await conn.ExecuteScalarAsync<int>(
-            new CommandDefinition(WorkflowUse.Sql("DestinationId"), new { Id = id }, cancellationToken: ct));
-
-        if (inUse > 0)
-        {
-            throw new InvalidOperationException(
-                $"Cannot delete destination. It is used by {inUse} workflow(s).");
-        }
-
-        var sql = "DELETE FROM Destinations WHERE Id = @Id";
-        var rows = await conn.ExecuteAsync(new CommandDefinition(sql, new { Id = id }, cancellationToken: ct));
-        return rows > 0;
-    }
+    public Task<bool> DeleteAsync(int id, CancellationToken ct = default) =>
+        WorkflowUse.DeleteAsync(_connectionString, "Destinations", id, ct);
 
     public async Task<DestinationTestResult> TestConnectionAsync(int destinationId, string? testFileName = null, string? testContent = null, CancellationToken ct = default)
     {
@@ -1431,12 +1414,8 @@ public class DestinationService
             endpoint, cancellationToken: ct));
     }
 
-    public async Task DeleteEndpointAsync(int id, CancellationToken ct = default)
-    {
-        using var conn = new SqliteConnection(_connectionString);
-        await conn.OpenAsync(ct);
-        await conn.ExecuteAsync(new CommandDefinition("DELETE FROM DestinationEndpoints WHERE Id = @Id", new { Id = id }, cancellationToken: ct));
-    }
+    public Task DeleteEndpointAsync(int id, CancellationToken ct = default) =>
+        WorkflowUse.DeleteAsync(_connectionString, "DestinationEndpoints", id, ct);
 
     /// <summary>
     /// Returns a modified ConfigurationJson that merges the base Destination config with the

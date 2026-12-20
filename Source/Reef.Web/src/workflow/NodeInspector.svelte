@@ -10,7 +10,7 @@
   import FieldControl from '../editor/FieldControl.svelte';
   import { isSet, visible } from '../editor/config';
   import { stepIcon } from '../editor/icons';
-  import type { Options } from '../editor/types';
+  import type { CatalogField, Options } from '../editor/types';
   import type { FieldError } from '../lib/api';
   import type { ItemsSample } from '../models/ItemsSample';
   import type { NodeTestResult } from '../models/NodeTestResult';
@@ -19,6 +19,7 @@
   import type { WorkflowExecution } from '../models/WorkflowExecution';
   import type { WorkflowNode } from '../models/WorkflowNode';
   import type { WorkflowNodeDefinition } from '../models/WorkflowNodeDefinition';
+  import InspectorGrip from './InspectorGrip.svelte';
   import ItemsTable from './ItemsTable.svelte';
   import { lastPass, outputsOf, samples } from './graph';
 
@@ -31,12 +32,15 @@
     run,
     dirty,
     testRequest,
+    renameRequest,
     onchange,
+    onversion,
     onrename,
     onremove,
     onclose,
     onconnect,
     ondisconnect,
+    onresize,
     labelOf,
   }: {
     workflow: Workflow;
@@ -47,12 +51,15 @@
     run: WorkflowExecution | null;
     dirty: boolean;
     testRequest: { id: string; n: number } | null;
+    renameRequest: { id: string } | null;
     onchange: (key: string) => void;
+    onversion: (version: number) => void;
     onrename: (name: string) => void;
     onremove: () => void;
     onclose: () => void;
     onconnect: (port: string, target: string) => void;
     ondisconnect: (port: string, target: string) => void;
+    onresize: (width: number | null) => void;
     labelOf: (id: string) => string;
   } = $props();
 
@@ -72,7 +79,28 @@
 
   const Icon = $derived(stepIcon(def.icon));
   let added = $state<string[]>([]);
-  const shown = $derived(def.fields.filter((f) => visible(f, node.config)));
+  const recordApi = $derived(options.connections?.find((c) => c.value === node.config.ConnectionId)?.recordApi);
+  const shown = $derived(def.fields.filter((f) => visible(f, node.config)).map(connectionField));
+
+  function connectionField(field: CatalogField): CatalogField {
+    if (!recordApi) return field;
+    if (node.type === 'query' && field.key === 'Query')
+      return {
+        ...field,
+        label: 'Local SQL query',
+        placeholder: 'SELECT * FROM records',
+        tooltip: 'Reef downloads the table before applying SQL filters and limits.',
+      };
+    if (node.type === 'write' && field.key === 'Table')
+      return {
+        ...field,
+        label: 'Table API name',
+        tooltip: 'Use the same API name as the connection. Choose Insert new only or Always insert.',
+      };
+    if (node.type === 'command' && field.key === 'Command')
+      return { ...field, tooltip: 'This connection accepts records through a Write step. SQL commands are unavailable.' };
+    return field;
+  }
   const fields = $derived(shown.filter((f) => !f.advanced || added.includes(f.key) || isSet(f, node.config) || !!errorFor(f.key)));
   const extra = $derived(shown.filter((f) => !fields.includes(f)));
   const passes = $derived(run ? run.nodes.filter((r) => r.nodeId === node.id) : []);
@@ -139,6 +167,10 @@
 
   let handled = 0;
   $effect(() => {
+    if (renameRequest?.id === node.id) renaming = true;
+  });
+
+  $effect(() => {
     const request = testRequest;
     if (!request || request.n === handled || request.id !== node.id) return;
     handled = request.n;
@@ -163,7 +195,8 @@
 
   async function createUrl() {
     try {
-      const created = await api.post<WebhookToken>(`/api/workflows/${workflow.id}/webhooks/${node.id}/token`);
+      const created = await api.post<WebhookToken>(`/api/workflows/${workflow.id}/webhooks/${node.id}/token?version=${workflow.version}`);
+      onversion(created.version);
       hookUrl = `${location.origin}${created.url}`;
       notify.success('Webhook URL created. Copy it now, it is shown once.', { key: 'webhook-url' });
     } catch (e) {
@@ -173,6 +206,7 @@
 </script>
 
 <aside class="inspector" class:wide aria-label="{def.label} step">
+  {#if !wide}<InspectorGrip {onresize} />{/if}
   <div class="ihead">
     <span class="iicon"><Icon size={16} /></span>
     {#if renaming}
@@ -185,7 +219,10 @@
         onblur={(e) => rename(e.currentTarget)}
         onkeydown={(e) => {
           if (e.key === 'Enter') rename(e.currentTarget);
-          else if (e.key === 'Escape') renaming = false;
+          else if (e.key === 'Escape') {
+            e.stopPropagation();
+            renaming = false;
+          }
         }}
       />
     {:else}
@@ -220,7 +257,7 @@
   </div>
   {#snippet settingsView()}
     <div class="fields">
-      {#each fields as field (field.key)}
+      {#each fields as field (field.key === 'Query' && recordApi ? 'RecordQuery' : field.key)}
         <FieldControl {field} config={node.config} {options} error={errorFor(field.key)} onchange={() => onchange(field.key)} />
       {/each}
       {#if extra.length}

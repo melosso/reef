@@ -60,9 +60,9 @@
       {#if !card.trigger}
         <button
           type="button"
-          aria-label={card.disabled ? 'Turn on' : 'Turn off'}
+          aria-label={card.disabled ? 'Enable' : 'Disable'}
           aria-pressed={card.disabled}
-          use:tooltip={card.disabled ? 'Turn on (D)' : 'Turn off, rows pass through (D)'}
+          use:tooltip={card.disabled ? 'Enable (D)' : 'Disable, rows pass through (D)'}
           onclick={(e) => (e.stopPropagation(), card.toggle())}
         >
           <Power size={13} />

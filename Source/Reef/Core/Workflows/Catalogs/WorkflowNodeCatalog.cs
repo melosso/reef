@@ -212,7 +212,7 @@ public static class WorkflowNodeCatalog
                 new() { Key = "GroupByColumn", Advanced = true, Label = "One email per value of", Tooltip = "Leave empty to send one email per row" },
                 new() { Key = "SuccessPercent", Advanced = true, Label = "Success threshold in percent", Kind = NodeFieldKinds.Number, Default = 100,
                     Tooltip = "The step succeeds when at least this share of emails is sent" },
-                new() { Key = "RequireApproval", Label = "Hold for approval", Kind = NodeFieldKinds.Bool,
+                new() { Key = "RequireApproval", Label = "Requires approval", Kind = NodeFieldKinds.Bool,
                     Tooltip = "Emails wait on the Approvals page until someone approves them. Steps after this one run right away" },
                 new() { Key = "ApproverRoles", Label = "Approver roles", Kind = NodeFieldKinds.Json, Placeholder = "[\"Admin\"]", ShowWhen = new("RequireApproval", True),
                     Tooltip = "Roles allowed to approve these emails. Leave empty to let every signed in user approve" },
@@ -255,8 +255,7 @@ public static class WorkflowNodeCatalog
                     Tooltip = "Names of the variables passed to the script" },
                 new() { Key = "TimeoutSeconds", Advanced = true, Label = "Timeout in seconds", Kind = NodeFieldKinds.Number, Default = 30 },
                 ContinueOnError(),
-                new() { Key = "SkipWhenEmpty", Advanced = true, Label = "Skip when no rows arrive", Kind = NodeFieldKinds.Bool,
-                    Tooltip = "Other steps skip on empty input by default, commands run unless this is on" },
+                SkipWhenEmpty(),
                 RunPerRow()
             ]) with { SqlFields = ["Command"], RawFields = ["Script"] }
         ]
@@ -264,6 +263,10 @@ public static class WorkflowNodeCatalog
 
     private static NodeField ContinueOnError() =>
         new() { Key = "ContinueOnError", Advanced = true, Label = "Continue on error", Kind = NodeFieldKinds.Bool, Tooltip = "A failure is recorded on the step and the run goes on" };
+
+    private static NodeField SkipWhenEmpty() =>
+        new() { Key = "SkipWhenEmpty", Advanced = true, Label = "Skip when no rows arrive", Kind = NodeFieldKinds.Bool,
+            Tooltip = "Most steps skip on empty input by default, this one runs unless this is on" };
 
     private static NodeField RunPerRow() =>
         new() { Key = "RunPerRow", Advanced = true, Label = "Run once per row", Kind = NodeFieldKinds.Bool, Tooltip = "Runs the step for every incoming row, json is that row" };
@@ -321,7 +324,10 @@ public static class WorkflowNodeCatalog
             Options = [new("Latest", "Latest file"), new("Oldest", "Oldest file"), new("All", "All matching files"), new("Exact", "Exact path")] },
         new() { Key = "Archive", Advanced = true, Label = "Archive after the run", Kind = NodeFieldKinds.Bool, ShowWhen = new("From", Files),
             Tooltip = "Moves the fetched files once the steps after Fetch succeed" },
-        new() { Key = "ArchiveFolder", Label = "Archive folder", ShowWhen = new("Archive", True) }
+        new() { Key = "ArchiveFolder", Label = "Archive folder", ShowWhen = new("Archive", True) },
+        ContinueOnError(),
+        SkipWhenEmpty(),
+        RunPerRow()
     ];
 
     private static List<NodeField> ParseFields() =>

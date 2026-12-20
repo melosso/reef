@@ -6,6 +6,7 @@ using Reef.Core.Destinations;
 using Reef.Core.Security;
 using Reef.Core.Data;
 using Reef.Core.Database;
+using Reef.Core.Database.Records;
 using Reef.Core.TemplateEngines;
 using Reef.Api;
 using Reef.Helpers;
@@ -32,14 +33,22 @@ public partial class Program
         SqlMapper.AddTypeHandler(new TimeSpanHandler());
         SqlMapper.AddTypeHandler(new NullableTimeSpanHandler());
 
-        // Set working directory to application base
+        if (args is [var command, ..] && command.Equals("migrate", StringComparison.OrdinalIgnoreCase))
+        {
+            Environment.ExitCode = await Legacy.Import.MigrationCli.RunAsync(args[1..]);
+            return;
+        }
+
+        var launchDirectory = Environment.CurrentDirectory;
+        var environment = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
+            ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production";
         Environment.CurrentDirectory = AppContext.BaseDirectory;
 
         // Load temporary configuration for initial logging setup
         var tempConfig = new ConfigurationBuilder()
             .SetBasePath(AppContext.BaseDirectory)
             .AddJsonFile("appsettings.json", optional: true)
-            .AddJsonFile($"appsettings.{Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT") ?? "Production"}.json", optional: true)
+            .AddJsonFile($"appsettings.{environment}.json", optional: true)
             .AddEnvironmentVariables()
             .Build();
 
@@ -50,6 +59,7 @@ public partial class Program
             cliConfig.AddConfiguration(tempConfig);
             cliConfig.AddEnvironmentVariables();
             EnvAliases.ApplyConfigAliases(cliConfig);
+            DevelopmentDemo.Configure(cliConfig, environment.Equals("Development", StringComparison.OrdinalIgnoreCase), launchDirectory);
             Environment.ExitCode = await AccountsCli.RunAsync(args, cliConfig);
             return;
         }
@@ -63,12 +73,17 @@ public partial class Program
         }
 
         // Configure initial logger from appsettings.json
+        var logPath = Path.Combine(logDirectory, "reef-.log");
         var loggerConfig = new LoggerConfiguration()
             .Enrich.FromLogContext();
 
         try
         {
             loggerConfig.ReadFrom.Configuration(tempConfig);
+            var fileSink = tempConfig.GetSection("Serilog:WriteTo").GetChildren()
+                .FirstOrDefault(s => string.Equals(s["Name"], "File", StringComparison.OrdinalIgnoreCase));
+            if (fileSink?["Args:path"] is { Length: > 0 } path)
+                logPath = Path.GetFullPath(Environment.ExpandEnvironmentVariables(path));
         }
         catch (InvalidOperationException)
         {
@@ -76,7 +91,7 @@ public partial class Program
                 .MinimumLevel.Debug()
                 .WriteTo.Console()
                 .WriteTo.File(
-                    Path.Combine(logDirectory, "reef-.log"),
+                    logPath,
                     rollingInterval: RollingInterval.Day,
                     retainedFileCountLimit: 14);
         }
@@ -97,18 +112,23 @@ public partial class Program
 
         StartupLogHelper.LogApplicationBanner();
 
-        // Initialize encryption service
-        var encryptionService = new EncryptionService(AppContext.BaseDirectory);
-        Log.Debug("Encryption service initialized");
-
         try
         {
             var builder = WebApplication.CreateBuilder(args);
             EnvAliases.ApplyConfigAliases(builder.Configuration);
+            var demo = DevelopmentDemo.Configure(builder.Configuration, builder.Environment.IsDevelopment(), launchDirectory);
+            if (demo is not null)
+                Log.Information("Using local demo database {DatabasePath}", builder.Configuration["Reef:DatabasePath"]);
+            var dbPath = builder.Configuration["Reef:DatabasePath"] ?? "Reef.db";
+            var connectionString = builder.Configuration.GetConnectionString("Reef")
+                ?? $"Data Source={dbPath}";
+            await DatabaseStartup.EnsureSupportedAsync(connectionString);
+
             EncryptionKeyLoader.EnsureConfigured(builder.Environment.IsDevelopment(), EncryptionKeyLoader.Key);
+            var encryptionService = new EncryptionService(demo ?? AppContext.BaseDirectory, exactRoot: demo is not null);
             builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
             builder.Configuration["Reef:Jwt:SecretKey"] = JwtSecretResolver.Resolve(
-                builder.Configuration["Reef:Jwt:SecretKey"], Path.Combine(EncryptionService.FindProjectRoot(AppContext.BaseDirectory), ".core"));
+                builder.Configuration["Reef:Jwt:SecretKey"], encryptionService.KeyDirectory);
             EnvAliases.WarnOnLegacyUsage();
             ExportRoot.Configure(builder.Configuration);
 
@@ -124,26 +144,21 @@ public partial class Program
                 });
             }
 
-            // Get connection string (AS SINGLE SOURCE OF TRUTH)
-            var dbPath = builder.Configuration["Reef:DatabasePath"] ?? "Reef.db";
-            var connectionString = builder.Configuration.GetConnectionString("Reef")
-                ?? $"Data Source={dbPath}";
-
             // Get configured port for logging
             var port = builder.Configuration.GetValue<int>("Reef:ListenPort", 8085);
             var localhostOnly = builder.Configuration.GetValue<bool>("Reef:LocalhostOnly", false);
 
-            // Fail fast with a clean message if the port is already taken
-            if (IsPortInUse(port))
+            if (demo is not null)
+                builder.WebHost.UseUrls($"http://localhost:{port}");
+            else if (!builder.Environment.IsDevelopment())
             {
-                Log.Fatal("Port {Port} is already in use. Stop the existing process, or set LISTEN_PORT to use another port.", port);
-                await Log.CloseAndFlushAsync();
-                Environment.Exit(1);
-            }
+                if (IsPortInUse(port))
+                {
+                    Log.Fatal("Port {Port} is already in use. Stop the existing process, or set LISTEN_PORT to use another port.", port);
+                    await Log.CloseAndFlushAsync();
+                    Environment.Exit(1);
+                }
 
-            // Configure server URLs only in production (launchSettings.json handles development)
-            if (!builder.Environment.IsDevelopment())
-            {
                 var host = localhostOnly ? "127.0.0.1" : "*";
                 builder.WebHost.UseUrls($"http://{host}:{port}");
             }
@@ -151,6 +166,7 @@ public partial class Program
             // Register services
             RegisterServices(builder.Services, builder.Configuration, encryptionService, connectionString);
 
+            builder.Services.AddSingleton(new ApplicationLogReader(logPath));
             builder.Services.AddTrustedProxies();
 
             var publicIds = new PublicIdMap(connectionString);
@@ -237,9 +253,6 @@ public partial class Program
                 Log.Debug("Startup token set for JWT validation");
             }
 
-            using (var scope = app.Services.CreateScope())
-                await scope.ServiceProvider.GetRequiredService<Reef.Legacy.Conversion.ProfileCutover>().RunAsync();
-
             // Configure HTTP pipeline
             await ConfigureMiddleware(app);
 
@@ -278,13 +291,13 @@ public partial class Program
             listener.Stop();
             return false;
         }
-        catch (System.Net.Sockets.SocketException)
+        catch (System.Net.Sockets.SocketException ex) when (ex.SocketErrorCode == System.Net.Sockets.SocketError.AddressAlreadyInUse)
         {
             return true;
         }
     }
 
-    private static void RegisterServices(
+    public static void RegisterServices(
         IServiceCollection services,
         IConfiguration configuration,
         EncryptionService encryptionService,
@@ -308,7 +321,15 @@ public partial class Program
         services.AddSingleton<SpaPageGuard>();
         services.AddSingleton<JwtTokenService>();
         services.AddSingleton<ApiKeyValidator>();
-        services.AddHttpClient();
+        services.AddHttpClient(nameof(RecordDatabase)).ConfigurePrimaryHttpMessageHandler(() =>
+        {
+            var handler = LinkLocalGuard.Handler();
+            handler.AllowAutoRedirect = false;
+            handler.UseCookies = false;
+            return handler;
+        });
+        services.AddSingleton<RecordDatabase>();
+        services.AddSingleton<DatabaseConnections>();
         services.AddSingleton(new DatabaseConfig { ConnectionString = connectionString });
 
         // Template engines
@@ -340,6 +361,7 @@ public partial class Program
         services.AddScoped<EmailApprovalService>();
 
         services.AddSingleton<Reef.Core.Nodes.NodeFieldIds>();
+        services.AddSingleton<Reef.Core.Workflows.WorkflowStore>();
         services.AddSingleton<Reef.Core.Workflows.WorkflowService>();
         services.AddSingleton<Reef.Core.Workflows.WorkflowIds>();
         services.AddSingleton<Reef.Core.Workflows.WorkflowSecrets>();
@@ -350,10 +372,6 @@ public partial class Program
         services.AddScoped<Reef.Core.Workflows.Engine.NodeInvoker>();
         services.AddScoped<Reef.Core.Workflows.Engine.NodeTester>();
         services.AddScoped<Reef.Core.Workflows.Triggers.WorkflowScheduler>();
-        services.AddHostedService<Reef.Core.Workflows.Triggers.WorkflowSchedulerService>();
-        services.AddScoped<Reef.Legacy.Conversion.WorkflowConversionService>();
-        services.AddSingleton<Reef.Legacy.Conversion.LegacyProfileReader>();
-        services.AddScoped<Reef.Legacy.Conversion.ProfileCutover>();
         foreach (var executor in typeof(Reef.Core.Workflows.Engine.INodeExecutor).Assembly.GetTypes()
             .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(Reef.Core.Workflows.Engine.INodeExecutor).IsAssignableFrom(t)))
             services.AddScoped(typeof(Reef.Core.Workflows.Engine.INodeExecutor), executor);
@@ -393,21 +411,14 @@ public partial class Program
 
         services.AddScoped<Reef.Api.JobExecutorService>();
 
-        // Background services (hosted services)
-
-        // Profile scheduler (for Profile-based exports)
-        // Uncomment if you want to use the old profile scheduler
-        // services.AddHostedService<SchedulerService>();
-
-        // Health monitoring
         services.AddHostedService<HealthCheckService>();
-
-        // Database size monitoring - monitors database file size every 30 minutes
         services.AddHostedService<DatabaseSizeMonitorService>();
-
-        // Jobs scheduler (for Job-based scheduled tasks) - NEW
         services.AddSingleton<JobScheduler>();
-        services.AddHostedService(sp => sp.GetRequiredService<JobScheduler>());
+        if (configuration.GetValue("Reef:Scheduler:Enabled", true))
+        {
+            services.AddHostedService<Reef.Core.Workflows.Triggers.WorkflowSchedulerService>();
+            services.AddHostedService(sp => sp.GetRequiredService<JobScheduler>());
+        }
 
         // Email approval background service - polls for approved emails and sends them
         services.AddHostedService<ApprovedEmailSenderService>();
@@ -487,6 +498,16 @@ public partial class Program
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 await context.Response.WriteAsJsonAsync(new { success = false, message = ex.Message });
+            }
+            catch (Exception ex) when (ex is Reef.Core.Workflows.Exceptions.WorkflowConflictException or Reef.Core.Workflows.Exceptions.WorkflowSchemaException)
+            {
+                context.Response.StatusCode = StatusCodes.Status409Conflict;
+                await context.Response.WriteAsJsonAsync(new { message = ex.Message });
+            }
+            catch (Reef.Core.Nodes.Exceptions.NodeValidationException ex)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                await context.Response.WriteAsJsonAsync(new { error = ex.Message, errors = ex.Errors });
             }
             catch (BadHttpRequestException ex)
             {

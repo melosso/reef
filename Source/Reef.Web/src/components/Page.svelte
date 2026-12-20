@@ -17,6 +17,7 @@
     tabs,
     bar = false,
     narrow = false,
+    wide = false,
     status,
     actions,
     children,
@@ -25,6 +26,7 @@
     tabs?: { href: string; label: string }[];
     bar?: boolean;
     narrow?: boolean;
+    wide?: boolean;
     status?: Snippet;
     actions?: Snippet;
     children: Snippet;
@@ -102,7 +104,7 @@
   </div>
 {:else}
   <div class="page doc">
-    <div class="column" class:narrow>
+    <div class="column" class:narrow class:wide>
       <header class="lead">
         <h1>{tabs ? crumbs[0].label : crumbs[crumbs.length - 1].label}</h1>
         {#if status}<div class="status">{@render status()}</div>{/if}
@@ -196,6 +198,14 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+  }
+  .column.wide {
+    max-width: 1440px;
+  }
+  @media (max-width: 1023px) {
+    .column.wide {
+      padding: 20px 16px 32px;
+    }
   }
   .column.narrow {
     max-width: 840px;

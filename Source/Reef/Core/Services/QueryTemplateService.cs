@@ -125,23 +125,8 @@ public class QueryTemplateService
         return rows > 0;
     }
 
-    public async Task<bool> DeleteAsync(int id)
-    {
-        using var conn = new SqliteConnection(_connectionString);
-
-        // Check if template is in use
-        var inUse = await conn.ExecuteScalarAsync<int>(WorkflowUse.Sql("TemplateId"), new { Id = id });
-
-        if (inUse > 0)
-        {
-            throw new InvalidOperationException(
-                $"Cannot delete template. It is used by {inUse} workflow(s).");
-        }
-
-        var sql = "DELETE FROM QueryTemplates WHERE Id = @Id";
-        var rows = await conn.ExecuteAsync(sql, new { Id = id });
-        return rows > 0;
-    }
+    public Task<bool> DeleteAsync(int id) =>
+        WorkflowUse.DeleteAsync(_connectionString, "QueryTemplates", id);
 
     public async Task<TransformationResult> ApplyTransformationAsync(
         IDbConnection sourceConnection,

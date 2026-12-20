@@ -70,7 +70,6 @@ public static class EmailApprovalsEndpoints
 
     /// <summary>
     /// GET /api/email-approvals/count - Get pending approvals count (lightweight endpoint for badges)
-    /// Returns count 1-99, or 99 for anything >= 99
     /// </summary>
     private static async Task<IResult> GetPendingCount(
         [FromServices] EmailApprovalService service)
@@ -78,10 +77,7 @@ public static class EmailApprovalsEndpoints
         try
         {
             var count = await service.GetPendingCountAsync();
-            // Cap at 99 for display purposes
-            var displayCount = count > 99 ? 99 : count;
-
-            return Results.Ok(new { count = displayCount });
+            return Results.Ok(new { count });
         }
         catch (Exception ex)
         {

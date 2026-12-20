@@ -41,4 +41,27 @@ public class LegacyProfileReader(DatabaseConfig config)
         await using var db = new SqliteConnection(config.ConnectionString);
         return [.. await db.QueryAsync<Job>(new CommandDefinition($"SELECT * FROM Jobs WHERE {column} = @id", new { id }, cancellationToken: ct))];
     }
+
+    internal async Task<IEnumerable<(string Token, bool Active)>> WebhooksAsync(string column, int id, CancellationToken ct)
+    {
+        await using var db = new SqliteConnection(config.ConnectionString);
+        return await db.QueryAsync<(string Token, bool Active)>(new CommandDefinition(
+            $"SELECT Token, IsActive FROM WebhookTriggers WHERE {column} = @id ORDER BY Id", new { id }, cancellationToken: ct));
+    }
+
+    public async Task CheckSyncOwnersAsync(IEnumerable<int> exports, IEnumerable<int> imports, CancellationToken ct)
+    {
+        await using var db = new SqliteConnection(config.ConnectionString);
+        var exportIds = await db.QueryAsync<int>(new CommandDefinition(
+            "SELECT DISTINCT ProfileId FROM DeltaSyncState WHERE ProfileId IS NOT NULL", cancellationToken: ct));
+        if (exportIds.Except(exports).Any())
+            throw new InvalidOperationException("Export Smart Sync history has no matching enabled Smart Sync step.");
+
+        if (!await ExistsAsync("ImportDeltaSyncState", ct))
+            return;
+        var importIds = await db.QueryAsync<int>(new CommandDefinition(
+            "SELECT DISTINCT ImportProfileId FROM ImportDeltaSyncState", cancellationToken: ct));
+        if (importIds.Except(imports).Any())
+            throw new InvalidOperationException("Import Smart Sync history has no matching enabled Smart Sync step.");
+    }
 }

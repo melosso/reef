@@ -1,4 +1,6 @@
 export interface TemplatePreview {
-  preview?: string | null;
-  output?: string | null;
+  preview: string;
+  pdf?: string | null;
+  success: boolean;
+  errorMessage?: string | null;
 }

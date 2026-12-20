@@ -21,10 +21,11 @@ public class TemplateNodeExecutor(QueryTemplateService templates, ScribanTemplat
             ?? throw new NodeExecutionException("Template not found");
         var input = context.Input;
         if (!template.IsActive)
-            return new NodeResult { Outputs = { [WorkflowPorts.Main] = input }, Warning = $"Template {template.Name} is not active" };
+            return new NodeResult { Outputs = { [WorkflowPorts.Main] = input }, Activity = new("rendered", 0), Warning = $"Template {template.Name} is not active" };
 
         var extension = OutputFormats.Extension(template.OutputFormat);
         var files = new List<WorkflowFile>();
+        string? preview = null;
         foreach (var batch in input.Batches())
         {
             var name = batch.SplitKey is null
@@ -44,10 +45,12 @@ public class TemplateNodeExecutor(QueryTemplateService templates, ScribanTemplat
                     ? await NativeAsync(context, template)
                     : await scriban.TransformAsync(batch.Rows, template.Template);
                 await File.WriteAllTextAsync(path, content, ct);
+                if (files.Count == 0 && context.Scope.ItemIndex == 0)
+                    preview = content;
             }
             files.Add(new WorkflowFile(path, Path.GetFileName(path), OutputFormats.MimeType(extension), new FileInfo(path).Length));
         }
-        return NodeResult.Main(input.WithFiles(files));
+        return NodeResult.Main(input.WithFiles(files), StepActivity.Rendered(files.Count, preview));
     }
 
     // Native templates rerun the upstream query
@@ -56,7 +59,7 @@ public class TemplateNodeExecutor(QueryTemplateService templates, ScribanTemplat
         var query = Upstream(context.Workflow, context.Node.Id, "query")
             ?? throw new NodeExecutionException("Native SQL Server templates need a query node before them");
         await using var db = await connections.CreateDatabaseConnectionAsync(NodeConfig.Id(query.Config ?? new(), "ConnectionId"));
-        await db.OpenAsync();
+        if (db.State != System.Data.ConnectionState.Open) await db.OpenAsync();
         var result = await templates.ApplyTransformationAsync(db, new TransformationRequest
         {
             Query = NodeConfig.Text(query.Config ?? new(), "Query"), TemplateId = template.Id, Type = template.Type,

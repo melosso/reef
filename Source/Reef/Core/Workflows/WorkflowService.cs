@@ -1,34 +1,19 @@
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Reef.Core.Nodes;
-using Dapper;
-using Microsoft.Data.Sqlite;
 using Reef.Core.Nodes.Exceptions;
 using Reef.Core.Workflows.Catalogs;
+using Reef.Core.Workflows.Exceptions;
 using Reef.Core.Workflows.Models;
 
 namespace Reef.Core.Workflows;
 
-public class WorkflowService(DatabaseConfig config, WorkflowSecrets secrets)
+public class WorkflowService(WorkflowStore store, WorkflowSecrets secrets)
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    public Task<List<WorkflowDocument>> ListAsync(CancellationToken ct = default) => store.ListAsync(ct);
 
-    public async Task<List<WorkflowDocument>> ListAsync(CancellationToken ct = default)
-    {
-        await using var db = new SqliteConnection(config.ConnectionString);
-        var rows = await db.QueryAsync<WorkflowRow>(new CommandDefinition("SELECT Id, Name, Version, DocumentJson, UpdatedAt FROM Workflows ORDER BY Name", cancellationToken: ct));
-        return [.. rows.Select(ToDocument)];
-    }
+    public Task<WorkflowDocument?> GetAsync(int id, CancellationToken ct = default) => store.GetAsync(id, ct);
 
-    public async Task<WorkflowDocument?> GetAsync(int id, CancellationToken ct = default)
-    {
-        await using var db = new SqliteConnection(config.ConnectionString);
-        var row = await db.QuerySingleOrDefaultAsync<WorkflowRow>(new CommandDefinition(
-            "SELECT Id, Name, Version, DocumentJson, UpdatedAt FROM Workflows WHERE Id = @id", new { id }, cancellationToken: ct));
-        return row is null ? null : ToDocument(row);
-    }
+    public Task<bool> DeleteAsync(int id, CancellationToken ct = default) => store.DeleteAsync(id, ct);
 
     public async Task<WorkflowDocument> SaveAsync(int? id, WorkflowDocument document, int? userId, CancellationToken ct = default)
     {
@@ -36,7 +21,9 @@ public class WorkflowService(DatabaseConfig config, WorkflowSecrets secrets)
         if (errors.Count > 0)
             throw new NodeValidationException(errors);
 
-        var stored = id is null ? null : await GetAsync(id.Value, ct);
+        var stored = id is null ? null : await GetAsync(id.Value, ct) ?? throw new KeyNotFoundException("Workflow not found");
+        if (stored is not null && document.Version != stored.Version)
+            throw new WorkflowConflictException();
         foreach (var node in document.Nodes.Where(n => n.Type == WorkflowNodeCatalog.Webhook))
         {
             node.Config ??= new JsonObject();
@@ -46,33 +33,28 @@ public class WorkflowService(DatabaseConfig config, WorkflowSecrets secrets)
         }
 
         secrets.Protect(document, stored);
-        var json = Serialize(document);
-        var values = new { id, Name = document.Name.Trim(), DocumentJson = json, Hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))),
-            Now = DateTime.UtcNow.ToString("O"), userId };
-
-        await using var db = new SqliteConnection(config.ConnectionString);
-        if (id is null)
-            id = await db.ExecuteScalarAsync<int>(new CommandDefinition("""
-                INSERT INTO Workflows (Name, DocumentJson, Version, Hash, CreatedAt, UpdatedAt, CreatedBy)
-                VALUES (@Name, @DocumentJson, 1, @Hash, @Now, @Now, @userId) RETURNING Id
-                """, values, cancellationToken: ct));
-        else if (await db.ExecuteAsync(new CommandDefinition("""
-                UPDATE Workflows SET Name = @Name, DocumentJson = @DocumentJson, Hash = @Hash, UpdatedAt = @Now,
-                    Version = Version + CASE WHEN Hash = @Hash AND Name = @Name THEN 0 ELSE 1 END
-                WHERE Id = @id
-                """, values, cancellationToken: ct)) == 0)
-            throw new KeyNotFoundException("Workflow not found");
-
-        return await GetAsync(id.Value, ct) ?? throw new InvalidOperationException("Workflow was saved but could not be read back");
+        return await store.WriteAsync(id, document, userId, ct);
     }
 
-    public async Task SetWebhookTokenHashAsync(int id, string nodeId, string hash, CancellationToken ct)
+    public async Task<int?> SetActiveAsync(int id, bool active, CancellationToken ct, int? version = null)
+    {
+        var document = await GetAsync(id, ct);
+        if (document is null)
+            return null;
+        if (version.HasValue && version != document.Version)
+            throw new WorkflowConflictException();
+        document.Active = active;
+        return (await store.WriteAsync(id, document, null, ct, validateReferences: active)).Version;
+    }
+
+    public async Task<int> SetWebhookTokenHashAsync(int id, string nodeId, string hash, CancellationToken ct, int? version = null)
     {
         var document = await GetAsync(id, ct) ?? throw new KeyNotFoundException("Workflow not found");
+        if (version.HasValue && version != document.Version)
+            throw new WorkflowConflictException();
         var node = document.Nodes.FirstOrDefault(n => n.Id == nodeId && n.Type == WorkflowNodeCatalog.Webhook) ?? throw new KeyNotFoundException("Webhook node not found");
         (node.Config ??= new JsonObject())[WorkflowNodeCatalog.TokenHash] = hash;
-        await using var db = new SqliteConnection(config.ConnectionString);
-        await db.ExecuteAsync(new CommandDefinition("UPDATE Workflows SET DocumentJson = @json WHERE Id = @id", new { id, json = Serialize(document) }, cancellationToken: ct));
+        return (await store.WriteAsync(id, document, null, ct, validateReferences: false)).Version;
     }
 
     // shortcut scans every workflow per call
@@ -84,28 +66,5 @@ public class WorkflowService(DatabaseConfig config, WorkflowSecrets secrets)
                 return (workflow, node);
         }
         return null;
-    }
-
-    private static string Serialize(WorkflowDocument document) => JsonSerializer.Serialize(new { document.Nodes, document.Edges, document.Notes, document.MaxPasses, document.Active }, Json);
-
-    public async Task<bool> DeleteAsync(int id, CancellationToken ct = default)
-    {
-        await using var db = new SqliteConnection(config.ConnectionString);
-        return await db.ExecuteAsync(new CommandDefinition("""
-            DELETE FROM NodeRuns WHERE WorkflowExecutionId IN (SELECT Id FROM WorkflowExecutions WHERE WorkflowId = @id);
-            DELETE FROM WorkflowExecutions WHERE WorkflowId = @id;
-            DELETE FROM DeltaSyncState WHERE Scope LIKE 'workflow:' || @id || ':%';
-            DELETE FROM Workflows WHERE Id = @id;
-            """, new { id }, cancellationToken: ct)) > 0;
-    }
-
-    private static WorkflowDocument ToDocument(WorkflowRow row)
-    {
-        var graph = JsonSerializer.Deserialize<WorkflowDocument>(row.DocumentJson, Json) ?? new WorkflowDocument();
-        graph.Id = (int)row.Id;
-        graph.Name = row.Name;
-        graph.Version = (int)row.Version;
-        graph.UpdatedAt = DateTime.Parse(row.UpdatedAt, null, System.Globalization.DateTimeStyles.RoundtripKind);
-        return graph;
     }
 }

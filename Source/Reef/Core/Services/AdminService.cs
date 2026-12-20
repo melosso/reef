@@ -140,7 +140,7 @@ public class AdminService
     /// <summary>
     /// Get audit logs with optional filtering and pagination
     /// </summary>
-    public async Task<(IEnumerable<AuditLogEntry> Logs, int TotalCount)> GetAuditLogsAsync(
+    public async Task<(IEnumerable<AuditLogEntry> Logs, int TotalCount, IEnumerable<string> EntityTypes, IEnumerable<string> Actions)> GetAuditLogsAsync(
         int page = 1,
         int pageSize = 50,
         string? entityType = null,
@@ -201,12 +201,14 @@ public class AdminService
                 FROM AuditLog al
                 LEFT JOIN Workflows w ON al.EntityType = 'Workflow' AND al.EntityId = w.Id
                 {whereClause}
-                ORDER BY al.Timestamp DESC LIMIT @PageSize OFFSET @Offset";
+                ORDER BY al.Timestamp DESC, al.Id DESC LIMIT @PageSize OFFSET @Offset";
             parameters.Add("PageSize", pageSize);
             parameters.Add("Offset", offset);
 
             var logs = await conn.QueryAsync<AuditLogEntry>(sql, parameters);
-            return (logs, totalCount);
+            var types = await conn.QueryAsync<string>("SELECT DISTINCT EntityType FROM AuditLog ORDER BY EntityType");
+            var actions = await conn.QueryAsync<string>("SELECT DISTINCT Action FROM AuditLog ORDER BY Action");
+            return (logs, totalCount, types, actions);
         }
         catch (Exception ex)
         {

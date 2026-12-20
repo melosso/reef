@@ -3,12 +3,13 @@
   import { ChevronDown, ChevronUp } from '@lucide/svelte';
   import StatusMark from '../components/StatusMark.svelte';
   import { stepIcon } from '../editor/icons';
-  import { formatDateTime, formatNumber, formatRelative } from '../lib/format';
+  import { formatDateTime, formatRelative } from '../lib/format';
   import { copyText } from '../lib/notify';
   import { runOutcome } from '../lib/runOutcome';
   import { statusKind, statusLabel } from '../lib/status';
   import { tooltip } from '../lib/tooltip';
   import type { WorkflowExecution } from '../models/WorkflowExecution';
+  import StepOutput from './StepOutput.svelte';
   import ItemsTable from './ItemsTable.svelte';
   import { samples } from './graph';
 
@@ -20,6 +21,7 @@
     focus,
     titleOf,
     iconOf,
+    typeOf,
     onselect,
     onlatest,
   }: {
@@ -30,18 +32,21 @@
     focus: string | null;
     titleOf: (nodeId: string) => string;
     iconOf: (nodeId: string) => string;
+    typeOf: (nodeId: string) => string;
     onselect: (nodeId: string) => void;
     onlatest: () => void;
   } = $props();
 
   let picked = $state<string | null>(null);
   let side = $state<'input' | 'output'>('output');
+  const lastStep = $derived(run?.nodes.filter((s) => s.status !== 'Skipped').at(-1));
   const step = $derived.by(() => {
     const steps = run?.nodes ?? [];
     return (
       steps.find((s) => s.id === picked) ??
       steps.filter((s) => s.nodeId === focus).at(-1) ??
       steps.find((s) => s.status === 'Failed') ??
+      lastStep ??
       steps.at(-1) ??
       null
     );
@@ -128,11 +133,7 @@
             <div class="bar">
               <strong>{titleOf(step.nodeId)}</strong>
               <span class="muted">{runOutcome(step)}</span>
-              {#if step.status !== 'Skipped'}<span class="muted">
-                  {formatNumber(step.rowCount)}
-                  {step.rowCount === 1 ? 'row' : 'rows'}
-                </span>{/if}
-              <div class="sides" role="group" aria-label="Rows shown">
+              <div class="sides" role="group" aria-label="Step data">
                 <button type="button" aria-pressed={shownSide === 'input'} disabled={!hasInput} onclick={() => (side = 'input')}>
                   Input
                 </button>
@@ -151,7 +152,15 @@
               </button>
             {/if}
             {#key `${step.id}:${shownSide}`}
-              <ItemsTable outputs={samples(step, shownSide)} empty={shownSide === 'input' ? 'No input' : 'No output'} />
+              {#if shownSide === 'input'}
+                <ItemsTable outputs={samples(step, 'input')} empty="No input" fileMode="list" />
+              {:else}
+                <StepOutput
+                  outputs={samples(step)}
+                  type={typeOf(step.nodeId)}
+                  final={run.status === 'Success' && step.id === lastStep?.id}
+                />
+              {/if}
             {/key}
           </div>
         {/if}

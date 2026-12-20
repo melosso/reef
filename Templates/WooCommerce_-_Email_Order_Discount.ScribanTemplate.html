@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
   <meta content="width=device-width, initial-scale=1.0" name="viewport">
-  <title>A thank you from {{~ row.company | default "Company Name" | html.escape ~}} for your first order</title>
+  <title>A thank you from {{ row.company | default "Company Name" | html.escape }} for your first order</title>
   <style>
     body { font-size: 16px; word-break: break-word; }
   </style>
@@ -43,7 +43,7 @@
                       <tbody>
                         <tr>
                           <td id="template_header_image" style="padding: 32px 32px 0;">
-                            <p class="email-logo-text" style="color: #bc6672; font-family: &quot;Helvetica Neue&quot;,Helvetica,Roboto,Arial,sans-serif; font-size: 18px; margin-bottom: 0; text-align: left;" align="left">{{~ row.company | default "Company Name" | html.escape ~}}</p>
+                            <p class="email-logo-text" style="color: #bc6672; font-family: &quot;Helvetica Neue&quot;,Helvetica,Roboto,Arial,sans-serif; font-size: 18px; margin-bottom: 0; text-align: left;" align="left">{{ row.company | default "Company Name" | html.escape }}</p>
                           </td>
                         </tr>
                       </tbody>
@@ -84,7 +84,7 @@
                                             
                                             <!-- Introduction -->
                                             <div class="email-introduction" style="padding-bottom: 24px;">
-                                              <p style="margin: 0 0 16px;">Hey {{~ row.customer_name | default "there" | html.escape ~}},</p>
+                                              <p style="margin: 0 0 16px;">Hey {{ row.customer_name | default "there" | html.escape }},</p>
                                               <p style="margin: 0 0 16px;">Great to have you here. As a welcome gift, you'll receive 10% off your next order in the webshop. You can share the code with someone else, but it can only be used once.</p>
                                               <p style="margin: 0 0 0px;">Here's your discount code:</p>
                                             </div>
@@ -93,13 +93,13 @@
                                               <div class="coupon-box" style="background-color: #f8f8f8; border-left: 4px solid #bc6672; padding: 24px; margin: 16px 0; border-radius: 4px;">
                                                 <h2 style="color: #1e1e1e; font-family: &quot;Helvetica Neue&quot;,Helvetica,Roboto,Arial,sans-serif; font-size: 18px; font-weight: 600; margin: 0 0 12px; text-align: left;">Your 10% welcome discount</h2>
                                                 <div class="coupon-code" style="background-color: #fff; border: 1px solid #d0d0d0; padding: 12px; text-align: center; font-family: 'Courier New', monospace; font-size: 24px; font-weight: bold; color: #1e1e1e; letter-spacing: 2px; margin: 12px 0; border-radius: 4px;">
-                                                  {{~ row.coupon_code | default "WELCOME10" | html.escape ~}}
+                                                  {{ row.coupon_code | default "WELCOME10" | html.escape }}
                                                 </div>
                                               </div>
 
                                               <!-- How to Use -->
                                               <div style="padding: 24px 0;">
-                                                <p style="margin: 0 0 16px;">Enter the code at checkout and the discount will be automatically applied. The code is valid until {{~ row.expiry_date | default "90 days after receipt" | html.escape ~}} and can be used once.</p>
+                                                <p style="margin: 0 0 16px;">Enter the code at checkout and the discount will be automatically applied. The code is valid until {{ row.expiry_date | default "90 days after receipt" | html.escape }} and can be used once.</p>
                                               </div>
 
                                               <!-- Footer Message -->
@@ -108,7 +108,7 @@
                                                   <tr>
                                                     <td class="email-additional-content" style="color: #1e1e1e; font-family: &quot;Helvetica Neue&quot;,Helvetica,Roboto,Arial,sans-serif; padding: 32px 0 0; border-top: 1px solid rgba(0,0,0,.1);">
                                                       <p style="text-align: center; margin: 0 0 16px;" align="center">
-                                                        Have questions? Contact us at {{~ row.support_email | default "support@company.com" | html.escape ~}}
+                                                        Have questions? Contact us at {{ row.support_email | default "support@company.com" | html.escape }}
                                                       </p>
                                                     </td>
                                                   </tr>
@@ -151,7 +151,7 @@
                               <tbody>
                                 <tr>
                                   <td colspan="2" valign="middle" id="credit" style="border-radius: 0; border: 0; border-top: 1px solid rgba(0,0,0,.2); font-family: &quot;Helvetica Neue&quot;,Helvetica,Roboto,Arial,sans-serif; font-size: 12px; line-height: 140%; text-align: center; padding: 32px; color: #787c82;" align="center">
-                                    <p style="margin: 0;">{{~ row.company | default "Company Name" | html.escape ~}}</p>
+                                    <p style="margin: 0;">{{ row.company | default "Company Name" | html.escape }}</p>
                                   </td>
                                 </tr>
                               </tbody>

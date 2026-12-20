@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { openPreview } from '../lib/preview';
   import { peek } from '../lib/responseCache';
   import { overviewTabs } from '../lib/nav';
-  import { Copy, Download, FileDown, LibraryBig, Pencil, Plus, Trash2 } from '@lucide/svelte';
+  import { Copy, FileDown, LibraryBig, Pencil, Plus, Trash2 } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
   import Sheet from '../components/Sheet.svelte';
   import StatusMark from '../components/StatusMark.svelte';
@@ -91,7 +92,6 @@
   let typeFilter = $state('');
   let form = $state<Form | null>(null);
   let validated = $state<'pending' | 'valid' | 'invalid' | null>(null);
-  let preview = $state<string | null>(null);
   let busy = $state<string | null>(null);
   let gallery = $state<GitTemplate[] | null>(null);
   let gallerySearch = $state('');
@@ -160,7 +160,6 @@
   function create() {
     form = blank();
     validated = 'pending';
-    preview = null;
   }
 
   async function edit(id: string) {
@@ -178,7 +177,6 @@
         doc: parseDirectives(t.template ?? ''),
       };
       validated = VALIDATED.includes(t.type) ? 'pending' : null;
-      preview = null;
     } catch (e) {
       notify.fail(e);
     }
@@ -227,20 +225,17 @@
   }
 
   async function runPreview() {
-    if (!form || !(await validate())) return;
+    if (!form) return;
+    const { type, outputFormat, name } = form;
+    const template = content(form);
     busy = 'preview';
-    try {
-      const result = await api.post<TemplatePreview>('/api/templates/preview', {
-        template: content(form),
-        type: form.type,
-        outputFormat: form.outputFormat,
-      });
-      preview = result?.preview || result?.output || 'No preview available';
-    } catch (e) {
-      notify.fail(e, 'tpl-preview');
-    } finally {
-      busy = null;
-    }
+    await openPreview(async () => {
+      const result = await api.post<TemplatePreview>('/api/templates/preview', { template, type, outputFormat });
+      if (!result.success) throw new Error(result.errorMessage || 'Could not render the template.');
+      if (result.pdf) return { title: name, content: result.pdf, format: 'PDF' };
+      return { title: name || 'Preview', content: result.preview, format: outputFormat };
+    });
+    busy = null;
   }
 
   async function save(e: SubmitEvent) {
@@ -466,7 +461,7 @@
                   .join(', ')}
               </td>
               <td>
-                <button type="button" class="plain" use:tooltip={t.isActive ? 'Turn off' : 'Turn on'} onclick={() => toggleActive(t)}>
+                <button type="button" class="plain" use:tooltip={t.isActive ? 'Disable' : 'Enable'} onclick={() => toggleActive(t)}>
                   <StatusMark kind={t.isActive ? 'on' : 'off'} label={t.isActive ? 'On' : 'Off'} />
                 </button>
               </td>
@@ -570,7 +565,16 @@
               label={validated === 'valid' ? 'Valid' : validated === 'invalid' ? 'Invalid' : 'Not validated'}
             />
             <button type="button" class="btn" aria-busy={busy === 'validate'} onclick={validate}>Validate</button>
-            <button type="button" class="btn" aria-busy={busy === 'preview'} onclick={runPreview}>Preview</button>
+            <button
+              type="button"
+              class="btn"
+              disabled={!!busy}
+              aria-busy={busy === 'preview'}
+              onclick={runPreview}
+              use:tooltip={form.type === 'DocumentTemplate' ? 'Open a PDF preview in a new tab' : 'Preview in a new tab'}
+            >
+              Preview
+            </button>
           </div>
         {/if}
       </div>
@@ -587,7 +591,7 @@
             </select>
           </div>
         </div>
-        <label class="check"><input type="checkbox" bind:checked={form.doc.pageNumbers} />Page numbers</label>
+        <label class="check"><input type="checkbox" role="switch" bind:checked={form.doc.pageNumbers} />Page numbers</label>
         <div class="field">
           <label for="t-mark">Watermark</label><input id="t-mark" placeholder="DRAFT" bind:value={form.doc.watermark} />
         </div>
@@ -607,31 +611,7 @@
           />
         </div>
       </div>
-      <label class="check"><input type="checkbox" bind:checked={form.isActive} />On</label>
-      {#if preview !== null}
-        <section class="fields">
-          <h3 class="row">
-            Preview <span class="grow"></span>
-            <button type="button" class="btn ghost icon" aria-label="Copy preview" onclick={() => copyText(preview!)}>
-              <Copy size={14} />
-            </button>
-            <button
-              type="button"
-              class="btn ghost icon"
-              aria-label="Download preview"
-              onclick={() => {
-                const a = document.createElement('a');
-                a.href = URL.createObjectURL(new Blob([preview!]));
-                a.download = `preview.${form!.outputFormat.toLowerCase()}`;
-                a.click();
-              }}
-            >
-              <Download size={14} />
-            </button>
-          </h3>
-          <pre class="code">{preview}</pre>
-        </section>
-      {/if}
+      <label class="check"><input type="checkbox" role="switch" bind:checked={form.isActive} />Active template</label>
     </form>
     {#snippet footer()}
       <button type="button" class="btn" onclick={close}>Cancel</button>

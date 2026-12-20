@@ -47,6 +47,7 @@ public class WriteNodeExecutor(ConnectionService connections, DatabaseImportTarg
         return new NodeResult
         {
             Outputs = { [WorkflowPorts.Main] = input },
+            Activity = new("written", results.Sum(r => r.RowsInserted + r.RowsUpdated)),
             Warning = failed == 0 ? null : $"{failed} rows were not written, first: {firstError}"
         };
     }

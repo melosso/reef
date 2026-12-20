@@ -392,12 +392,11 @@
     border-bottom: 1px solid var(--line);
   }
   .rows li > input {
-    margin-top: 14px;
+    margin-top: 10px;
   }
   .rows li > .box {
     flex: none;
-    width: 13px;
-    margin: 0 3px 0 4px;
+    width: 24px;
   }
   .rows li:hover {
     background: color-mix(in srgb, var(--ink) 4%, transparent);

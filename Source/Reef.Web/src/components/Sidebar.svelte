@@ -1,12 +1,13 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { ArrowLeft, PanelLeftClose, PanelLeftOpen, Plus, Search, SlidersHorizontal } from '@lucide/svelte';
   import { openCommandBar } from '../lib/command.svelte';
-  import { navigate } from '../lib/router.svelte';
+  import { navigate, route } from '../lib/router.svelte';
   import AccountMenu from './AccountMenu.svelte';
   import { adminHref, adminSections } from '../lib/adminSections';
   import { jobsItem, navItems } from '../lib/nav';
-  import { route } from '../lib/router.svelte';
   import { recent } from '../lib/recent.svelte';
+  import { listWorkflows } from '../lib/workflows';
   import { isAdmin } from '../lib/session.svelte';
   import { tooltip } from '../lib/tooltip';
   import StatusMark from './StatusMark.svelte';
@@ -15,8 +16,14 @@
 
   let approvals = $state(0);
 
+  onMount(() => {
+    recent.ready = recent.items.length === 0;
+    if (recent.ready || route.path === '/workflows' || route.path.startsWith('/executions')) return;
+    listWorkflows().catch(() => {});
+  });
+
   async function poll() {
-    approvals = await inboxCount().catch(() => 0);
+    approvals = await inboxCount().catch(() => approvals);
   }
 
   $effect(() => {
@@ -78,7 +85,7 @@
 
 <svelte:window {onkeydown} onpointerdown={(e) => overlay && !aside.contains(e.target as Node) && (peek = false)} />
 
-<aside bind:this={aside} class="side" class:rail class:overlay class:still={canvas}>
+<aside bind:this={aside} class="side" class:settings class:rail class:overlay class:still={canvas}>
   {#if settings}
     <a class="back" href="/workflows"><ArrowLeft size={16} strokeWidth={1.75} /><span>Admin</span></a>
   {:else}
@@ -117,7 +124,7 @@
     </nav>
   {:else}
     <nav aria-label="Main">
-      {#each [...navItems, ...(isAdmin() ? [] : [jobsItem])].filter((n) => n.href !== '/inbox' || approvals > 0 || active(n.href)) as item (item.href)}
+      {#each [...navItems, ...(isAdmin() ? [] : [jobsItem])] as item (item.href)}
         <a
           href={item.href}
           aria-current={item.paths.some(active) ? 'page' : undefined}
@@ -126,20 +133,17 @@
         >
           <item.icon size={16} strokeWidth={1.75} />
           <span class="label">{item.label}</span>
-          {#if item.href === '/inbox' && approvals > 0}<span class="num count" aria-label="{approvals} pending">{approvals}</span>{/if}
+          {#if item.href === '/inbox' && approvals > 0}<span class="num count" aria-label="{approvals} pending">
+              {approvals > 99 ? '99+' : approvals}
+            </span>{/if}
         </a>
       {/each}
     </nav>
-    {#if recent.items.length}
+    {#if !rail && recent.ready && recent.items.length}
       <div class="recent">
         <h2>Recent</h2>
         {#each recent.items as item (item.id)}
-          <a
-            href="/workflows/{item.id}"
-            aria-current={route.path === `/workflows/${item.id}` ? 'page' : undefined}
-            aria-label={item.name}
-            use:tooltip={hint(item.name)}
-          >
+          <a href="/workflows/{item.id}" aria-current={route.path === `/workflows/${item.id}` ? 'page' : undefined}>
             <span class="mark"><StatusMark kind={item.status ?? 'idle'} /></span>
             <span class="label">{item.name}</span>
           </a>
@@ -148,11 +152,6 @@
     {/if}
   {/if}
   <div class="grow"></div>
-  {#if isAdmin() && !settings}
-    <a href="/admin" aria-current={active('/admin') ? 'page' : undefined} aria-label="Admin" use:tooltip={hint('Admin')}>
-      <SlidersHorizontal size={16} strokeWidth={1.75} /><span class="label">Preferences</span>
-    </a>
-  {/if}
   {#if !settings}
     <button
       type="button"
@@ -165,6 +164,11 @@
       {#if rail}<PanelLeftOpen size={16} strokeWidth={1.75} />{:else}<PanelLeftClose size={16} strokeWidth={1.75} />{/if}
       <span class="label">Collapse</span>
     </button>
+  {/if}
+  {#if isAdmin() && !settings}
+    <a href="/admin" aria-current={active('/admin') ? 'page' : undefined} aria-label="Admin" use:tooltip={hint('Admin')}>
+      <SlidersHorizontal size={16} strokeWidth={1.75} /><span class="label">Preferences</span>
+    </a>
   {/if}
   <AccountMenu {rail} />
 </aside>
@@ -274,10 +278,6 @@
     color: var(--muted);
     padding: 0 12px 6px;
     white-space: nowrap;
-    transition: opacity 120ms;
-  }
-  .rail .recent h2 {
-    opacity: 0;
   }
   .mark {
     width: 16px;
@@ -306,21 +306,34 @@
     opacity: 0;
   }
   .count {
-    position: absolute;
-    top: 2px;
-    left: 26px;
-    font-size: 11px;
-    line-height: 1;
+    flex: none;
+    font-size: 12px;
     color: var(--accent-ink);
+  }
+  .rail .count {
+    position: absolute;
+    top: 3px;
+    left: 20px;
+    font-size: 10px;
+    line-height: 1;
   }
   .grow {
     flex: 1;
     min-height: 16px;
   }
+  @media (max-width: 1023px) {
+    .side.settings {
+      width: 176px;
+      padding-inline: 8px;
+    }
+    .settings a {
+      gap: 8px;
+      padding-inline: 8px;
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     .side,
-    .label,
-    .recent h2 {
+    .label {
       transition: none;
     }
   }

@@ -1,0 +1,67 @@
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { afterEach, expect, it, vi } from 'vitest';
+import Workflows from '../src/pages/Workflows.svelte';
+import { forget } from '../src/lib/responseCache';
+import { navigate } from '../src/lib/router.svelte';
+
+afterEach(() => {
+  forget();
+  vi.unstubAllGlobals();
+});
+
+it('keeps selection controls out of the header and selects only the filtered page', async () => {
+  await navigate('/workflows');
+  const workflows = ['Orders', 'Mail orders', 'Backup'].map((name) => ({ id: name, name, nodes: [], active: false }));
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url === '/api/workflows') return Response.json(workflows);
+    if (url === '/api/workflow-executions/latest') return Response.json([]);
+    return Response.json(null);
+  });
+  render(Workflows);
+
+  await screen.findByText('Backup');
+  const header = screen.getByRole('columnheader', { name: 'Select' });
+  expect(within(header).queryByRole('checkbox')).toBeNull();
+  const search = screen.getByRole('searchbox', { name: 'Search workflows' });
+  await fireEvent.input(search, { target: { value: 'orders' } });
+  await fireEvent.click(screen.getByRole('checkbox', { name: 'Select Orders' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Select page' }));
+  await fireEvent.input(search, { target: { value: '' } });
+  expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(2);
+  expect(screen.getByRole('checkbox', { name: 'Select Backup', checked: false })).toBeTruthy();
+  await fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
+  expect(screen.queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
+  expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+});
+
+it('offers only the activate actions that fit the selection and marks failed and inactive rows', async () => {
+  await navigate('/workflows');
+  const workflows = [
+    { id: 'live', name: 'Orders', nodes: [], active: true },
+    { id: 'draft', name: 'Backup', nodes: [], active: false, version: 7 },
+  ];
+  const saved: [string, string][] = [];
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method === 'PUT') saved.push([url, init.body as string]);
+    if (url === '/api/workflows') return Response.json(workflows);
+    if (url === '/api/workflow-executions/latest')
+      return Response.json([{ id: 'run', workflowId: 'draft', status: 'Failed', startedAt: '2026-12-20T09:00:00Z' }]);
+    return Response.json(null);
+  });
+  render(Workflows);
+
+  const draft = (await screen.findByText('Backup')).closest('tr')!;
+  const live = screen.getByText('Orders').closest('tr')!;
+  await vi.waitFor(() => expect(draft.className).toMatch(/failed.*inactive/));
+  expect(live.className).not.toMatch(/failed|inactive/);
+
+  await fireEvent.click(screen.getByRole('checkbox', { name: 'Select Orders' }));
+  expect(screen.getByRole('button', { name: 'Deactivate' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Activate' })).toBeNull();
+
+  await fireEvent.click(screen.getByRole('checkbox', { name: 'Select Orders' }));
+  await fireEvent.click(screen.getByRole('checkbox', { name: 'Select Backup' }));
+  expect(screen.queryByRole('button', { name: 'Deactivate' })).toBeNull();
+  await fireEvent.click(screen.getByRole('button', { name: 'Activate' }));
+  await vi.waitFor(() => expect(saved).toEqual([['/api/workflows/draft/active', '{"active":true,"version":7}']]));
+});

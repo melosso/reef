@@ -8,7 +8,8 @@
       "workingDirectory": "$(ProjectDir)",
       "applicationUrl": "http://localhost:8085",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "REEF_DEMO_DIRECTORY": "../../data/demo"
       }
     },
     "https": {
@@ -18,7 +19,8 @@
       "workingDirectory": "$(ProjectDir)",
       "applicationUrl": "https://localhost:7188;http://localhost:8085",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "REEF_DEMO_DIRECTORY": "../../data/demo"
       }
     }
   }
