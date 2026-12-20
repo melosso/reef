@@ -144,7 +144,7 @@ public partial class Program
             {
                 builder.Host.UseWindowsService(options =>
                 {
-                    options.ServiceName = "ReefExportService";
+                    options.ServiceName = "Reef";
                 });
             }
 

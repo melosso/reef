@@ -381,7 +381,7 @@ public class ApprovedEmailSenderService : BackgroundService
         }
         catch
         {
-            message.From.Add(new MailboxAddress("Reef Export Service", "noreply@example.com"));
+            message.From.Add(new MailboxAddress("Reef", "noreply@example.com"));
         }
 
         // Parse and add recipients

@@ -15,7 +15,7 @@ public static class StartupLogHelper
     public static void LogApplicationBanner()
     {
         Log.Information("");
-        Log.Information("Reef {Version} - Data export and integration platform built on .NET", Version);
+        Log.Information("Reef {Version} - Low-code, API-first integration platform", Version);
         Log.Information("");
         Log.Debug("Host {Host} ({OS}, .NET {DotNet})", Environment.MachineName, Environment.OSVersion.Platform, Environment.Version);
     }

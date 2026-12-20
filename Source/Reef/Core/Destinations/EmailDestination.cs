@@ -201,7 +201,7 @@ public class EmailDestination : IDestination
 
             // Create email message
             var message = new MimeMessage();
-            message.From.Add(new MailboxAddress(config.FromName ?? "Reef Export Service", config.FromAddress));
+            message.From.Add(new MailboxAddress(config.FromName ?? "Reef", config.FromAddress));
 
             // Add recipients
             foreach (var recipient in config.ToAddresses)
@@ -329,7 +329,7 @@ public class EmailDestinationConfiguration
 
     // Email configuration
     public string FromAddress { get; set; } = string.Empty;
-    public string? FromName { get; set; } = "Reef Export Service";
+    public string? FromName { get; set; } = "Reef";
     public List<string> ToAddresses { get; set; } = new();
     public List<string>? CcAddresses { get; set; }
     public string? Subject { get; set; }

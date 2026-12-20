@@ -43,8 +43,8 @@ $serviceBat = @"
 @echo off
 setlocal
 
-set SERVICE_NAME=ReefExportService
-set DISPLAY_NAME=Reef Export Service
+set SERVICE_NAME=Reef
+set DISPLAY_NAME=Reef
 set EXE_PATH=%~dp0Reef.exe
 
 if "%1"=="" (
@@ -54,7 +54,7 @@ if "%1"=="" (
 
 if /i "%1"=="install" (
     sc create "%SERVICE_NAME%" binPath= "\"%EXE_PATH%\"" start= auto displayname= "%DISPLAY_NAME%"
-    sc description "%SERVICE_NAME%" "A lightweight data export and automation service"
+    sc description "%SERVICE_NAME%" "Low-code, API-first integration platform"
     echo Service installed. Run '%0 start' to start the service.
     goto :eof
 )
