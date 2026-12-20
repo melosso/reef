@@ -358,6 +358,30 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         groups.ToDictionary(g => g.Key, g => g.Value!["total"]!.GetValue<int>()).Should().Equal(new Dictionary<string, int> { ["new"] = 0, ["changed"] = 1, ["unchanged"] = 3 });
         groups["unchanged"]!["items"]!.AsArray().Select(r => r!["OrderId"]!.GetValue<long>()).Should().NotContain(2);
     }
+    [Theory]
+    [InlineData("Skip", "Skip")]
+    [InlineData("Strict", "Skip")]
+    public async Task SmartSyncListsSkippedRowsWithTheReason(string duplicates, string empty)
+    {
+        var (client, connectionId, _) = await SetupAsync();
+        var repeated = duplicates == "Skip" ? " UNION ALL SELECT 1, 'again'" : "";
+        var run = await RunAsync(client,
+            [
+                Node("start", "manual"),
+                Node("orders", "query", new JsonObject { ["ConnectionId"] = connectionId,
+                    ["Query"] = $"SELECT 1 AS Id, 'first' AS Name UNION ALL SELECT NULL, 'none' UNION ALL SELECT NULL, 'none too'{repeated}" }),
+                Node("sync", "deltasync", new JsonObject { ["IdColumn"] = "Id", ["DuplicateIds"] = duplicates, ["EmptyIds"] = empty })
+            ],
+            [Edge("start", "orders"), Edge("orders", "sync")]);
+
+        run["status"]!.GetValue<string>().Should().Be("Success", run.ToJsonString());
+        NodeRun(run, "sync")["rowCount"]!.GetValue<int>().Should().Be(1);
+        var skipped = Output(run, "sync")["groups"]!["skipped"]!["items"]!.AsArray()
+            .ToDictionary(r => r!["Name"]!.GetValue<string>(), r => r!["_ReefSkipReason"]!.GetValue<string>());
+        var expected = new Dictionary<string, string> { ["none"] = "Empty id", ["none too"] = "Empty id" };
+        if (duplicates == "Skip") expected["again"] = "Duplicate id";
+        skipped.Should().BeEquivalentTo(expected);
+    }
     [Fact]
     public async Task ImportNodesFetchParseMapAndWriteRows()
     {

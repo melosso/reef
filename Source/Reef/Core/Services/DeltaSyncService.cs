@@ -64,7 +64,8 @@ public class DeltaSyncService
         bool legacyImportHashes = false)
     {
         // Validate and clean rows
-        rows = await ValidateAndCleanRowsAsync(rows, config, profileId);
+        var skipped = new List<(Dictionary<string, object> Row, string Reason)>();
+        rows = await ValidateAndCleanRowsAsync(rows, config, profileId, skipped);
 
         // Get previous hash state
         var previousHashes = await GetPreviousHashStateAsync(profileId, scope);
@@ -77,6 +78,7 @@ public class DeltaSyncService
             ChangedRows = new List<Dictionary<string, object>>(),
             UnchangedRows = new List<Dictionary<string, object>>(),
             DeletedReefIds = new List<string>(),
+            SkippedRows = skipped,
             NewHashState = new Dictionary<string, string>(),
             TotalRowsProcessed = rows.Count
         };
@@ -419,7 +421,8 @@ public class DeltaSyncService
     private Task<List<Dictionary<string, object>>> ValidateAndCleanRowsAsync(
         List<Dictionary<string, object>> rows,
         DeltaSyncConfig config,
-        int profileId)
+        int profileId,
+        List<(Dictionary<string, object> Row, string Reason)> skipped)
     {
         if (!rows.Any())
             return Task.FromResult(rows);
@@ -427,9 +430,9 @@ public class DeltaSyncService
         // Normalize column keys to handle case-insensitivity
         rows = rows.Select(row => NormalizeRowColumnKeys(row, config.ReefIdColumn)).ToList();
 
-        // Check for duplicate ReefIds
+        // Check for duplicate ReefIds, empty ids follow their own strategy below
         var reefIds = rows.Select(r => NormalizeReefId(r[config.ReefIdColumn], config.ReefIdNormalization)).ToList();
-        var duplicates = reefIds.GroupBy(x => x).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+        var duplicates = reefIds.Where(id => id is not null).GroupBy(x => x).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
 
         if (duplicates.Any())
         {
@@ -448,7 +451,9 @@ public class DeltaSyncService
                 rows = rows.Where(r =>
                 {
                     var reefId = NormalizeReefId(r[config.ReefIdColumn], config.ReefIdNormalization);
-                    return seen.Add(reefId);
+                    if (reefId is null || seen.Add(reefId)) return true;
+                    skipped.Add((r, "Duplicate id"));
+                    return false;
                 }).ToList();
             }
         }
@@ -471,6 +476,7 @@ public class DeltaSyncService
             {
                 Log.Warning("Skipping {Count} rows with NULL ReefId in profile {ProfileId}",
                     rowsWithNullReefId.Count, profileId);
+                skipped.AddRange(rowsWithNullReefId.Select(r => (r, "Empty id")));
                 rows = rows.Where(r => r[config.ReefIdColumn] != null &&
                                        r[config.ReefIdColumn] != DBNull.Value).ToList();
             }

@@ -45,6 +45,8 @@ public class DeltaSyncNodeExecutor(DeltaSyncService deltas) : INodeExecutor
         var groups = new Dictionary<string, WorkflowItems> { ["new"] = Group(result.NewRows), ["changed"] = Group(result.ChangedRows), ["unchanged"] = Group(result.UnchangedRows) };
         if (settings.IncludeDeleted)
             groups["deleted"] = Group(result.DeletedReefIds.Select(id => new Dictionary<string, object> { [column] = id }));
+        if (settings.DuplicateStrategy == "Skip" || settings.NullStrategy == "Skip")
+            groups["skipped"] = Group(result.SkippedRows.Select(s => new Dictionary<string, object>(s.Row) { ["_ReefSkipReason"] = s.Reason }));
 
         var retention = int.TryParse(NodeConfig.Text(config, "RetentionDays"), out var days) ? days : (int?)null;
         return new NodeResult

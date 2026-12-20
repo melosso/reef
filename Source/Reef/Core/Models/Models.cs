@@ -372,6 +372,7 @@ public class DeltaSyncResult
     public List<Dictionary<string, object>> ChangedRows { get; set; } = new();
     public List<Dictionary<string, object>> UnchangedRows { get; set; } = new();
     public List<string> DeletedReefIds { get; set; } = new();
+    public List<(Dictionary<string, object> Row, string Reason)> SkippedRows { get; set; } = new();
     public int TotalRowsProcessed { get; set; }
     public Dictionary<string, string> NewHashState { get; set; } = new();
 }
