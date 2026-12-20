@@ -23,8 +23,8 @@
 >
   {#if !dismissed && connection.state !== 'online'}
     {#if connection.state === 'offline'}
-      <span>Unable to reach automation service</span>
-      <button type="button" class="retry" onclick={retry} disabled={checking}>{checking ? 'Checking' : 'Retry'}</button>
+      <span>Unable to reach backend</span>
+      <button type="button" class="retry" onclick={retry} disabled={checking}>{checking ? 'Checking' : 'Retry?'}</button>
     {:else}
       <span>Back online</span>
     {/if}

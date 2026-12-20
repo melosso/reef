@@ -56,6 +56,20 @@ public class WorkflowTriggerApiTests(ReefApiFactory factory)
     }
 
     [Fact]
+    public async Task ScheduledWorkflowCanBeRunByHand()
+    {
+        var client = await factory.CreateAdminClientAsync();
+        var schedule = new JsonObject { ["Repeat"] = "Interval", ["EveryMinutes"] = 5 };
+        var scheduled = await CreateAsync(client, false, [Node("tick", "schedule", schedule)]);
+        var both = await CreateAsync(client, false, [Node("tick", "schedule", schedule.DeepClone().AsObject()), Node("start", "manual")]);
+        var webhook = await CreateAsync(client, false, [Node("hook", "webhook")]);
+
+        (await TestWorkflows.RunAsync(client, scheduled))["triggerNodeId"]!.GetValue<string>().Should().Be("tick");
+        (await TestWorkflows.RunAsync(client, both))["triggerNodeId"]!.GetValue<string>().Should().Be("start");
+        (await client.PostAsync($"/api/workflows/{webhook}/run", null, _ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task InvalidCronIsRejected()
     {
         var client = await factory.CreateAdminClientAsync();
@@ -66,6 +80,28 @@ public class WorkflowTriggerApiTests(ReefApiFactory factory)
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await response.Content.ReadAsStringAsync(_ct)).Should().Contain("Cron");
+    }
+
+    [Fact]
+    public async Task DisabledWebhookTriggerRejectsCallsAndKeepsItsUrl()
+    {
+        var client = await factory.CreateAdminClientAsync();
+        var id = await CreateAsync(client, true, [Node("hook", "webhook")]);
+        var created = await client.PostAsync($"/api/workflows/{id}/webhooks/hook/token", null, _ct);
+        var url = (await created.Content.ReadFromJsonAsync<JsonObject>(_ct))!["url"]!.GetValue<string>();
+        var anonymous = factory.CreateClient();
+        async Task SwitchAsync(bool disabled)
+        {
+            var workflow = (await client.GetFromJsonAsync<JsonObject>($"/api/workflows/{id}", _ct))!;
+            workflow["nodes"]![0]!["disabled"] = disabled;
+            (await client.PutAsJsonAsync($"/api/workflows/{id}", workflow, _ct)).EnsureSuccessStatusCode();
+        }
+
+        await SwitchAsync(true);
+        (await anonymous.PostAsync(url, null, _ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        await SwitchAsync(false);
+        (await anonymous.PostAsync(url, null, _ct)).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -164,6 +200,25 @@ public class WorkflowTriggerApiTests(ReefApiFactory factory)
 
         moved.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await moved.Content.ReadAsStringAsync(_ct)).Should().Contain("Settings.authToken");
+    }
+
+    [Fact]
+    public async Task RunListAndAuditLogSortByListedColumnsOnly()
+    {
+        var client = await factory.CreateAdminClientAsync();
+        var id = await CreateAsync(client, false, [Node("start", "manual")]);
+        for (var i = 0; i < 3; i++)
+            (await client.PostAsync($"/api/workflows/{id}/run", null, _ct)).EnsureSuccessStatusCode();
+        async Task<List<string>> Column(string url, string field) =>
+            [.. (await client.GetFromJsonAsync<JsonObject>(url, _ct))!["data"]!.AsArray().Select(r => r![field]!.GetValue<string>())];
+
+        foreach (var sort in new[] { "workflow", "trigger", "status", "reason", "started", "duration" })
+            (await Column($"/api/workflow-executions?workflowId={id}&sort={sort}&descending=true", "id")).Should().HaveCount(3);
+        (await Column($"/api/workflow-executions?workflowId={id}&sort=started", "startedAt")).Should().BeInAscendingOrder(StringComparer.Ordinal);
+        (await Column($"/api/workflow-executions?workflowId={id}&sort=Id;DROP", "startedAt")).Should().BeInDescendingOrder(StringComparer.Ordinal);
+        foreach (var sort in new[] { "time", "entity", "user", "changes" })
+            (await client.GetAsync($"/api/admin/audit-logs?sort={sort}", _ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Column("/api/admin/audit-logs?sort=action&descending=true", "action")).Should().BeInDescendingOrder(StringComparer.OrdinalIgnoreCase);
     }
 
     [Fact]

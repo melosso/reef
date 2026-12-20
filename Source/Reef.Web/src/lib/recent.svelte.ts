@@ -25,7 +25,8 @@ function store() {
 }
 
 export function remember(item: RecentWorkflow): void {
-  recent.items = [item, ...recent.items.filter((r) => r.id !== item.id)].slice(0, 5);
+  const known = recent.items.find((r) => r.id === item.id);
+  recent.items = [{ ...known, ...item }, ...recent.items.filter((r) => r.id !== item.id)].slice(0, 5);
   store();
 }
 

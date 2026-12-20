@@ -4,6 +4,8 @@
   import { Pencil, Plus, Trash2 } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
   import Sheet from '../components/Sheet.svelte';
+  import SortButton from '../components/SortButton.svelte';
+  import { sorting } from '../lib/sorting.svelte';
   import StatusMark from '../components/StatusMark.svelte';
   import { api, ApiError, type FieldError } from '../lib/api';
   import { confirm } from '../lib/confirm.svelte';
@@ -230,6 +232,16 @@
       notify.fail(e);
     }
   }
+  const sort = sorting('connections');
+  const sorted = $derived(
+    sort.apply(visible, {
+      name: (r) => r.name,
+      type: (r) => TYPES[r.type] ?? r.type,
+      tags: (r) => r.tags,
+      tested: (r) => r.lastTestedAt,
+      status: (r) => Number(!r.isActive),
+    }),
+  );
 </script>
 
 <Page crumbs={[{ label: 'Overview' }, { label: 'Connections' }]} tabs={overviewTabs}>
@@ -250,13 +262,19 @@
       <table class="data">
         <thead>
           <tr>
-            <th>Name</th><th>Type</th><th class="secondary">Tags</th><th>Last test</th><th>Status</th><th>
+            <th aria-sort={sort.aria('name')}><SortButton {sort} key="name" label="Name" /></th><th aria-sort={sort.aria('type')}>
+              <SortButton {sort} key="type" label="Type" />
+            </th><th class="secondary" aria-sort={sort.aria('tags')}><SortButton {sort} key="tags" label="Tags" /></th><th
+              aria-sort={sort.aria('tested')}
+            >
+              <SortButton {sort} key="tested" label="Last test" />
+            </th><th aria-sort={sort.aria('status')}><SortButton {sort} key="status" label="Status" /></th><th>
               <span class="sr">Actions</span>
             </th>
           </tr>
         </thead>
         <tbody>
-          {#each visible as c (c.id)}
+          {#each sorted as c (c.id)}
             {const ok = $derived(c.lastTestResult?.startsWith('Success'))}
             <tr
               class="clickable"

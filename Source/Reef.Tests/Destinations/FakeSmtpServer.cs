@@ -40,6 +40,8 @@ public sealed class FakeSmtpServer : IAsyncDisposable
         }
         catch (OperationCanceledException) { }
         catch (ObjectDisposedException) { }
+        // stopping the listener can fail the pending accept
+        catch (SocketException) when (_stop.IsCancellationRequested) { }
     }
 
     private async Task ServeAsync(TcpClient client)

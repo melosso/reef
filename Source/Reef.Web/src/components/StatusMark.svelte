@@ -39,6 +39,17 @@
     fill: none;
     stroke-width: 1.5;
     stroke-linejoin: round;
+    transition: stroke 200ms ease-out;
+  }
+  circle,
+  path {
+    transition: opacity 200ms ease-out;
+  }
+  @starting-style {
+    circle,
+    path {
+      opacity: 0;
+    }
   }
   .ok svg {
     stroke: var(--ok);

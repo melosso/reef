@@ -5,6 +5,8 @@
   import { Copy, FileDown, LibraryBig, Pencil, Plus, Trash2 } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
   import Sheet from '../components/Sheet.svelte';
+  import SortButton from '../components/SortButton.svelte';
+  import { sorting } from '../lib/sorting.svelte';
   import StatusMark from '../components/StatusMark.svelte';
   import CodeEditor from '../editor/CodeEditor.svelte';
   import { api } from '../lib/api';
@@ -409,6 +411,16 @@
       (t) => !gallerySearch.trim() || `${t.name} ${t.type} ${t.outputFormat}`.toLowerCase().includes(gallerySearch.trim().toLowerCase()),
     ),
   );
+  const sort = sorting('templates');
+  const sorted = $derived(
+    sort.apply(visible, {
+      name: (r) => r.name,
+      type: (r) => (DB_LABEL[r.type] ? 'Database' : (TYPE_LABEL[r.type] ?? r.type)),
+      format: (r) => r.outputFormat,
+      tags: (r) => r.tags,
+      status: (r) => Number(!r.isActive),
+    }),
+  );
 </script>
 
 <Page crumbs={[{ label: 'Overview' }, { label: 'Templates' }]} tabs={overviewTabs}>
@@ -435,11 +447,20 @@
       <table class="data">
         <thead>
           <tr>
-            <th>Name</th><th>Type</th><th>Format</th><th class="secondary">Tags</th><th>Status</th><th><span class="sr">Actions</span></th>
+            <th aria-sort={sort.aria('name')}><SortButton {sort} key="name" label="Name" /></th><th aria-sort={sort.aria('type')}>
+              <SortButton {sort} key="type" label="Type" />
+            </th><th aria-sort={sort.aria('format')}><SortButton {sort} key="format" label="Format" /></th><th
+              class="secondary"
+              aria-sort={sort.aria('tags')}
+            >
+              <SortButton {sort} key="tags" label="Tags" />
+            </th><th aria-sort={sort.aria('status')}><SortButton {sort} key="status" label="Status" /></th><th>
+              <span class="sr">Actions</span>
+            </th>
           </tr>
         </thead>
         <tbody>
-          {#each visible as t (t.id)}
+          {#each sorted as t (t.id)}
             <tr
               class="clickable"
               onclick={(e) => {

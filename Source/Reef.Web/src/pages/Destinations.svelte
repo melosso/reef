@@ -5,6 +5,8 @@
   import { Pencil, Plus, Trash2 } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
   import Sheet from '../components/Sheet.svelte';
+  import SortButton from '../components/SortButton.svelte';
+  import { sorting } from '../lib/sorting.svelte';
   import StatusMark from '../components/StatusMark.svelte';
   import { api, ApiError, type FieldError } from '../lib/api';
   import { confirm } from '../lib/confirm.svelte';
@@ -284,6 +286,16 @@
   function fieldId(f: DestField) {
     return `d-${f.key}`;
   }
+  const sort = sorting('destinations');
+  const sorted = $derived(
+    sort.apply(visible, {
+      name: (r) => r.name,
+      type: (r) => TYPE_LABEL[r.type] ?? r.type,
+      description: (r) => r.description,
+      tags: (r) => r.tags,
+      status: (r) => Number(!r.isActive),
+    }),
+  );
 </script>
 
 {#snippet configField(f: DestField)}
@@ -344,13 +356,21 @@
       <table class="data">
         <thead>
           <tr>
-            <th>Name</th><th>Type</th><th class="secondary">Description</th><th class="secondary">Tags</th><th>Status</th><th>
+            <th aria-sort={sort.aria('name')}><SortButton {sort} key="name" label="Name" /></th><th aria-sort={sort.aria('type')}>
+              <SortButton {sort} key="type" label="Type" />
+            </th><th class="secondary" aria-sort={sort.aria('description')}>
+              <SortButton {sort} key="description" label="Description" />
+            </th><th class="secondary" aria-sort={sort.aria('tags')}><SortButton {sort} key="tags" label="Tags" /></th><th
+              aria-sort={sort.aria('status')}
+            >
+              <SortButton {sort} key="status" label="Status" />
+            </th><th>
               <span class="sr">Actions</span>
             </th>
           </tr>
         </thead>
         <tbody>
-          {#each visible as d (d.id)}
+          {#each sorted as d (d.id)}
             <tr
               class="clickable"
               onclick={(e) => {

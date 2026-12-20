@@ -2,6 +2,8 @@
   import { unsavedChanges } from '../../lib/unsavedChanges.svelte';
   import { Pencil, Plus, Trash2 } from '@lucide/svelte';
   import Sheet from '../Sheet.svelte';
+  import SortButton from '../SortButton.svelte';
+  import { sorting } from '../../lib/sorting.svelte';
   import StatusMark from '../StatusMark.svelte';
   import { api } from '../../lib/api';
   import type { User } from '../../models/User';
@@ -107,6 +109,16 @@
       notify.fail(e);
     }
   }
+  const sort = sorting('users');
+  const sorted = $derived(
+    sort.apply(users, {
+      name: (r) => r.username,
+      role: (r) => r.role,
+      status: (r) => Number(!r.isActive),
+      seen: (r) => r.lastLoginAt || r.lastSeenAt,
+      created: (r) => r.createdAt,
+    }),
+  );
 </script>
 
 <div class="toolbar">
@@ -117,10 +129,18 @@
 <div class="table-wrap">
   <table class="data">
     <thead>
-      <tr><th>Username</th><th>Role</th><th>Status</th><th>Last seen</th><th>Created</th><th><span class="sr">Actions</span></th></tr>
+      <tr>
+        <th aria-sort={sort.aria('name')}><SortButton {sort} key="name" label="Username" /></th><th aria-sort={sort.aria('role')}>
+          <SortButton {sort} key="role" label="Role" />
+        </th><th aria-sort={sort.aria('status')}><SortButton {sort} key="status" label="Status" /></th><th aria-sort={sort.aria('seen')}>
+          <SortButton {sort} key="seen" label="Last seen" />
+        </th><th aria-sort={sort.aria('created')}><SortButton {sort} key="created" label="Created" /></th><th>
+          <span class="sr">Actions</span>
+        </th>
+      </tr>
     </thead>
     <tbody>
-      {#each users as u (u.id)}
+      {#each sorted as u (u.id)}
         {const seen = $derived(u.lastLoginAt || u.lastSeenAt)}
         <tr>
           <td>

@@ -108,7 +108,7 @@
       : totpActive
         ? 'Disable the authenticator app to use email codes'
         : !profile.emailMfaAvailable
-          ? 'Needs email notifications, which an admin turns on in Admin'
+          ? 'This server did not configure this setting'
           : !profile.email
             ? 'Save an email address first'
             : `Codes are sent to ${profile.email}`,

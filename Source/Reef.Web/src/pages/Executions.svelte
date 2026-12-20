@@ -5,6 +5,8 @@
   import Page from '../components/Page.svelte';
   import Pager from '../components/Pager.svelte';
   import Sheet from '../components/Sheet.svelte';
+  import SortButton from '../components/SortButton.svelte';
+  import { sorting } from '../lib/sorting.svelte';
   import StatusMark from '../components/StatusMark.svelte';
   import { api } from '../lib/api';
   import { formatDateTime, formatDuration, formatRelative } from '../lib/format';
@@ -22,12 +24,13 @@
   import type { WorkflowExecution } from '../models/WorkflowExecution';
 
   const paging = urlPaging(25);
+  const sort = sorting('executions');
   const detailId = $derived(match('/executions/:id', route.path)?.id ?? null);
   const workflowFilter = $derived(route.query.get('workflow') ?? '');
   const statusFilter = $derived(route.query.get('status') ?? '');
 
   const runsUrl = () =>
-    `/api/workflow-executions?${queryString({ page: paging.page, pageSize: paging.size, workflowId: workflowFilter, status: statusFilter })}`;
+    `/api/workflow-executions?${queryString({ page: paging.page, pageSize: paging.size, workflowId: workflowFilter, status: statusFilter, ...sort.query })}`;
   const seed = peek<PagedResult<WorkflowExecution>>(runsUrl());
 
   let workflows = $state<Workflow[]>(peek('/api/workflows') ?? []);
@@ -69,6 +72,7 @@
   $effect(() => {
     void paging.page;
     void paging.size;
+    void sort.query;
     void workflowFilter;
     void statusFilter;
     load();
@@ -112,7 +116,7 @@
       if (started) navigate(`/executions/${started.id}`);
       await load();
     } catch (e) {
-      notify.fail(e, 'rerun');
+      notify.fail(e, `run-${detailWorkflow.id}`);
     } finally {
       rerunning = false;
     }
@@ -142,7 +146,21 @@
     <div class="table-wrap">
       <table class="data">
         <thead>
-          <tr><th>Workflow</th><th>Trigger</th><th>Status</th><th class="secondary">Reason</th><th>Started</th><th>Duration</th></tr>
+          <tr>
+            <th aria-sort={sort.aria('workflow')}>
+              <SortButton {sort} key="workflow" label="Workflow" onsort={() => (paging.page = 1)} />
+            </th><th aria-sort={sort.aria('trigger')}>
+              <SortButton {sort} key="trigger" label="Trigger" onsort={() => (paging.page = 1)} />
+            </th><th aria-sort={sort.aria('status')}>
+              <SortButton {sort} key="status" label="Status" onsort={() => (paging.page = 1)} />
+            </th><th class="secondary" aria-sort={sort.aria('reason')}>
+              <SortButton {sort} key="reason" label="Reason" onsort={() => (paging.page = 1)} />
+            </th><th aria-sort={sort.aria('started')}>
+              <SortButton {sort} key="started" label="Started" onsort={() => (paging.page = 1)} />
+            </th><th aria-sort={sort.aria('duration')}>
+              <SortButton {sort} key="duration" label="Duration" onsort={() => (paging.page = 1)} />
+            </th>
+          </tr>
         </thead>
         <tbody>
           {#each runs as run (run.id)}

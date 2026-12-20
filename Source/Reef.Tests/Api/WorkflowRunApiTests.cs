@@ -156,6 +156,40 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
     }
 
     [Fact]
+    public async Task RunningStepIsVisibleBeforeItEnds()
+    {
+        var (client, _, _) = await SetupAsync();
+        var called = new TaskCompletionSource();
+        var release = new TaskCompletionSource();
+        var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var server = Task.Run(async () =>
+        {
+            using var socket = await listener.AcceptTcpClientAsync(_ct);
+            called.SetResult();
+            await release.Task.WaitAsync(_ct);
+            await socket.GetStream().WriteAsync("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]"u8.ToArray(), _ct);
+        }, _ct);
+        var id = await CreateAsync(client,
+            [Node("start", "manual"), Node("slow", "fetch", new JsonObject { ["From"] = "Http", ["Settings"] = new JsonObject { ["url"] = $"http://127.0.0.1:{port}/" } })],
+            [Edge("start", "slow")]);
+
+        var ending = RunAgainAsync(client, id);
+        await called.Task.WaitAsync(TimeSpan.FromSeconds(20), _ct);
+        var latest = (await client.GetFromJsonAsync<JsonArray>("/api/workflow-executions/latest", _ct))!.Single(r => r!["workflowId"]!.GetValue<string>() == id)!;
+        latest["status"]!.GetValue<string>().Should().Be("Running");
+        var live = await client.GetFromJsonAsync<JsonObject>($"/api/workflow-executions/{latest["id"]}", _ct);
+        NodeRun(live!, "start")["status"]!.GetValue<string>().Should().Be("Success");
+        NodeRun(live!, "slow")["status"]!.GetValue<string>().Should().Be("Running");
+
+        release.SetResult();
+        NodeRun(await ending, "slow")["status"]!.GetValue<string>().Should().NotBe("Running");
+        await server;
+        listener.Stop();
+    }
+
+    [Fact]
     public async Task FailedNodeFailsRunAndStopsDownstreamNodes()
     {
         var (client, connectionId, destinationId) = await SetupAsync();

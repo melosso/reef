@@ -3,12 +3,14 @@
   import { tooltip } from '../lib/tooltip';
   import { route } from '../lib/router.svelte';
   import OverviewStats from './OverviewStats.svelte';
+  import StatusMark from './StatusMark.svelte';
 
   interface Crumb {
     label: string;
     href?: string;
     value?: string;
     renaming?: boolean;
+    running?: boolean;
     onrename?: (name: string) => void;
   }
 
@@ -94,6 +96,9 @@
               </h1>
             {:else if i === crumbs.length - 1}<h1 class="title"><span class="current" aria-current="page">{crumb.label}</span></h1>
             {:else}<span class="current">{crumb.label}</span>{/if}
+            {#if crumb.running}<span class="running" role="img" aria-label="Running" {@attach tooltip(() => 'Running')}>
+                <StatusMark kind="run" />
+              </span>{/if}
           {/each}
         </nav>
         {#if status}<div class="status">{@render status()}</div>{/if}
@@ -168,6 +173,9 @@
     display: flex;
     min-width: 0;
     font-size: 16px;
+  }
+  .running {
+    flex: none;
   }
   .rename {
     font: inherit;

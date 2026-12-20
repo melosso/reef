@@ -148,9 +148,7 @@ public partial class Program
             var port = builder.Configuration.GetValue<int>("Reef:ListenPort", 8085);
             var localhostOnly = builder.Configuration.GetValue<bool>("Reef:LocalhostOnly", false);
 
-            if (demo is not null)
-                builder.WebHost.UseUrls($"http://localhost:{port}");
-            else if (!builder.Environment.IsDevelopment())
+            if (demo is not null || !builder.Environment.IsDevelopment())
             {
                 if (IsPortInUse(port))
                 {
@@ -159,7 +157,7 @@ public partial class Program
                     Environment.Exit(1);
                 }
 
-                var host = localhostOnly ? "127.0.0.1" : "*";
+                var host = demo is not null ? "localhost" : localhostOnly ? "127.0.0.1" : "*";
                 builder.WebHost.UseUrls($"http://{host}:{port}");
             }
 

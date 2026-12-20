@@ -21,7 +21,7 @@
   import type { WorkflowNodeDefinition } from '../models/WorkflowNodeDefinition';
   import InspectorGrip from './InspectorGrip.svelte';
   import ItemsTable from './ItemsTable.svelte';
-  import { lastPass, outputsOf, samples } from './graph';
+  import { lastPass, outputsOf, samples, stepKind } from './graph';
 
   let {
     workflow,
@@ -355,7 +355,7 @@
     <div class="testbar">
       {#if latest && !test}
         <span class={['muted run', { stale }]} {@attach tooltip(() => (stale ? 'From the run before your changes' : latest.status))}>
-          <StatusMark kind={latest.status === 'Failed' ? 'err' : latest.status === 'Skipped' ? 'off' : 'ok'} />{runLine}
+          <StatusMark kind={stepKind(latest.status)} />{runLine}
         </span>
       {:else}<span></span>{/if}
       {#if def.inputs.length}

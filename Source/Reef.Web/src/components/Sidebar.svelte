@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { flip } from 'svelte/animate';
+  import { quintOut } from 'svelte/easing';
   import { ArrowLeft, PanelLeftClose, PanelLeftOpen, Plus, Search, SlidersHorizontal } from '@lucide/svelte';
   import { openCommandBar } from '../lib/command.svelte';
   import { navigate, route } from '../lib/router.svelte';
@@ -7,6 +9,8 @@
   import { adminHref, adminSections } from '../lib/adminSections';
   import { jobsItem, navItems } from '../lib/nav';
   import { recent } from '../lib/recent.svelte';
+  import { isRunning, refreshRuns, runs } from '../lib/runs.svelte';
+  import { statusKind } from '../lib/status';
   import { listWorkflows } from '../lib/workflows';
   import { isAdmin } from '../lib/session.svelte';
   import { tooltip } from '../lib/tooltip';
@@ -36,7 +40,17 @@
     };
   });
 
+  $effect(() => {
+    const update = () => document.hidden || refreshRuns().catch(() => {});
+    update();
+    const timer = setInterval(update, 5000);
+    return () => clearInterval(timer);
+  });
+
+  const recentKind = (id: string) => (isRunning(id) ? 'run' : runs.latest[id] && statusKind(runs.latest[id].status));
+
   const narrow = window.matchMedia('(max-width: 1023px)');
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)');
   const medium = window.matchMedia('(max-width: 1199px)');
   let width = $state(narrow.matches ? 0 : medium.matches ? 1 : 2);
   $effect(() => {
@@ -148,8 +162,12 @@
       <div class="recent">
         <h2>Recent</h2>
         {#each recent.items as item (item.id)}
-          <a href="/workflows/{item.id}" aria-current={route.path === `/workflows/${item.id}` ? 'page' : undefined}>
-            <span class="mark"><StatusMark kind={item.status ?? 'idle'} /></span>
+          <a
+            animate:flip={{ duration: still.matches ? 0 : 240, easing: quintOut }}
+            href="/workflows/{item.id}"
+            aria-current={route.path === `/workflows/${item.id}` ? 'page' : undefined}
+          >
+            <span class="mark"><StatusMark kind={recentKind(item.id) ?? item.status ?? 'idle'} /></span>
             <span class="label">{item.name}</span>
           </a>
         {/each}

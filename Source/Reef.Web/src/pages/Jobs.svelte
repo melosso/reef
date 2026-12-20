@@ -4,6 +4,8 @@
   import { CircleCheck, Copy, History, Pencil, Play, Plus, RotateCcw, Trash2, TriangleAlert, X } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
   import Sheet from '../components/Sheet.svelte';
+  import SortButton from '../components/SortButton.svelte';
+  import { sorting } from '../lib/sorting.svelte';
   import StatusMark from '../components/StatusMark.svelte';
   import type { StatusKind } from '../components/StatusMark.svelte';
   import { api } from '../lib/api';
@@ -409,6 +411,16 @@
     revealed = url;
     copyText(url);
   }
+  const sort = sorting('jobs');
+  const sorted = $derived(
+    sort.apply(visible, {
+      name: (r) => r.name,
+      schedule,
+      status: (r) => STATUS[num(r.status, STATUS_NAMES)]?.[0],
+      health: (r) => health(r).label,
+      runs: (r) => r.lastRunTime,
+    }),
+  );
 </script>
 
 <Page crumbs={[{ label: 'Jobs' }]} wide>
@@ -460,13 +472,22 @@
       <table class="data">
         <thead>
           <tr>
-            <th>Job</th><th class="schedule">Schedule</th><th>Status</th><th>Health</th><th>Runs</th><th>
+            <th aria-sort={sort.aria('name')}><SortButton {sort} key="name" label="Job" /></th><th
+              class="schedule"
+              aria-sort={sort.aria('schedule')}
+            >
+              <SortButton {sort} key="schedule" label="Schedule" />
+            </th><th aria-sort={sort.aria('status')}><SortButton {sort} key="status" label="Status" /></th><th
+              aria-sort={sort.aria('health')}
+            >
+              <SortButton {sort} key="health" label="Health" />
+            </th><th aria-sort={sort.aria('runs')}><SortButton {sort} key="runs" label="Runs" /></th><th>
               <span class="sr">Actions</span>
             </th>
           </tr>
         </thead>
         <tbody>
-          {#each visible as j (j.id)}
+          {#each sorted as j (j.id)}
             {const h = $derived(health(j))}
             {const s = $derived(STATUS[num(j.status, STATUS_NAMES)] ?? ['Unknown', 'idle'])}
             <tr

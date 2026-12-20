@@ -16,8 +16,11 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
     public async Task<WorkflowExecution> RunAsync(int workflowId, string? triggerNodeId, WorkflowItems? triggerItems = null, CancellationToken ct = default)
     {
         var workflow = await workflows.GetAsync(workflowId, ct) ?? throw new KeyNotFoundException("Workflow not found");
-        var trigger = workflow.Nodes.FirstOrDefault(n => triggerNodeId is null ? n.Type == "manual" : n.Id == triggerNodeId)
-            ?? throw new KeyNotFoundException(triggerNodeId is null ? "Workflow has no manual trigger" : $"Trigger '{triggerNodeId}' not found");
+        // Without a manual trigger a run by hand starts at the schedule, a webhook needs its request
+        var trigger = (triggerNodeId is null
+                ? workflow.Nodes.FirstOrDefault(n => n.Type == "manual") ?? workflow.Nodes.FirstOrDefault(n => n.Type == "schedule" && !n.Disabled)
+                : workflow.Nodes.FirstOrDefault(n => n.Id == triggerNodeId))
+            ?? throw new KeyNotFoundException(triggerNodeId is null ? "Add a manual trigger to run this workflow by hand" : $"Trigger '{triggerNodeId}' not found");
         if (WorkflowNodeCatalog.Catalog.Find(trigger.Type)?.Group != WorkflowNodeGroups.Triggers)
             throw new InvalidOperationException($"Node '{trigger.Id}' is not a trigger");
         if (trigger.Disabled)
@@ -131,6 +134,8 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                     Scope = new ExpressionScope(workflow, run.Id, latest, pass),
                     State = states.TryGetValue(node.Id, out var kept) ? kept : states[node.Id] = new()
                 };
+                // saved before the step runs so the canvas can follow it
+                await runs.SaveNodeAsync(record);
                 Dictionary<string, WorkflowItems> outputs;
                 try
                 {
@@ -174,7 +179,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 {
                     record.CompletedAt = DateTime.UtcNow;
                     run.Nodes.Add(record);
-                    await runs.SaveNodeAsync(record);
+                    await runs.UpdateNodeAsync(record);
                 }
                 if (run.Status == WorkflowRunStatus.Failed || paused is not null)
                     break;

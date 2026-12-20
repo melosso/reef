@@ -747,7 +747,9 @@ public static class AdminEndpoints
         [FromQuery] string? action = null,
         [FromQuery] string? username = null,
         [FromQuery] DateTime? startDate = null,
-        [FromQuery] DateTime? endDate = null)
+        [FromQuery] DateTime? endDate = null,
+        [FromQuery] string? sort = null,
+        [FromQuery] bool descending = false)
     {
         try
         {
@@ -766,7 +768,7 @@ public static class AdminEndpoints
             }
 
             var (logs, totalCount, entityTypes, actions) = await service.GetAuditLogsAsync(
-                page, pageSize, entityType, action, username, startDate, endDate);
+                page, pageSize, entityType, action, username, startDate, endDate, sort, descending);
 
             var totalPages = (int)Math.Ceiling(totalCount / (double)pageSize);
 

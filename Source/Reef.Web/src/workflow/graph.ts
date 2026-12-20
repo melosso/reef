@@ -1,3 +1,4 @@
+import type { StatusKind } from '../components/StatusMark.svelte';
 import { textOf } from '../editor/config';
 import type { ItemsSample } from '../models/ItemsSample';
 import type { NodeRun } from '../models/NodeRun';
@@ -74,6 +75,9 @@ export function samples(run: NodeRun | undefined, side: 'input' | 'output' = 'ou
     return {};
   }
 }
+
+export const stepKind = (status: string): StatusKind =>
+  status === 'Failed' ? 'err' : status === 'Skipped' ? 'off' : status === 'Running' ? 'run' : 'ok';
 
 export function lastPass(runs: NodeRun[], nodeId: string): NodeRun | undefined {
   return runs.filter((r) => r.nodeId === nodeId).at(-1);

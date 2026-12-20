@@ -20,6 +20,7 @@
   import { copyText, notify } from '../lib/notify';
   import { match, navigate, route, setLeaveGuard, setQuery } from '../lib/router.svelte';
   import { remember } from '../lib/recent.svelte';
+  import { isRunning, refreshRuns, runs, trackRun } from '../lib/runs.svelte';
   import { runOutcome } from '../lib/runOutcome';
   import { tooltip } from '../lib/tooltip';
   import { runWorkflow } from '../lib/workflows';
@@ -40,6 +41,7 @@
   import ActiveSwitch from '../workflow/ActiveSwitch.svelte';
   import NodeInspector from '../workflow/NodeInspector.svelte';
   import { fitInspector, loadInspectorWidth, saveInspectorWidth } from '../workflow/inspectorWidth';
+  import TriggerSwitches from '../workflow/TriggerSwitches.svelte';
   import WorkflowEdgeLine from '../workflow/WorkflowEdgeLine.svelte';
   import WorkflowNodeCard from '../workflow/WorkflowNodeCard.svelte';
   import WorkflowToolbar from '../workflow/WorkflowToolbar.svelte';
@@ -47,7 +49,7 @@
   import RunLogs from '../workflow/RunLogs.svelte';
   import StickyNote from '../workflow/StickyNote.svelte';
   import { clipOf, pasteClip, readClip } from '../workflow/clipboard';
-  import { History, lastPass, nextId, outputsOf, PALETTE_ID, samples, stepTitle, tidy } from '../workflow/graph';
+  import { History, lastPass, nextId, outputsOf, PALETTE_ID, samples, stepKind, stepTitle, tidy } from '../workflow/graph';
 
   const params = $derived(match('/workflows/:id', route.path) ?? {});
   const isNew = $derived(params.id === 'new');
@@ -194,6 +196,45 @@
     if (untrack(() => doc?.id)) untrack(loadRun).then(() => revision++);
   });
 
+  const FOLLOW_MS = 500;
+  const live = $derived(!!doc?.id && isRunning(doc.id));
+  const progress = (r: WorkflowExecution | null) => r && [r.id, r.status, ...r.nodes.map((n) => n.id + n.status)].join();
+  let followed = false;
+
+  async function follow() {
+    const id = doc?.id;
+    if (!id) return;
+    await refreshRuns();
+    const latest = runs.latest[id];
+    if (!latest || (pinnedRun && pinnedRun !== latest.id)) return;
+    const next = await api.get<WorkflowExecution>(`/api/workflow-executions/${latest.id}`);
+    // a slow answer never puts an ended run back to running
+    if (doc?.id !== id || (run?.id === next.id && run.completedAt && !next.completedAt)) return;
+    if (progress(next) !== progress(run)) run = next;
+  }
+
+  $effect(() => {
+    if (!live) {
+      if (followed) untrack(follow).catch(() => {});
+      followed = false;
+      return;
+    }
+    followed = true;
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    const tick = () =>
+      follow()
+        .catch(() => {})
+        .finally(() => {
+          if (!stopped) timer = setTimeout(tick, FOLLOW_MS);
+        });
+    untrack(tick);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  });
+
   async function showLatest() {
     setQuery('run', null);
     await loadRun();
@@ -277,14 +318,14 @@
           outputs: def ? outputsOf(def, n.config) : [],
           invalid: invalid.has(n.id) || !def,
           trigger: def?.group === 'Triggers',
-          status: pass ? (pass.status === 'Failed' ? 'err' : pass.status === 'Skipped' ? 'off' : 'ok') : null,
+          status: pass ? stepKind(pass.status) : null,
           result: pass
             ? pass.status === 'Failed'
               ? (pass.errorMessage ?? 'Failed').split('\n')[0]
               : def?.group === 'Triggers'
                 ? ''
-                : pass.status === 'Skipped'
-                  ? 'Skipped'
+                : pass.status === 'Skipped' || pass.status === 'Running'
+                  ? pass.status
                   : `${pass.rowCount} ${pass.rowCount === 1 ? 'row' : 'rows'}${count > 1 ? `, ${count} passes` : ''}`
             : '',
           error: pass?.errorMessage ?? null,
@@ -309,6 +350,7 @@
     edges = doc.edges.map((e) => ({
       id: edgeId(e),
       type: 'line',
+      animated: !!run && lastPass(run.nodes, e.to)?.status === 'Running',
       source: e.from,
       sourceHandle: e.fromPort,
       target: e.to,
@@ -327,8 +369,9 @@
 
   async function retryRun() {
     if (!run) return;
+    const id = run.id;
     try {
-      const next = await api.post<WorkflowExecution>(`/api/workflow-executions/${run.id}/retry`);
+      const next = await trackRun(run.workflowId, () => api.post<WorkflowExecution>(`/api/workflow-executions/${id}/retry`));
       runsReload++;
       setQuery('run', next.id);
     } catch (e) {
@@ -573,7 +616,7 @@
       if (failed) select(failed.nodeId);
       revision++;
     } catch (e) {
-      notify.fail(e, 'workflow-run');
+      notify.fail(e, `run-${doc.id}`);
     } finally {
       running = false;
     }
@@ -851,6 +894,7 @@
       label: name,
       value: doc?.name ?? '',
       renaming: isNew,
+      running: live,
       onrename: doc
         ? (value) => {
             doc!.name = value;
@@ -882,6 +926,14 @@
         <Settings2 size={15} />
       </button>
       <div id="wf-settings" popover bind:this={settings} class="popover">
+        <TriggerSwitches
+          workflow={doc}
+          label={(type) => definition(type)?.label ?? type}
+          onchange={(id, disabled) => {
+            doc!.nodes.find((n) => n.id === id)!.disabled = disabled;
+            changed();
+          }}
+        />
         <label for="wf-passes" {@attach tooltip(() => 'Stops a run when one step runs more often than this, to end loops without an exit')}>
           Pass limit per step
         </label>
@@ -904,9 +956,7 @@
       aria-busy={saving}
       disabled={!dirty || saving}
       {@attach tooltip(() =>
-        connection.state === 'offline'
-          ? 'Unable to reach automation service. Changes will be saved locally until it is back online.'
-          : 'Ctrl S',
+        connection.state === 'offline' ? 'Unable to reach backend. Changes will be saved locally until it is back online.' : 'Ctrl S',
       )}
       onclick={save}
     >
@@ -1252,6 +1302,11 @@
     font-size: 24px;
     font-weight: 600;
     color: var(--ink);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .canvas :global(.svelte-flow__edge.animated path) {
+      animation: none;
+    }
   }
   .canvas :global(.svelte-flow__node.selected .card),
   .canvas :global(.svelte-flow__node:focus-visible) {

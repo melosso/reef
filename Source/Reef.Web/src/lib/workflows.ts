@@ -3,6 +3,8 @@ import { confirm } from './confirm.svelte';
 import { notify } from './notify';
 import { reconcileRecent } from './recent.svelte';
 import { navigate } from './router.svelte';
+import { runDuration } from './runDuration';
+import { trackRun } from './runs.svelte';
 import type { Workflow } from '../models/Workflow';
 import type { WorkflowRevision } from '../models/WorkflowRevision';
 import type { WorkflowExecution } from '../models/WorkflowExecution';
@@ -40,13 +42,16 @@ export async function runWorkflow(workflow: Workflow): Promise<WorkflowExecution
     }))
   )
     return null;
-  const run = await api.post<WorkflowExecution>(`/api/workflows/${workflow.id}/run`);
+  const key = `run-${workflow.id}`;
+  notify.info(`${workflow.name} queued`, { key });
+  const run = await trackRun(workflow.id!, () => api.post<WorkflowExecution>(`/api/workflows/${workflow.id}/run`));
   const editor = `/workflows/${workflow.id}`;
   if (run.status === 'Failed')
     notify.error(`${workflow.name}: ${run.errorMessage ?? 'Run failed'}`, {
-      key: `run-${workflow.id}`,
+      key,
       action: location.pathname === editor ? undefined : { label: 'Open', onClick: () => navigate(`${editor}?run=${run.id}`) },
     });
-  else notify.success(`${workflow.name} ran`, { key: `run-${workflow.id}` });
+  else if (run.status === 'Waiting') notify.info(`${workflow.name} waits for a decision in the Inbox`, { key });
+  else notify.success(`${workflow.name} ran completed in ${runDuration(run)}`, { key });
   return run;
 }

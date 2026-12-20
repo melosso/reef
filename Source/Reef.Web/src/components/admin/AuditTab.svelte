@@ -1,4 +1,6 @@
 <script lang="ts">
+  import SortButton from '../SortButton.svelte';
+  import { sorting } from '../../lib/sorting.svelte';
   import { RefreshCw } from '@lucide/svelte';
   import Pager from '../Pager.svelte';
   import { adminLog } from '../../lib/adminLog.svelte';
@@ -8,6 +10,7 @@
   import { formatMoment } from '../../lib/format';
 
   const paging = urlPaging(50);
+  const sort = sorting('audit');
   let entityType = $state('');
   let action = $state('');
   let username = $state('');
@@ -19,6 +22,7 @@
       entityType,
       action,
       username,
+      ...sort.query,
     }),
   );
   const result = $derived(audit.page);
@@ -57,7 +61,19 @@
 </div>
 <div class="table-wrap">
   <table class="data" aria-label="Audit log" aria-busy={audit.busy}>
-    <thead><tr><th>Time</th><th>Action</th><th>Entity</th><th>Performed by</th><th>Changes</th></tr></thead>
+    <thead>
+      <tr>
+        <th aria-sort={sort.aria('time')}><SortButton {sort} key="time" label="Time" onsort={() => (paging.page = 1)} /></th><th
+          aria-sort={sort.aria('action')}
+        >
+          <SortButton {sort} key="action" label="Action" onsort={() => (paging.page = 1)} />
+        </th><th aria-sort={sort.aria('entity')}><SortButton {sort} key="entity" label="Entity" onsort={() => (paging.page = 1)} /></th><th
+          aria-sort={sort.aria('user')}
+        >
+          <SortButton {sort} key="user" label="Performed by" onsort={() => (paging.page = 1)} />
+        </th><th aria-sort={sort.aria('changes')}><SortButton {sort} key="changes" label="Changes" onsort={() => (paging.page = 1)} /></th>
+      </tr>
+    </thead>
     <tbody>
       {#each entries as entry (entry.id)}
         <tr>

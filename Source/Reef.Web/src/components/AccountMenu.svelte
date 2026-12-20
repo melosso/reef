@@ -34,7 +34,9 @@
 
 <button type="button" class={['account', { rail }]} popovertarget="account-menu" aria-label="Account menu">
   <span class="avatar" aria-hidden="true">{initials}</span>
-  {#if !rail}<span class="name">{displayName()}</span><ChevronsUpDown size={14} strokeWidth={1.75} />{/if}
+  {#if !rail}
+    <span class="name">{displayName()}</span><ChevronsUpDown size={14} strokeWidth={1.75} />
+  {/if}
 </button>
 <div id="account-menu" popover bind:this={menu} class="menu" {ontoggle}>
   <div class="who">

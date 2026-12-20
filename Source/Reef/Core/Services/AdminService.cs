@@ -1,3 +1,4 @@
+using Reef.Core.Database;
 // Source/Reef/Core/Services/AdminService.cs
 // Service for system administration, metrics, and user management
 
@@ -137,6 +138,11 @@ public class AdminService
         }
     }
 
+    private static readonly Dictionary<string, string> AuditSortColumns = new()
+    {
+        ["time"] = "al.Timestamp", ["action"] = "al.Action", ["entity"] = "(al.EntityType || ' ' || COALESCE(w.Name, ''))", ["user"] = "al.PerformedBy", ["changes"] = "al.Changes"
+    };
+
     /// <summary>
     /// Get audit logs with optional filtering and pagination
     /// </summary>
@@ -147,7 +153,9 @@ public class AdminService
         string? action = null,
         string? username = null,
         DateTime? startDate = null,
-        DateTime? endDate = null)
+        DateTime? endDate = null,
+        string? sort = null,
+        bool descending = false)
     {
         try
         {
@@ -201,7 +209,7 @@ public class AdminService
                 FROM AuditLog al
                 LEFT JOIN Workflows w ON al.EntityType = 'Workflow' AND al.EntityId = w.Id
                 {whereClause}
-                ORDER BY al.Timestamp DESC, al.Id DESC LIMIT @PageSize OFFSET @Offset";
+                {SortClause.Build(sort, descending, AuditSortColumns, "al.Timestamp DESC, al.Id DESC")} LIMIT @PageSize OFFSET @Offset";
             parameters.Add("PageSize", pageSize);
             parameters.Add("Offset", offset);
 

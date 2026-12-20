@@ -1,6 +1,8 @@
 <script lang="ts">
   import { unsavedChanges } from '../../lib/unsavedChanges.svelte';
   import { Copy, Plus, Trash2 } from '@lucide/svelte';
+  import SortButton from '../SortButton.svelte';
+  import { sorting } from '../../lib/sorting.svelte';
   import StatusMark from '../StatusMark.svelte';
   import { api } from '../../lib/api';
   import type { ApiKey } from '../../models/ApiKey';
@@ -78,6 +80,16 @@
   }
 
   const expired = (k: ApiKey) => !!k.expiresAt && (parseDate(k.expiresAt)?.getTime() ?? Infinity) < Date.now();
+  const sort = sorting('api-keys');
+  const sorted = $derived(
+    sort.apply(keys, {
+      name: (r) => r.name,
+      status: (r) => (expired(r) ? 'Expired' : r.isActive === false ? 'Off' : 'Active'),
+      created: (r) => r.createdAt,
+      expires: (r) => r.expiresAt,
+      used: (r) => r.lastUsedAt,
+    }),
+  );
 </script>
 
 <div class="toolbar">
@@ -88,10 +100,20 @@
 <div class="table-wrap">
   <table class="data">
     <thead>
-      <tr><th>Name</th><th>Status</th><th>Created</th><th>Expires</th><th>Last used</th><th><span class="sr">Actions</span></th></tr>
+      <tr>
+        <th aria-sort={sort.aria('name')}><SortButton {sort} key="name" label="Name" /></th><th aria-sort={sort.aria('status')}>
+          <SortButton {sort} key="status" label="Status" />
+        </th><th aria-sort={sort.aria('created')}><SortButton {sort} key="created" label="Created" /></th><th
+          aria-sort={sort.aria('expires')}
+        >
+          <SortButton {sort} key="expires" label="Expires" />
+        </th><th aria-sort={sort.aria('used')}><SortButton {sort} key="used" label="Last used" /></th><th>
+          <span class="sr">Actions</span>
+        </th>
+      </tr>
     </thead>
     <tbody>
-      {#each keys as k (k.id)}
+      {#each sorted as k (k.id)}
         <tr>
           <td class="strong">{k.name}</td>
           <td>

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import SortButton from '../SortButton.svelte';
+  import { sorting } from '../../lib/sorting.svelte';
   import StatusMark from '../StatusMark.svelte';
   import { api } from '../../lib/api';
   import type { Interpreter } from '../../models/Interpreter';
@@ -30,14 +32,30 @@
       busy = null;
     }
   }
+  const sort = sorting('interpreters');
+  const sorted = $derived(
+    sort.apply(list, {
+      name: (r) => r.displayName ?? r.name,
+      status: (r) => Number(!r.available),
+      details: (r) => (r.available ? r.output : r.error),
+    }),
+  );
 </script>
 
 <p class="muted">Interpreters run pre-processing and post-processing scripts on this host.</p>
 <div class="table-wrap">
   <table class="data">
-    <thead><tr><th>Interpreter</th><th>Status</th><th>Details</th><th><span class="sr">Actions</span></th></tr></thead>
+    <thead>
+      <tr>
+        <th aria-sort={sort.aria('name')}><SortButton {sort} key="name" label="Interpreter" /></th><th aria-sort={sort.aria('status')}>
+          <SortButton {sort} key="status" label="Status" />
+        </th><th aria-sort={sort.aria('details')}><SortButton {sort} key="details" label="Details" /></th><th>
+          <span class="sr">Actions</span>
+        </th>
+      </tr>
+    </thead>
     <tbody>
-      {#each list as i (i.name)}
+      {#each sorted as i (i.name)}
         <tr>
           <td class="strong">{i.displayName ?? i.name}</td>
           <td><StatusMark kind={i.available ? 'ok' : 'off'} label={i.available ? 'Available' : 'Not available'} /></td>

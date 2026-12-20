@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../src/lib/api';
 import { pending, settle } from '../src/lib/confirm.svelte';
+import { notify } from '../src/lib/notify';
 import { runWorkflow } from '../src/lib/workflows';
 import type { Workflow } from '../src/models/Workflow';
 
@@ -47,5 +48,22 @@ describe('runWorkflow', () => {
 
     expect(pending.request).toBeNull();
     expect(post).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['Success', '2026-01-01T10:00:00Z', 'Invoices ran completed in 0ms'],
+    ['Success', '2026-01-01T10:00:01.210Z', 'Invoices ran completed in 1.21s'],
+    ['Waiting', null, 'Invoices waits for a decision in the Inbox'],
+  ])('says the run is queued, then how it ended: %s %s', async (status, completedAt, message) => {
+    vi.spyOn(api, 'post').mockResolvedValue({ status, startedAt: '2026-01-01T10:00:00Z', completedAt });
+    const info = vi.spyOn(notify, 'info');
+    const success = vi.spyOn(notify, 'success');
+
+    const run = runWorkflow(workflow(null));
+    expect(info).toHaveBeenLastCalledWith('Invoices queued', expect.anything());
+    expect(success).not.toHaveBeenCalled();
+    await run;
+
+    expect((status === 'Waiting' ? info : success).mock.lastCall?.[0]).toBe(message);
   });
 });

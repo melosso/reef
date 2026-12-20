@@ -43,6 +43,7 @@
       selected,
       invalid: card.invalid,
       failed: card.status === 'err' && !card.stale,
+      running: card.status === 'run',
       trigger: card.trigger,
       named: card.named,
       off: card.disabled,
@@ -138,6 +139,10 @@
     color: var(--ink);
     font-family: var(--font);
     cursor: pointer;
+    transition: border-color 200ms ease-out;
+  }
+  .card.running {
+    border-color: var(--accent);
   }
   .card.selected {
     border: 2px solid var(--accent);

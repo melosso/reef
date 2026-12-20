@@ -29,11 +29,12 @@ public static class WorkflowsEndpoints
         group.MapPost("/{id:ulid(Workflows)}/run", Run);
         group.MapPost("/{id:ulid(Workflows)}/nodes/{node}/test", Test);
         group.MapGet("/{id:ulid(Workflows)}/executions", (int id, [FromServices] WorkflowRunStore runs, CancellationToken ct) => runs.ListAsync(id, 50, ct));
-        app.MapGet("/api/workflow-executions", async ([FromQuery] int? workflowId, [FromQuery] string? status, [FromServices] WorkflowRunStore runs, CancellationToken ct, [FromQuery] int page = 1, [FromQuery] int pageSize = 25) =>
+        app.MapGet("/api/workflow-executions", async ([FromQuery] int? workflowId, [FromQuery] string? status, [FromServices] WorkflowRunStore runs, CancellationToken ct,
+            [FromQuery] int page = 1, [FromQuery] int pageSize = 25, [FromQuery] string? sort = null, [FromQuery] bool descending = false) =>
         {
             page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 200);
-            var (data, total) = await runs.PageAsync(page, pageSize, workflowId, string.IsNullOrWhiteSpace(status) ? null : status, ct);
+            var (data, total) = await runs.PageAsync(page, pageSize, workflowId, string.IsNullOrWhiteSpace(status) ? null : status, sort, descending, ct);
             return Results.Ok(new { data, totalCount = total, page, pageSize, totalPages = Math.Max(1, (total + pageSize - 1) / pageSize) });
         }).RequireAuthorization();
         app.MapGet("/api/workflow-executions/latest", (WorkflowRunStore runs, CancellationToken ct) => runs.LatestPerWorkflowAsync(ct)).RequireAuthorization();

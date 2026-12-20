@@ -1,11 +1,18 @@
 using Dapper;
 using Microsoft.Data.Sqlite;
+using Reef.Core.Database;
 using Reef.Core.Workflows.Models;
 
 namespace Reef.Core.Workflows.Engine;
 
 public class WorkflowRunStore(DatabaseConfig config)
 {
+    private static readonly Dictionary<string, string> SortColumns = new()
+    {
+        ["workflow"] = "w.Name", ["trigger"] = "e.TriggerNodeId", ["status"] = "e.Status", ["reason"] = "e.ErrorMessage", ["started"] = "e.StartedAt",
+        ["duration"] = "(julianday(e.CompletedAt) - julianday(e.StartedAt))"
+    };
+
     public async Task<int> StartAsync(WorkflowExecution run, CancellationToken ct)
     {
         await using var db = new SqliteConnection(config.ConnectionString);
@@ -33,7 +40,7 @@ public class WorkflowRunStore(DatabaseConfig config)
     public async Task UpdateNodeAsync(NodeRun node)
     {
         await using var db = new SqliteConnection(config.ConnectionString);
-        await db.ExecuteAsync("UPDATE NodeRuns SET Status = @Status, CompletedAt = @CompletedAt, OutputSampleJson = @OutputSampleJson, ErrorMessage = @ErrorMessage WHERE Id = @Id", node);
+        await db.ExecuteAsync("UPDATE NodeRuns SET Status = @Status, CompletedAt = @CompletedAt, RowCount = @RowCount, OutputSampleJson = @OutputSampleJson, ErrorMessage = @ErrorMessage WHERE Id = @Id", node);
     }
 
     public async Task<DateTime?> LastStartedAsync(int workflowId, string triggerNodeId, CancellationToken ct)
@@ -59,14 +66,14 @@ public class WorkflowRunStore(DatabaseConfig config)
         return run;
     }
 
-    public async Task<(List<WorkflowExecution> Runs, int Total)> PageAsync(int page, int pageSize, int? workflowId, string? status, CancellationToken ct = default)
+    public async Task<(List<WorkflowExecution> Runs, int Total)> PageAsync(int page, int pageSize, int? workflowId, string? status, string? sort = null, bool descending = false, CancellationToken ct = default)
     {
         await using var db = new SqliteConnection(config.ConnectionString);
         var filter = new { workflowId, status, pageSize, offset = (page - 1) * pageSize };
         const string where = "WHERE (@workflowId IS NULL OR e.WorkflowId = @workflowId) AND (@status IS NULL OR e.Status = @status)";
         var total = await db.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) FROM WorkflowExecutions e {where}", filter, cancellationToken: ct));
         var runs = await db.QueryAsync<WorkflowExecution>(new CommandDefinition(
-            $"SELECT e.*, w.Name AS WorkflowName FROM WorkflowExecutions e LEFT JOIN Workflows w ON w.Id = e.WorkflowId {where} ORDER BY e.Id DESC LIMIT @pageSize OFFSET @offset", filter, cancellationToken: ct));
+            $"SELECT e.*, w.Name AS WorkflowName FROM WorkflowExecutions e LEFT JOIN Workflows w ON w.Id = e.WorkflowId {where} {SortClause.Build(sort, descending, SortColumns, "e.Id DESC")} LIMIT @pageSize OFFSET @offset", filter, cancellationToken: ct));
         return ([.. runs], total);
     }
 

@@ -65,3 +65,36 @@ it('offers only the activate actions that fit the selection and marks failed and
   await fireEvent.click(screen.getByRole('button', { name: 'Activate' }));
   await vi.waitFor(() => expect(saved).toEqual([['/api/workflows/draft/active', '{"active":true,"version":7}']]));
 });
+
+it('sorts by any column, keeps empty values last and remembers the order', async () => {
+  localStorage.clear();
+  await navigate('/workflows');
+  const step = { id: 's', type: 'manual', x: 0, y: 0, config: {} };
+  const workflows = [
+    { id: 'a', name: 'Orders', nodes: [step, step], active: true, updatedAt: null },
+    { id: 'b', name: 'Backup', nodes: [step], active: true, updatedAt: '2026-12-20T09:00:00Z' },
+    { id: 'c', name: 'Mail', nodes: [step, step, step], active: true, updatedAt: '2026-12-19T09:00:00Z' },
+  ];
+  vi.stubGlobal('fetch', async (url: string) =>
+    Response.json(url === '/api/workflows' ? workflows : url === '/api/workflow-executions/latest' ? [] : null),
+  );
+  const names = (root: HTMLElement) => [...root.querySelectorAll('td.strong')].map((cell) => cell.textContent);
+  const first = render(Workflows);
+  await screen.findByText('Mail');
+
+  await fireEvent.click(screen.getByRole('button', { name: 'Steps' }));
+  expect(names(first.container)).toEqual(['Backup', 'Orders', 'Mail']);
+  await fireEvent.click(screen.getByRole('button', { name: 'Updated' }));
+  expect(names(first.container)).toEqual(['Mail', 'Backup', 'Orders']);
+  await fireEvent.click(screen.getByRole('button', { name: 'Updated' }));
+  expect(names(first.container)).toEqual(['Backup', 'Mail', 'Orders']);
+  expect(screen.getByRole('columnheader', { name: 'Updated' }).getAttribute('aria-sort')).toBe('descending');
+  first.unmount();
+
+  const again = render(Workflows);
+  await screen.findByText('Mail');
+  expect(names(again.container)).toEqual(['Backup', 'Mail', 'Orders']);
+  await fireEvent.click(screen.getByRole('button', { name: 'Updated' }));
+  expect(names(again.container)).toEqual(['Orders', 'Backup', 'Mail']);
+  localStorage.clear();
+});

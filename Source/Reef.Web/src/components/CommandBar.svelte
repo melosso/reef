@@ -44,7 +44,7 @@
       label: `Run ${w.name}`,
       group: 'Run',
       icon: Play,
-      run: () => void runWorkflow(w).catch((e: unknown) => notify.fail(e)),
+      run: () => void runWorkflow(w).catch((e: unknown) => notify.fail(e, `run-${w.id}`)),
     })),
     { id: 'theme-light', label: 'Use light theme', group: 'Theme', icon: Sun, run: () => setTheme('light') },
     { id: 'theme-dark', label: 'Use dark theme', group: 'Theme', icon: Moon, run: () => setTheme('dark') },

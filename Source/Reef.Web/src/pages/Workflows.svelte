@@ -1,10 +1,12 @@
 <script lang="ts">
   import { peek } from '../lib/responseCache';
   import { overviewTabs } from '../lib/nav';
-  import { ChevronDown, ChevronUp, Play, Plus } from '@lucide/svelte';
+  import { Play, Plus } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
   import Pager from '../components/Pager.svelte';
   import { urlPaging } from '../lib/paging.svelte';
+  import SortButton from '../components/SortButton.svelte';
+  import { sorting } from '../lib/sorting.svelte';
   import StatusMark from '../components/StatusMark.svelte';
   import { api } from '../lib/api';
   import { confirm } from '../lib/confirm.svelte';
@@ -14,32 +16,27 @@
   import { tooltip } from '../lib/tooltip';
   import type { Workflow } from '../models/Workflow';
   import { forget } from '../lib/recent.svelte';
+  import { refreshRuns, runs } from '../lib/runs.svelte';
   import { statusKind, statusLabel } from '../lib/status';
-  import type { WorkflowExecution } from '../models/WorkflowExecution';
   import { listWorkflows, runWorkflow, setWorkflowActive, triggerHint } from '../lib/workflows';
 
   const TRIGGERS: Record<string, string> = { manual: 'Manual', schedule: 'Schedule', webhook: 'Webhook' };
 
   let workflows = $state<Workflow[]>(peek('/api/workflows') ?? []);
-  let lastRuns = $state<Record<string, WorkflowExecution>>(byWorkflow(peek('/api/workflow-executions/latest') ?? []));
+  const lastRuns = $derived(runs.latest);
   let loaded = $state(peek('/api/workflows') !== undefined);
   let search = $state('');
   let busy = $state<string | null>(null);
 
-  function byWorkflow(runs: WorkflowExecution[]): Record<string, WorkflowExecution> {
-    return Object.fromEntries(runs.map((r) => [r.workflowId, r]));
-  }
-
   async function load() {
-    const [list, latest] = await Promise.all([
+    const [list] = await Promise.all([
       listWorkflows().catch((e) => {
         notify.fail(e, 'workflows');
         return [];
       }),
-      api.get<WorkflowExecution[]>('/api/workflow-executions/latest').catch(() => []),
+      refreshRuns().catch(() => {}),
     ]);
     workflows = list;
-    lastRuns = byWorkflow(latest);
     loaded = true;
   }
 
@@ -86,18 +83,20 @@
   }
 
   let statusFilter = $state(route.query.get('last') ?? '');
-  let sort = $state<{ key: 'name' | 'run'; dir: 1 | -1 } | null>(null);
+  const sort = sorting('workflows');
   const lastStatus = (w: Workflow) => lastRuns[w.id!]?.status ?? 'Never';
   const visible = $derived.by(() => {
     const term = search.trim().toLowerCase();
     const list = workflows.filter((w) => w.name.toLowerCase().includes(term) && (!statusFilter || lastStatus(w) === statusFilter));
-    if (!sort) return list;
-    const { key, dir } = sort;
-    const value = (w: Workflow) => (key === 'name' ? w.name.toLowerCase() : (lastRuns[w.id!]?.startedAt ?? ''));
-    return [...list].sort((a, b) => value(a).localeCompare(value(b)) * dir);
+    return sort.apply(list, {
+      name: (w) => w.name,
+      triggers: (w) => (triggers(w) === 'None' ? null : triggers(w)),
+      steps: (w) => w.nodes.length,
+      run: (w) => lastRuns[w.id!]?.startedAt,
+      updated: (w) => w.updatedAt,
+      status: (w) => Number(!w.active),
+    });
   });
-  const sortBy = (key: 'name' | 'run') => (sort = { key, dir: sort?.key === key && sort.dir === 1 ? -1 : 1 });
-  const ariaSort = (key: 'name' | 'run') => (sort?.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined);
   const paging = urlPaging(50);
   const pages = $derived(Math.max(1, Math.ceil(visible.length / paging.size)));
   const rows = $derived(visible.slice((Math.min(paging.page, pages) - 1) * paging.size, Math.min(paging.page, pages) * paging.size));
@@ -122,10 +121,6 @@
     }
   }
 </script>
-
-{#snippet arrow(key: 'name' | 'run')}
-  {#if sort?.key === key}{#if sort.dir === 1}<ChevronUp size={12} />{:else}<ChevronDown size={12} />{/if}{/if}
-{/snippet}
 
 <Page crumbs={[{ label: 'Overview' }, { label: 'Workflows' }]} tabs={overviewTabs}>
   {#snippet actions()}
@@ -166,11 +161,17 @@
         <thead>
           <tr>
             <th class="sel" scope="col">Select</th>
-            <th aria-sort={ariaSort('name')}>
-              <button type="button" onclick={() => sortBy('name')}>Name{@render arrow('name')}</button>
-            </th><th>Triggers</th><th class="secondary"> Steps </th><th aria-sort={ariaSort('run')}>
-              <button type="button" onclick={() => sortBy('run')}>Last run{@render arrow('run')}</button>
-            </th><th class="secondary"> Updated </th><th> Status </th><th>
+            <th aria-sort={sort.aria('name')}><SortButton {sort} key="name" label="Name" /></th><th aria-sort={sort.aria('triggers')}>
+              <SortButton {sort} key="triggers" label="Triggers" />
+            </th><th class="secondary" aria-sort={sort.aria('steps')}><SortButton {sort} key="steps" label="Steps" /></th><th
+              aria-sort={sort.aria('run')}
+            >
+              <SortButton {sort} key="run" label="Last run" />
+            </th><th class="secondary" aria-sort={sort.aria('updated')}><SortButton {sort} key="updated" label="Updated" /></th><th
+              aria-sort={sort.aria('status')}
+            >
+              <SortButton {sort} key="status" label="Status" />
+            </th><th>
               <span class="sr">Actions</span>
             </th>
           </tr>
@@ -192,7 +193,9 @@
               <td class="nowrap">{triggers(w)}</td>
               <td class="num secondary">{w.nodes.length}</td>
               <td>
-                {#if lastRuns[w.id!]}
+                {#if runs.started.includes(w.id!) && lastStatus(w) !== 'Running'}
+                  <StatusMark kind="run" label="Running" />
+                {:else if lastRuns[w.id!]}
                   {const run = $derived(lastRuns[w.id!])}
                   <a class="run" href="/executions/{run.id}" {@attach tooltip(() => run.errorMessage ?? formatDateTime(run.startedAt))}>
                     <StatusMark kind={statusKind(run.status)} label="{statusLabel(run.status)} {formatRelative(run.startedAt)}" />

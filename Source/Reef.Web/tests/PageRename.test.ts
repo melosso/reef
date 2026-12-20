@@ -22,6 +22,14 @@ function renderPage(onrename: (name: string) => void) {
   });
 }
 
+it('marks the name while the workflow runs', async () => {
+  const props = (running: boolean) => ({ bar: true, crumbs: [{ label: 'Orders', running, onrename: () => {} }], children });
+  const { rerender } = render(Page, { props: props(true) });
+  expect(screen.getByRole('img', { name: 'Running' })).toBeTruthy();
+  await rerender(props(false));
+  expect(screen.queryByRole('img', { name: 'Running' })).toBeNull();
+});
+
 describe('breadcrumb rename', () => {
   it('renames on double click and enter', async () => {
     const onrename = vi.fn();
