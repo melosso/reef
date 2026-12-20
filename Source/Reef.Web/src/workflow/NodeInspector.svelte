@@ -200,7 +200,7 @@
       node.config.TokenHash &&
       !(await confirm({
         title: 'Replace webhook URL?',
-        message: 'The current URL stops working. Callers of the old URL get 404.',
+        message: 'This will revoke the current webhook URL. Any workflows or services calling it will fail with a 404.',
         confirm: 'Replace URL',
         danger: true,
       }))
