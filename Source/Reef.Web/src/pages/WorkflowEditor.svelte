@@ -594,6 +594,9 @@
 
   function onfieldchange(nodeId: string, key: string) {
     errors = errors.filter((e) => !(e.nodeId === nodeId && e.field === key));
+    const node = doc?.nodes.find((n) => n.id === nodeId);
+    if (doc && key === 'OnError' && node?.config.OnError !== 'ErrorOutput')
+      doc.edges = doc.edges.filter((e) => !(e.from === nodeId && e.fromPort === 'error'));
     changed(`${nodeId}:${key}`);
   }
 

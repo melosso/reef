@@ -22,6 +22,7 @@
     merge: 'merged',
     deltasync: 'changed',
     fetch: 'received',
+    splitout: 'split out',
   };
   const action = $derived(node === 'split' && main?.splitColumn ? `grouped by ${main.splitColumn}` : actions[node]);
 
@@ -30,7 +31,9 @@
   }
 </script>
 
-{#if main && fileAction}
+{#if activity?.kind === 'failed'}
+  <p>{outputs.error ? 'The rows went to the error output' : 'The step failed and the rows went on'}</p>
+{:else if main && fileAction}
   {const files = $derived(activity?.kind === 'rendered' && !activity.count ? [] : main.files)}
   <div class="summary">
     {#if final && main.total && files.length}

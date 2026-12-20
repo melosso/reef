@@ -22,7 +22,7 @@
   import type { WorkflowNodeDefinition } from '../models/WorkflowNodeDefinition';
   import InspectorGrip from './InspectorGrip.svelte';
   import ItemsTable from './ItemsTable.svelte';
-  import { lastPass, outputsOf, samples, stepKind } from './graph';
+  import { lastPass, outputsOf, portLabel, samples, stepKind } from './graph';
 
   let {
     workflow,
@@ -330,7 +330,7 @@
         <div class="field">
           {#each outgoing as edge (edge.fromPort + edge.to)}
             <div class="link-row">
-              <span>{ports.length > 1 ? `${edge.fromPort}: ` : ''}{nameOf(edge.to)}</span>
+              <span>{ports.length > 1 ? `${portLabel(edge.fromPort)}: ` : ''}{nameOf(edge.to)}</span>
               <button
                 type="button"
                 class="btn ghost icon"
@@ -344,14 +344,14 @@
           {/each}
           {#each ports as port (port)}
             <select
-              aria-label="Connect {port} to a step"
+              aria-label="Connect {portLabel(port)} to a step"
               value=""
               onchange={(e) => {
                 if (e.currentTarget.value) onconnect(port, e.currentTarget.value);
                 e.currentTarget.value = '';
               }}
             >
-              <option value="">{ports.length > 1 ? `Connect ${port} to` : 'Connect to'}</option>
+              <option value="">{ports.length > 1 ? `Connect ${portLabel(port)} to` : 'Connect to'}</option>
               {#each targets.filter((t) => !outgoing.some((o) => o.fromPort === port && o.to === t.id)) as t (t.id)}
                 <option value={t.id}>{labelOf(t.id)}</option>
               {/each}

@@ -4,6 +4,7 @@
   import StatusMark, { type StatusKind } from '../components/StatusMark.svelte';
   import { tooltip } from '../lib/tooltip';
   import { stepIcon } from '../editor/icons';
+  import { portLabel } from './graph';
 
   interface CardData {
     label: string;
@@ -117,12 +118,12 @@
     <Handle type="source" position={Position.Right} id={port} style="top: {offset(i, card.outputs.length)}" />
     {#if card.outputs.length > 1 || card.open.includes(port)}
       <span class="port out" style="top: {offset(i, card.outputs.length)}">
-        {#if card.outputs.length > 1}{port}{/if}
+        {#if card.outputs.length > 1}{portLabel(port)}{/if}
         {#if card.open.includes(port)}
           <button
             type="button"
             class="append nodrag"
-            aria-label="Add a step after {port}"
+            aria-label="Add a step after {portLabel(port)}"
             {@attach tooltip(() => 'Add a step here')}
             onclick={(e) => (e.stopPropagation(), card.append(port))}
           >

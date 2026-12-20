@@ -14,8 +14,14 @@ const workflow = (ids: string[]): Workflow => ({
 
 describe('workflow graph helpers', () => {
   it('returns switch outputs from its cases and fallback', () => {
-    const def = { type: 'switch', outputs: ['fallback'] } as WorkflowNodeDefinition;
+    const def = { type: 'switch', outputs: ['fallback'], fields: [] } as unknown as WorkflowNodeDefinition;
     expect(outputsOf(def, { Cases: [{ Value: 'north' }, { Value: '' }, { Value: 'north' }] })).toEqual(['north', 'fallback']);
+  });
+
+  it('adds an error output only when the step sends errors there', () => {
+    const def = { type: 'fetch', outputs: ['main'], fields: [{ key: 'OnError' }] } as unknown as WorkflowNodeDefinition;
+    expect(outputsOf(def, { OnError: 'ErrorOutput' })).toEqual(['main', 'error']);
+    expect(outputsOf(def, { OnError: 'Continue' })).toEqual(['main']);
   });
 
   it('picks the first free id for a node type', () => {

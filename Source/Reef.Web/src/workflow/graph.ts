@@ -54,7 +54,11 @@ export function stepTitle(workflow: Workflow, node: Workflow['nodes'][number], l
 
 export const GROUPS = ['Triggers', 'Sources', 'Transform', 'Flow', 'Deliver', 'Hooks'];
 
+// n8n names the first output success once a step has an error output
+export const portLabel = (port: string): string => (port === 'main' ? 'success' : port);
+
 export function outputsOf(def: WorkflowNodeDefinition, config: Record<string, unknown>): string[] {
+  if (def.fields.some((f) => f.key === 'OnError') && config.OnError === 'ErrorOutput') return [...def.outputs, 'error'];
   if (def.type !== 'switch') return def.outputs;
   const cases = Array.isArray(config.Cases) ? (config.Cases as Record<string, unknown>[]) : [];
   const values = cases.map((c) => textOf(c.Value)).filter((v) => v.length > 0);
