@@ -70,10 +70,14 @@ public class DatabaseImportTarget : IImportTarget
             Log.Debug("FullReplace: truncated {Table}", context.TargetTable);
 
             // Insert all rows in batches
+            var written = 0;
             foreach (var batch in rows.Chunk(context.BatchSize))
             {
                 ct.ThrowIfCancellationRequested();
                 var batchResult = await InsertBatchInternalAsync(db, tx, batch, context, ct);
+                foreach (var error in batchResult.Errors)
+                    error.RowNumber += written;
+                written += batch.Length;
                 result.RowsInserted += batchResult.RowsInserted;
                 result.RowsSkipped += batchResult.RowsSkipped;
                 result.RowsFailed += batchResult.RowsFailed;
