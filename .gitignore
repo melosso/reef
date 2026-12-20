@@ -15,6 +15,7 @@ Source/Reef.Tests/obj/
 !README.md
 !web.*.md
 !BUILD.md
+!SECURITY.md
 !.kb/**/*.md
 Source/Reef/wwwroot/app/
 Source/Reef.Web/node_modules/
