@@ -9,4 +9,5 @@ export interface ItemsSample {
   nodeType?: string | null;
   activity?: StepActivity | null;
   splitColumn?: string | null;
+  groups?: Record<string, ItemsSample> | null;
 }

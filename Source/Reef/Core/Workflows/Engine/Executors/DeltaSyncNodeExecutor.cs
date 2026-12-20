@@ -42,10 +42,15 @@ public class DeltaSyncNodeExecutor(DeltaSyncService deltas) : INodeExecutor
         if (NodeConfig.Flag(config, "ExcludeIdColumn"))
             passed.ForEach(r => r.Remove(column));
 
+        var groups = new Dictionary<string, WorkflowItems> { ["new"] = Group(result.NewRows), ["changed"] = Group(result.ChangedRows), ["unchanged"] = Group(result.UnchangedRows) };
+        if (settings.IncludeDeleted)
+            groups["deleted"] = Group(result.DeletedReefIds.Select(id => new Dictionary<string, object> { [column] = id }));
+
         var retention = int.TryParse(NodeConfig.Text(config, "RetentionDays"), out var days) ? days : (int?)null;
         return new NodeResult
         {
             Outputs = { [WorkflowPorts.Main] = input.WithRows(passed) },
+            Groups = groups,
             OnRunSuccess = async () =>
             {
                 await deltas.CommitDeltaSyncAsync(0, context.ExecutionId, result, scope);
@@ -54,6 +59,9 @@ public class DeltaSyncNodeExecutor(DeltaSyncService deltas) : INodeExecutor
             }
         };
     }
+
+    private static WorkflowItems Group(IEnumerable<Dictionary<string, object>> rows) =>
+        WorkflowItems.FromRows(rows.Select(r => r.ToDictionary(c => c.Key, c => c.Value is DBNull ? null : (object?)c.Value)));
 
     private static string Or(string value, string fallback) => value.Length > 0 ? value : fallback;
 }

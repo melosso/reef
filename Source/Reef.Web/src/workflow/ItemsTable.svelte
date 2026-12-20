@@ -19,10 +19,13 @@
     fileMode?: 'count' | 'list' | 'hidden';
   } = $props();
 
-  const ports = $derived(Object.keys(outputs));
+  const groups = $derived(outputs.main?.groups);
+  const shown = $derived(groups ? { ...groups, ...(outputs.error && { error: outputs.error }) } : outputs);
+  const ports = $derived(Object.keys(shown));
+  const first = $derived((groups && ports.find((p) => shown[p].total)) ?? ports[0] ?? null);
   let picked = $state<string | null>(null);
-  const port = $derived(picked && ports.includes(picked) ? picked : (ports[0] ?? null));
-  const sample = $derived(port ? outputs[port] : null);
+  const port = $derived(picked && ports.includes(picked) ? picked : first);
+  const sample = $derived(port ? shown[port] : null);
   const columns = $derived(
     sample ? (sample.columns.length ? sample.columns.map((c) => c.name) : [...new Set(sample.items.flatMap((i) => Object.keys(i)))]) : [],
   );
@@ -42,7 +45,7 @@
     <div class="ports" role="tablist" aria-label="Outputs" {@attach arrowTabs}>
       {#each ports as p (p)}
         <button type="button" role="tab" aria-selected={p === port} onclick={() => (picked = p)}>
-          {p} <span class="num">{outputs[p].total}</span>
+          {p} <span class="num">{shown[p].total}</span>
         </button>
       {/each}
     </div>
@@ -54,7 +57,7 @@
       {:else}
         {#if sample.total > sample.items.length}First <span class="num">{sample.items.length}</span> of
         {/if}<span class="num">{sample.total}</span>
-        {sample.total === 1 ? 'row' : 'rows'}{action ? ` ${action}` : ''}{#if sample.files.length && fileMode === 'count'}, <span
+        {sample.total === 1 ? 'row' : 'rows'}{action && !groups ? ` ${action}` : ''}{#if sample.files.length && fileMode === 'count'}, <span
             class="num"
           >
             {sample.files.length}

@@ -282,17 +282,37 @@ public static class WorkflowNodeCatalog
     };
 
     private static NodeField OnError() =>
-        new() { Key = StepErrors.Key, Label = "On error", Kind = NodeFieldKinds.Select, Default = StepErrors.Stop, Tooltip = "Rows that fail get an error field",
-            Options = [new(StepErrors.Stop, "Stop workflow"), new(StepErrors.Continue, "Continue"), new(StepErrors.ErrorOutput, "Continue (using error output)")] };
+        new()
+        {
+            Key = StepErrors.Key,
+            Label = "On error",
+            Kind = NodeFieldKinds.Select,
+            Default = StepErrors.Stop,
+            Tooltip = "Rows that fail get an error field",
+            Options = [new(StepErrors.Stop, "Stop workflow"), new(StepErrors.Continue, "Continue"), new(StepErrors.ErrorOutput, "Continue (using error output)")]
+        };
 
     private static NodeField OnRowError(string tooltip) =>
-        new() { Key = StepErrors.Key, Label = "On error", Kind = NodeFieldKinds.Select, Default = StepErrors.Rows, Tooltip = tooltip,
+        new()
+        {
+            Key = StepErrors.Key,
+            Label = "On error",
+            Kind = NodeFieldKinds.Select,
+            Default = StepErrors.Rows,
+            Tooltip = tooltip,
             Options = [new(StepErrors.Rows, "Continue when rows fail"), new(StepErrors.Stop, "Stop workflow when a row fails"), new(StepErrors.Continue, "Always continue"),
-                new(StepErrors.ErrorOutput, "Continue (using error output)")] };
+                new(StepErrors.ErrorOutput, "Continue (using error output)")]
+        };
 
     private static NodeField SkipWhenEmpty() =>
-        new() { Key = "SkipWhenEmpty", Advanced = true, Label = "Skip when no rows arrive", Kind = NodeFieldKinds.Bool,
-            Tooltip = "Most steps skip on empty input by default, this one runs unless this is on" };
+        new()
+        {
+            Key = "SkipWhenEmpty",
+            Advanced = true,
+            Label = "Skip when no rows arrive",
+            Kind = NodeFieldKinds.Bool,
+            Tooltip = "Most steps skip on empty input by default, this one runs unless this is on"
+        };
 
     private static NodeField RunPerRow() =>
         new() { Key = "RunPerRow", Advanced = true, Label = "Run once per row", Kind = NodeFieldKinds.Bool, Tooltip = "Runs the step for every incoming row, json is that row" };

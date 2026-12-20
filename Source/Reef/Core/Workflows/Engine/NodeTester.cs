@@ -22,7 +22,11 @@ public class NodeTester(WorkflowService workflows, NodeInvoker invoker)
         {
             return await invoker.InvokeAsync(new NodeContext
             {
-                Workflow = workflow, Node = node, ExecutionId = 0, WorkFolder = folder, Config = node.Config ?? new JsonObject(),
+                Workflow = workflow,
+                Node = node,
+                ExecutionId = 0,
+                WorkFolder = folder,
+                Config = node.Config ?? new JsonObject(),
                 Inputs = new() { [WorkflowPorts.Main] = input },
                 Scope = new ExpressionScope(workflow, 0, new Dictionary<string, Dictionary<string, WorkflowItems>>(), 0)
             }, ct);

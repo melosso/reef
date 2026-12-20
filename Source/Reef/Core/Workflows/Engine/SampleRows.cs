@@ -1,3 +1,5 @@
+using Reef.Core.Workflows.Models;
+
 namespace Reef.Core.Workflows.Engine;
 
 // Keeps run samples small for binary and long values
@@ -7,6 +9,9 @@ public static class SampleRows
 
     public static IEnumerable<Dictionary<string, object?>> Take(IEnumerable<Dictionary<string, object?>> rows, int count) =>
         rows.Take(count).Select(row => row.ToDictionary(c => c.Key, c => Shorten(c.Value)));
+
+    public static object? Groups(NodeResult result, string port, int count) =>
+        port != WorkflowPorts.Main ? null : result.Groups?.ToDictionary(g => g.Key, g => new { g.Value.Columns, Items = Take(g.Value.Items, count), g.Value.Files, Total = g.Value.Items.Count });
 
     private static object? Shorten(object? value) => value switch
     {

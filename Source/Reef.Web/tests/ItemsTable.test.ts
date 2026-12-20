@@ -23,6 +23,16 @@ describe('items table', () => {
     expect(cells).toEqual(['title: Mr\nfirst: Alex', '0: a\n1: b', 'a\n  b: 1']);
   });
 
+  it('shows how a step sorted its rows and opens the first group with rows', async () => {
+    const none: ItemsSample = { columns: [], items: [], files: [], total: 0 };
+    const main = { ...none, files: [{ path: 'carts.json', name: 'carts.json', size: 1, mimeType: 'application/json' }] };
+    render(ItemsTable, { outputs: { main: { ...main, groups: { new: none, changed: none, unchanged: sample } } }, empty: '' });
+    expect(screen.getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['new 0', 'changed 0', 'unchanged 2']);
+    expect(screen.getByRole('tab', { selected: true }).textContent).toContain('unchanged');
+    expect(screen.getAllByRole('cell')).toHaveLength(4);
+    expect(screen.queryByText('carts.json')).toBeNull();
+  });
+
   it('switches to json', async () => {
     const { container } = render(ItemsTable, { outputs: { main: sample }, empty: '' });
     await fireEvent.click(screen.getByRole('button', { name: 'JSON' }));

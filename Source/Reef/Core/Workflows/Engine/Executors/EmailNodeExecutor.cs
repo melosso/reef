@@ -52,8 +52,14 @@ public class EmailNodeExecutor(DestinationService destinations, QueryTemplateSer
         var failed = failures.Count == 0 ? null : $"{failureCount} of {total} emails failed, first {failures[0].Recipient}: {failures[0].Error}";
         if (!sent && (total == 0 || successCount * 100 / total < threshold))
             throw new NodeExecutionException(failed ?? message ?? "Sending failed");
-        return new NodeResult { Outputs = { [WorkflowPorts.Main] = input }, Activity = new("sent", successCount), Warning = failed, RowsFailed = failed is not null,
-            FailedRows = [.. failures.Select(f => new FailedRow(new() { ["recipient"] = f.Recipient }, f.Error))] };
+        return new NodeResult
+        {
+            Outputs = { [WorkflowPorts.Main] = input },
+            Activity = new("sent", successCount),
+            Warning = failed,
+            RowsFailed = failed is not null,
+            FailedRows = [.. failures.Select(f => new FailedRow(new() { ["recipient"] = f.Recipient }, f.Error))]
+        };
     }
 
     // Later steps do not wait

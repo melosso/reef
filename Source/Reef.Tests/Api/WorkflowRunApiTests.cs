@@ -211,8 +211,13 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
     public async Task TemplateNodeRendersRowsAndDestinationUploadsTheFile()
     {
         var (client, connectionId, destinationId) = await SetupAsync();
-        var template = await client.PostAsJsonAsync("/api/templates", new { name = $"Lines {Guid.NewGuid():N}", type = "ScribanTemplate", outputFormat = "CSV",
-            template = "{{ for row in data }}{{ row.Customer }};{{ end }}" }, _ct);
+        var template = await client.PostAsJsonAsync("/api/templates", new
+        {
+            name = $"Lines {Guid.NewGuid():N}",
+            type = "ScribanTemplate",
+            outputFormat = "CSV",
+            template = "{{ for row in data }}{{ row.Customer }};{{ end }}"
+        }, _ct);
         template.EnsureSuccessStatusCode();
         var templateId = (await template.Content.ReadFromJsonAsync<JsonObject>(_ct))!["id"]!.GetValue<string>();
 
@@ -243,7 +248,9 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         var (client, connectionId, _) = await SetupAsync();
         var templateId = await EmailProfiles.IdOfAsync(await client.PostAsJsonAsync("/api/templates", new
         {
-            name = $"Long output {Guid.NewGuid():N}", type = "ScribanTemplate", outputFormat = "XML",
+            name = $"Long output {Guid.NewGuid():N}",
+            type = "ScribanTemplate",
+            outputFormat = "XML",
             template = "<customer>{{ data[0].Customer }}</customer>" + new string('x', 9000)
         }, _ct));
 
@@ -269,7 +276,10 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         var (client, connectionId, _) = await SetupAsync();
         JsonObject Hook(string command, bool continueOnError = false) => new()
         {
-            ["ConnectionId"] = connectionId, ["Runs"] = "Query", ["Command"] = command, ["ContinueOnError"] = continueOnError
+            ["ConnectionId"] = connectionId,
+            ["Runs"] = "Query",
+            ["Command"] = command,
+            ["ContinueOnError"] = continueOnError
         };
 
         var run = await RunAsync(client,
@@ -344,6 +354,9 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         second["status"]!.GetValue<string>().Should().Be("Success", second.ToJsonString());
         NodeRun(second, "sync")["rowCount"]!.GetValue<int>().Should().Be(1);
         Output(second, "sync")["items"]![0]!["OrderId"]!.GetValue<long>().Should().Be(2);
+        var groups = Output(second, "sync")["groups"]!.AsObject();
+        groups.ToDictionary(g => g.Key, g => g.Value!["total"]!.GetValue<int>()).Should().Equal(new Dictionary<string, int> { ["new"] = 0, ["changed"] = 1, ["unchanged"] = 3 });
+        groups["unchanged"]!["items"]!.AsArray().Select(r => r!["OrderId"]!.GetValue<long>()).Should().NotContain(2);
     }
     [Fact]
     public async Task ImportNodesFetchParseMapAndWriteRows()
@@ -820,7 +833,9 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         };
         var destinationId = await EmailProfiles.IdOfAsync(await client.PostAsJsonAsync("/api/destinations", new
         {
-            name = $"Api {Guid.NewGuid():N}", type = "Http", configurationJson = System.Text.Json.JsonSerializer.Serialize(new { url = api.BaseUrl + "base", method = "POST" })
+            name = $"Api {Guid.NewGuid():N}",
+            type = "Http",
+            configurationJson = System.Text.Json.JsonSerializer.Serialize(new { url = api.BaseUrl + "base", method = "POST" })
         }, _ct));
         var endpointId = await EmailProfiles.IdOfAsync(await client.PostAsJsonAsync($"/api/destinations/{destinationId}/endpoints", new { name = "Orders", pathSuffix = "orders" }, _ct));
 

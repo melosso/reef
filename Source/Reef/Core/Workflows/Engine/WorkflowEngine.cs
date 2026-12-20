@@ -47,9 +47,15 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
             PendingNode Node(CheckpointStep step) => new(graph.Nodes[step.NodeId], step.Inputs);
             state = new WorkflowRunState
             {
-                Workflow = saved.Workflow, Run = run, Graph = graph, TriggerNodeId = saved.TriggerNodeId,
-                Pending = new(saved.Pending.Select(Node)), Waiting = [.. saved.Waiting.Select(Node)],
-                Latest = saved.Latest, States = saved.States, Passes = saved.Passes
+                Workflow = saved.Workflow,
+                Run = run,
+                Graph = graph,
+                TriggerNodeId = saved.TriggerNodeId,
+                Pending = new(saved.Pending.Select(Node)),
+                Waiting = [.. saved.Waiting.Select(Node)],
+                Latest = saved.Latest,
+                States = saved.States,
+                Passes = saved.Passes
             };
             var outputs = new Dictionary<string, WorkflowItems> { [approved ? WorkflowNodeCatalog.Approved : WorkflowNodeCatalog.Rejected] = saved.Paused.Inputs.Values.First() };
             state.Latest[hold.NodeId] = outputs;
@@ -130,7 +136,12 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
 
                 var context = new NodeContext
                 {
-                    Workflow = workflow, Node = node, ExecutionId = run.Id, Inputs = inputs, WorkFolder = workFolder, Config = node.Config ?? new JsonObject(),
+                    Workflow = workflow,
+                    Node = node,
+                    ExecutionId = run.Id,
+                    Inputs = inputs,
+                    WorkFolder = workFolder,
+                    Config = node.Config ?? new JsonObject(),
                     Scope = new ExpressionScope(workflow, run.Id, latest, pass),
                     State = states.TryGetValue(node.Id, out var kept) ? kept : states[node.Id] = new()
                 };
@@ -157,7 +168,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                         if (result.OnRunFailure is { } undo)
                             undos.Insert(0, undo);
                         record.RowCount = outputs.Values.Sum(o => o.Items.Count);
-                        record.OutputSampleJson = Sample(outputs, node.Type, result.Activity);
+                        record.OutputSampleJson = Sample(outputs, node.Type, result);
                     }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -230,11 +241,13 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         {
             await holds.CreateAsync(new WorkflowHold
             {
-                WorkflowExecutionId = run.Id, NodeId = paused.Node.Id,
+                WorkflowExecutionId = run.Id,
+                NodeId = paused.Node.Id,
                 StepName = Title(paused.Node),
                 RowCount = paused.Inputs.Values.Sum(i => i.Items.Count),
                 RequestJson = JsonSerializer.Serialize(request, JsonSerializerOptions.Web),
-                Payload = checkpoint, CreatedAt = DateTime.UtcNow
+                Payload = checkpoint,
+                CreatedAt = DateTime.UtcNow
             });
             run.Status = WorkflowRunStatus.Waiting;
             await runs.CompleteAsync(run);
@@ -250,7 +263,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
 
     private static string WorkFolder(int runId) => Path.Combine(Path.GetTempPath(), Reef.Helpers.TempPaths.WorkflowRoot, runId.ToString());
 
-    private static string Sample(Dictionary<string, WorkflowItems> outputs, string? nodeType = null, StepActivity? activity = null) =>
+    private static string Sample(Dictionary<string, WorkflowItems> outputs, string? nodeType = null, NodeResult? result = null) =>
         JsonSerializer.Serialize(outputs.ToDictionary(o => o.Key, o => new
         {
             o.Value.Columns,
@@ -258,7 +271,8 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
             o.Value.Files,
             Total = o.Value.Items.Count,
             NodeType = nodeType,
-            Activity = activity,
+            result?.Activity,
+            Groups = result is null ? null : SampleRows.Groups(result, o.Key, SampleCount),
             SplitColumn = o.Value.Split?.Column
         }), Json);
 

@@ -5,6 +5,8 @@ public record NodeResult
 {
     public Dictionary<string, WorkflowItems> Outputs { get; init; } = new();
     public StepActivity? Activity { get; init; }
+    // How the step sorted its input, shown in place of the main output
+    public Dictionary<string, WorkflowItems>? Groups { get; init; }
     public string? Warning { get; init; }
     public bool RowsFailed { get; init; }
     public List<FailedRow> FailedRows { get; init; } = new();

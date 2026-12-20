@@ -9,7 +9,11 @@ public class WorkflowRunStore(DatabaseConfig config)
 {
     private static readonly Dictionary<string, string> SortColumns = new()
     {
-        ["workflow"] = "w.Name", ["trigger"] = "e.TriggerNodeId", ["status"] = "e.Status", ["reason"] = "e.ErrorMessage", ["started"] = "e.StartedAt",
+        ["workflow"] = "w.Name",
+        ["trigger"] = "e.TriggerNodeId",
+        ["status"] = "e.Status",
+        ["reason"] = "e.ErrorMessage",
+        ["started"] = "e.StartedAt",
         ["duration"] = "(julianday(e.CompletedAt) - julianday(e.StartedAt))"
     };
 

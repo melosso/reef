@@ -43,7 +43,11 @@ public sealed class WorkflowStore(DatabaseConfig config)
         var json = JsonSerializer.Serialize(WorkflowPayload.From(document), Json);
         var values = new
         {
-            id, Name = document.Name.Trim(), DocumentJson = json, document.Version, userId,
+            id,
+            Name = document.Name.Trim(),
+            DocumentJson = json,
+            document.Version,
+            userId,
             Hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))),
             Now = DateTime.UtcNow.ToString("O")
         };
