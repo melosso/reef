@@ -88,6 +88,20 @@ describe('sidebar', () => {
     expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeTruthy();
   });
 
+  it('marks only the open workflow until returning to overview', async () => {
+    await navigate('/workflows/live');
+    localStorage.setItem('reef_sidebar', 'full');
+    const workflow = { id: 'live', name: 'Orders' };
+    remember(workflow);
+    vi.stubGlobal('fetch', async (url: string) => Response.json(url === '/api/workflows' ? [workflow] : []));
+    render(Sidebar);
+
+    expect(await screen.findByRole('link', { current: 'page' })).toBe(screen.getByRole('link', { name: 'Orders' }));
+
+    await navigate('/workflows');
+    expect(screen.getByRole('link', { current: 'page' })).toBe(screen.getByRole('link', { name: 'Overview' }));
+  });
+
   it('marks overview on its tabs and always shows inbox with a count only when pending', async () => {
     await navigate('/connections/abc');
     let count = 0;

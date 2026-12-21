@@ -20,7 +20,7 @@
   import type { WorkflowExecution } from '../models/WorkflowExecution';
   import type { WorkflowNode } from '../models/WorkflowNode';
   import type { WorkflowNodeDefinition } from '../models/WorkflowNodeDefinition';
-  import InspectorGrip from './InspectorGrip.svelte';
+  import PanelGrip from '../components/PanelGrip.svelte';
   import ItemsTable from './ItemsTable.svelte';
   import { lastPass, outputsOf, portLabel, samples, stepKind } from './graph';
 
@@ -219,7 +219,7 @@
 </script>
 
 <aside class={['inspector', { wide }]} aria-label="{def.label} step">
-  {#if !wide}<InspectorGrip {onresize} />{/if}
+  {#if !wide}<PanelGrip {onresize} />{/if}
   <div class="ihead">
     <span class="iicon"><Icon size={16} /></span>
     {#if renaming}

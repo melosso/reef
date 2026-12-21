@@ -31,7 +31,7 @@ export function sendsEmail(workflow: Workflow): boolean {
 }
 
 // Email steps without approval ask first
-export async function runWorkflow(workflow: Workflow): Promise<WorkflowExecution | null> {
+export async function runWorkflow(workflow: Workflow, trigger?: string): Promise<WorkflowExecution | null> {
   if (
     sendsEmail(workflow) &&
     !(await confirm({
@@ -44,15 +44,21 @@ export async function runWorkflow(workflow: Workflow): Promise<WorkflowExecution
     return null;
   const key = `run-${workflow.id}`;
   notify.info(`${workflow.name} queued`, { key });
-  const run = await trackRun(workflow.id!, () => api.post<WorkflowExecution>(`/api/workflows/${workflow.id}/run`));
+  const query = trigger ? `?trigger=${encodeURIComponent(trigger)}` : '';
+  const run = await trackRun(workflow.id!, () => api.post<WorkflowExecution>(`/api/workflows/${workflow.id}/run${query}`));
   const editor = `/workflows/${workflow.id}`;
   if (run.status === 'Failed')
     notify.error(`${workflow.name}: ${run.errorMessage ?? 'Run failed'}`, {
       key,
       action: location.pathname === editor ? undefined : { label: 'Open', onClick: () => navigate(`${editor}?run=${run.id}`) },
     });
-  else if (run.status === 'Waiting') notify.info(`${workflow.name} waits for a decision in the Inbox`, { key });
-  else if (run.errorMessage) notify.warning(`${workflow.name} finished with a warning`, { key, description: run.errorMessage });
+  else if (run.status === 'Waiting') {
+    dispatchEvent(new Event('reef:approvals'));
+    notify.info(`${workflow.name} waits for a decision in the Inbox`, {
+      key,
+      action: { label: 'Open inbox', onClick: () => navigate('/inbox') },
+    });
+  } else if (run.errorMessage) notify.warning(`${workflow.name} finished with a warning`, { key, description: run.errorMessage });
   else notify.success(`${workflow.name} ran completed in ${runDuration(run)}`, { key });
   return run;
 }

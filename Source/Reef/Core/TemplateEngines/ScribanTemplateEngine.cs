@@ -206,9 +206,11 @@ TEST Loop Type: {% for row in data limit:1 %}{{ row | object.typeof }}{% endfor 
         {
             var trimmedOutput = output.TrimStart();
 
-            // Detect XML
-            if (trimmedOutput.StartsWith("<?xml", StringComparison.OrdinalIgnoreCase) ||
-                trimmedOutput.StartsWith("<"))
+            if (trimmedOutput.StartsWith("<!doctype html", StringComparison.OrdinalIgnoreCase) ||
+                trimmedOutput.StartsWith("<html", StringComparison.OrdinalIgnoreCase))
+                return output;
+
+            if (trimmedOutput.StartsWith('<'))
             {
                 var prettifyXml = _configuration.GetValue<bool>("Reef:OutputFormatting:PrettifyXml", true);
                 if (prettifyXml)

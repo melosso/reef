@@ -3,6 +3,7 @@
   import { peek } from '../lib/responseCache';
   import { overviewTabs } from '../lib/nav';
   import { Copy, FileDown, LibraryBig, Pencil, Plus, Trash2 } from '@lucide/svelte';
+  import StrokeBackground from '../components/StrokeBackground.svelte';
   import Page from '../components/Page.svelte';
   import Sheet from '../components/Sheet.svelte';
   import SortButton from '../components/SortButton.svelte';
@@ -528,6 +529,7 @@
                 {#if !loaded}Loading templates
                 {:else if templates.length === 0}
                   <div class="empty-state">
+                    <StrokeBackground subtle />
                     <h2>No templates</h2>
                     <p>A template shapes query rows into CSV, XML, JSON, EDI or a PDF document.</p>
                     <div class="toolbar">

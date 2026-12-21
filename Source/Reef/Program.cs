@@ -347,6 +347,7 @@ public partial class Program
         services.AddScoped<DeltaSyncService>();
         services.AddScoped<EmailExportService>();
         services.AddScoped<EmailApprovalService>();
+        services.AddScoped<InboxService>();
 
         services.AddSingleton<Reef.Core.Nodes.NodeFieldIds>();
         services.AddSingleton<Reef.Core.Workflows.WorkflowStore>();
@@ -593,6 +594,7 @@ public partial class Program
         AccountEndpoints.Map(app);
         ConnectionsEndpoints.Map(app);
         EmailApprovalsEndpoints.Map(app);
+        InboxEndpoints.Map(app);
         WorkflowHoldsEndpoints.Map(app);
         WebhooksEndpoints.Map(app);
         SystemInfoEndpoints.Map(app);

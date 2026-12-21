@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { NodeRun } from '../src/models/NodeRun';
 import type { Workflow } from '../src/models/Workflow';
 import type { WorkflowNodeDefinition } from '../src/models/WorkflowNodeDefinition';
-import { arrivals, History, nextId, openEnd, outputsOf, stepTitle, tidy } from '../src/workflow/graph';
+import { arrivals, History, nextId, openEnd, outputsOf, stepKind, stepTitle, tidy } from '../src/workflow/graph';
 
 const workflow = (ids: string[]): Workflow => ({
   name: 'w',
@@ -13,6 +13,11 @@ const workflow = (ids: string[]): Workflow => ({
 });
 
 describe('workflow graph helpers', () => {
+  it('marks a paused approval as waiting until it succeeds', () => {
+    expect(stepKind('Waiting')).toBe('warn');
+    expect(stepKind('Success')).toBe('ok');
+  });
+
   it('returns switch outputs from its cases and fallback', () => {
     const def = { type: 'switch', outputs: ['fallback'], fields: [] } as unknown as WorkflowNodeDefinition;
     expect(outputsOf(def, { Cases: [{ Value: 'north' }, { Value: '' }, { Value: 'north' }] })).toEqual(['north', 'fallback']);

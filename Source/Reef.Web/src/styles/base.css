@@ -622,6 +622,10 @@ pre.code {
   text-transform: none;
 }
 
+.empty-state:has(canvas) {
+  position: relative;
+  isolation: isolate;
+}
 .empty-state {
   padding: 48px 16px;
   text-align: center;

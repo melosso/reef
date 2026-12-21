@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Handle, Position, type NodeProps } from '@xyflow/svelte';
-  import { Copy, Play, Plus, Power, Trash2 } from '@lucide/svelte';
+  import { Copy, Play, Plus, Power, Settings2, Trash2, Zap } from '@lucide/svelte';
   import StatusMark, { type StatusKind } from '../components/StatusMark.svelte';
   import { tooltip } from '../lib/tooltip';
   import { stepIcon } from '../editor/icons';
@@ -16,6 +16,9 @@
     outputs: string[];
     invalid: boolean;
     trigger: boolean;
+    webhook: boolean;
+    busy: boolean;
+    start: () => void;
     status: StatusKind | null;
     result: string;
     error: string | null;
@@ -57,10 +60,27 @@
   style:--lap-delay={card.arrived === undefined ? null : `${card.arrived}ms`}
   aria-invalid={card.invalid ? 'true' : undefined}
 >
+  {#if card.trigger && !card.readonly && !card.disabled}
+    <button
+      class="start nodrag nopan"
+      type="button"
+      aria-label={card.webhook ? 'Open webhook' : 'Run workflow'}
+      disabled={card.busy}
+      onclick={(e) => (e.stopPropagation(), card.start())}
+      ondblclick={(e) => e.stopPropagation()}
+    >
+      <span class="glyph">
+        <Zap size={14} />
+        {#if card.webhook}<Settings2 size={14} />{:else}<Play size={13} fill="currentColor" />{/if}
+      </span>
+      <span class="verb">{card.webhook ? 'Open' : 'Run'}</span>
+    </button>
+  {/if}
   {#if !card.readonly}<div class="actions nodrag" role="toolbar" aria-label="Step actions">
       {#if card.canRun}
         <button
           type="button"
+          class="play"
           aria-label="Run step"
           {@attach tooltip(() => 'Run this step with its input rows')}
           onclick={(e) => (e.stopPropagation(), card.run())}
@@ -68,19 +88,18 @@
           <Play size={13} />
         </button>
       {/if}
-      {#if !card.trigger}
-        <button
-          type="button"
-          aria-label={card.disabled ? 'Enable' : 'Disable'}
-          aria-pressed={card.disabled}
-          {@attach tooltip(() => (card.disabled ? 'Enable (D)' : 'Disable, rows pass through (D)'))}
-          onclick={(e) => (e.stopPropagation(), card.toggle())}
-        >
-          <Power size={13} />
-        </button>
-      {/if}
       <button
         type="button"
+        aria-label={card.disabled ? 'Enable' : 'Disable'}
+        aria-pressed={card.disabled}
+        {@attach tooltip(() => (card.disabled ? 'Enable (D)' : card.trigger ? 'Disable trigger (D)' : 'Disable, rows pass through (D)'))}
+        onclick={(e) => (e.stopPropagation(), card.toggle())}
+      >
+        <Power size={13} />
+      </button>
+      <button
+        type="button"
+        class="duplicate"
         aria-label="Duplicate"
         {@attach tooltip(() => 'Duplicate')}
         onclick={(e) => (e.stopPropagation(), card.duplicate())}
@@ -306,37 +325,141 @@
     border-color: var(--accent);
     color: var(--accent);
   }
+  .start {
+    position: absolute;
+    top: 50%;
+    right: 100%;
+    transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    padding: 0 7px;
+    height: 28px;
+    border: 0;
+    background: transparent;
+    clip-path: polygon(7px 0, 100% 0, 100% 100%, 0 100%, 0 7px);
+    color: var(--cta);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      background-color 160ms,
+      color 160ms;
+  }
+  .glyph {
+    display: grid;
+    place-items: center;
+    width: 14px;
+  }
+  .glyph :global(svg) {
+    grid-area: 1 / 1;
+    transition:
+      opacity 140ms,
+      transform 180ms ease-out;
+  }
+  .glyph :global(svg:last-child) {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+  .verb {
+    max-width: 0;
+    opacity: 0;
+    overflow: hidden;
+    transition:
+      max-width 200ms ease-out,
+      opacity 120ms,
+      margin 200ms ease-out;
+  }
+  .card:hover .start:enabled,
+  .start:focus-visible {
+    color: var(--on-cta);
+    background: var(--cta);
+    & .glyph :global(svg:first-child) {
+      opacity: 0;
+      transform: translateX(4px);
+    }
+    & .glyph :global(svg:last-child) {
+      opacity: 1;
+      transform: none;
+    }
+    & .verb {
+      max-width: 36px;
+      margin-left: 5px;
+      opacity: 1;
+    }
+  }
+  .start:disabled {
+    opacity: 0.45;
+    cursor: wait;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .start,
+    .verb,
+    .glyph :global(svg) {
+      transition: none;
+    }
+  }
   .actions {
     position: absolute;
     bottom: 100%;
     right: 0;
-    display: none;
-    gap: 2px;
-    padding-bottom: 6px;
-    cursor: default;
+    display: flex;
+    padding-bottom: 3px;
+    pointer-events: none;
+    opacity: 0;
   }
   .card:hover .actions,
-  .card:focus-within .actions {
-    display: flex;
+  .card:focus-within .actions,
+  :global(.svelte-flow__node:focus-visible) .actions {
+    pointer-events: auto;
+    opacity: 1;
   }
   .actions button {
-    display: inline-flex;
-    padding: 5px;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius);
-    background: var(--surface);
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    background: transparent;
     color: var(--soft);
     cursor: pointer;
   }
-  .actions button:hover {
-    color: var(--ink);
-    border-color: var(--edge);
+  .actions button:is(:hover, :focus-visible),
+  .actions button[aria-pressed='true'] {
+    color: var(--cta);
   }
-  .actions button.danger:hover {
+  .actions .danger:is(:hover, :focus-visible) {
     color: var(--err);
   }
-  .actions button[aria-pressed='true'] {
-    color: var(--accent);
+  @media (prefers-reduced-motion: no-preference) {
+    .actions {
+      transition: opacity 140ms;
+    }
+    .actions button {
+      transform: translateY(4px);
+      transition:
+        transform 180ms ease-out,
+        color 120ms;
+    }
+    .card:is(:hover, :focus-within) .actions button,
+    :global(.svelte-flow__node:focus-visible) .actions button {
+      transform: none;
+    }
+    .actions button :global(svg) {
+      transition: transform 180ms ease-out;
+    }
+    .play:is(:hover, :focus-visible) :global(svg) {
+      transform: translateX(2px) scale(1.12);
+    }
+    .actions [aria-pressed]:is(:hover, :focus-visible) :global(svg) {
+      transform: rotate(25deg);
+    }
+    .duplicate:is(:hover, :focus-visible) :global(svg) {
+      transform: translate(1px, -2px);
+    }
+    .danger:is(:hover, :focus-visible) :global(svg) {
+      transform: rotate(-12deg);
+    }
   }
   .off .head,
   .off .body {

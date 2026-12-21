@@ -20,6 +20,15 @@ describe('runWorkflow', () => {
     vi.restoreAllMocks();
   });
 
+  it('starts the requested trigger without changing the default run URL', async () => {
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ status: 'Success' });
+    const doc = workflow(null);
+    await runWorkflow(doc, 'tick & run');
+    await runWorkflow(doc);
+    expect(post).toHaveBeenNthCalledWith(1, `/api/workflows/${doc.id}/run?trigger=tick%20%26%20run`);
+    expect(post).toHaveBeenNthCalledWith(2, `/api/workflows/${doc.id}/run`);
+  });
+
   it('sends no request for an email run the user declines', async () => {
     const post = vi.spyOn(api, 'post').mockResolvedValue({ status: 'Success' });
     const run = runWorkflow(workflow({}));

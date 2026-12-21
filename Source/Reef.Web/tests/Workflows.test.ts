@@ -20,6 +20,7 @@ it('keeps selection controls out of the header and selects only the filtered pag
   render(Workflows);
 
   await screen.findByText('Backup');
+  expect(document.querySelector('table canvas')).toBeNull();
   const header = screen.getByRole('columnheader', { name: 'Select' });
   expect(within(header).queryByRole('checkbox')).toBeNull();
   const search = screen.getByRole('searchbox', { name: 'Search workflows' });
@@ -97,4 +98,16 @@ it('sorts by any column, keeps empty values last and remembers the order', async
   await fireEvent.click(screen.getByRole('button', { name: 'Updated' }));
   expect(names(again.container)).toEqual(['Orders', 'Backup', 'Mail']);
   localStorage.clear();
+});
+
+it('reserves the decorative background for a genuinely empty workflow list', async () => {
+  await navigate('/workflows');
+  vi.stubGlobal('fetch', async (url: string) =>
+    Response.json(url === '/api/workflows' || url === '/api/workflow-executions/latest' ? [] : null),
+  );
+  const { container } = render(Workflows);
+
+  await screen.findByText('No workflows');
+  expect(container.querySelector('canvas[aria-hidden="true"]')).toBeTruthy();
+  expect(within(screen.getByRole('table')).getByRole('button', { name: 'New workflow' })).toBeTruthy();
 });

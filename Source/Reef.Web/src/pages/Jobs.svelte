@@ -2,6 +2,7 @@
   import { unsavedChanges } from '../lib/unsavedChanges.svelte';
   import { peek } from '../lib/responseCache';
   import { CircleCheck, Copy, History, Pencil, Play, Plus, RotateCcw, Trash2, TriangleAlert, X } from '@lucide/svelte';
+  import StrokeBackground from '../components/StrokeBackground.svelte';
   import Page from '../components/Page.svelte';
   import Sheet from '../components/Sheet.svelte';
   import SortButton from '../components/SortButton.svelte';
@@ -585,6 +586,7 @@
                 {#if !loaded}Loading jobs
                 {:else if jobs.length === 0}
                   <div class="empty-state">
+                    <StrokeBackground subtle />
                     <h2>No jobs</h2>
                     <p>A job runs a maintenance task on a schedule: cleanup, health check or database backup.</p>
                     <button type="button" class="btn primary" onclick={() => records.open('new')}>New job</button>

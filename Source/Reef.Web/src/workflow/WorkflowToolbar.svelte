@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { MiniMap, Panel, useNodesInitialized, useSvelteFlow, type XYPosition } from '@xyflow/svelte';
-  import { LoaderCircle, Maximize, Network, Play, Plus, Redo2, StickyNote, Undo2, ZoomIn, ZoomOut } from '@lucide/svelte';
+  import { BroomSparkles, LoaderCircle, Maximize, Play, Plus, Redo2, StickyNote, Undo2, ZoomIn, ZoomOut } from '@lucide/svelte';
   import { tooltip } from '../lib/tooltip';
   import { stepIcon } from '../editor/icons';
   import type { WorkflowNodeDefinition } from '../models/WorkflowNodeDefinition';
@@ -44,6 +44,7 @@
   } = $props();
 
   const flow = useSvelteFlow();
+  const fitPadding = $derived(readonly ? '48px' : ({ x: '48px', y: '48px', left: '80px' } as const));
   let menu = $state<HTMLElement>();
   let filter = $state('');
   let active = $state(0);
@@ -105,7 +106,7 @@
     if (!initialized.current || fitted) return;
     fitted = true;
     setTimeout(() => {
-      flow.fitView({ padding: '48px', maxZoom: 1, minZoom: 0.45 }).then(() => {
+      flow.fitView({ padding: fitPadding, maxZoom: 1, minZoom: 0.45 }).then(() => {
         const data = (n: { data: unknown }) => n.data as { trigger?: boolean; status?: string | null };
         const failed = flow.getNodes().find((n) => data(n).status === 'err');
         const start = flow.getNodes().find((n) => data(n).trigger);
@@ -126,7 +127,7 @@
       class="tb icon"
       aria-label="Fit"
       {@attach tooltip(() => 'Fit')}
-      onclick={() => flow.fitView({ padding: '48px', maxZoom: 1, minZoom: 0.4, duration: 200 })}
+      onclick={() => flow.fitView({ padding: fitPadding, maxZoom: 1, minZoom: 0.4, duration: 200 })}
     >
       <Maximize size={15} />
     </button>
@@ -163,7 +164,7 @@
         {@attach tooltip(() => 'Tidy up (Shift Alt T)')}
         onclick={ontidy}
       >
-        <Network size={15} />
+        <BroomSparkles size={15} />
       </button>{/if}
   </div>
 </Panel>

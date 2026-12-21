@@ -5,6 +5,7 @@
 
   interface NoteData {
     text: string;
+    readonly: boolean;
     onedit: (text: string) => void;
     onresize: (size: { x: number; y: number; width: number; height: number }) => void;
     onremove: () => void;
@@ -21,14 +22,14 @@
   }
 </script>
 
-<NodeResizer isVisible={selected} minWidth={160} minHeight={80} onResizeEnd={(_, p) => note.onresize(p)} />
-<div class={['note', { selected }]} role="note" ondblclick={() => (editing = true)}>
-  {#if selected}
+<NodeResizer isVisible={selected && !note.readonly} minWidth={160} minHeight={80} onResizeEnd={(_, p) => note.onresize(p)} />
+<div class={['note', { selected }]} role="note" ondblclick={() => !note.readonly && (editing = true)}>
+  {#if selected && !note.readonly}
     <button type="button" class="remove nodrag" aria-label="Delete note" {@attach tooltip(() => 'Delete note')} onclick={note.onremove}>
       <Trash2 size={13} />
     </button>
   {/if}
-  {#if editing}
+  {#if editing && !note.readonly}
     <!-- svelte-ignore a11y_autofocus -->
     <textarea
       class="nodrag nowheel"

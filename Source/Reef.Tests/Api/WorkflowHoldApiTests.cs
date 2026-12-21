@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Data.Sqlite;
+using Reef.Core.Models;
 using static Reef.Tests.Api.TestWorkflows;
 
 namespace Reef.Tests.Api;
@@ -25,6 +26,9 @@ public class WorkflowHoldApiTests(ReefApiFactory factory)
         hold["request"]!["title"]!.GetValue<string>().Should().Be("Approval");
         hold.AsObject().ContainsKey("payload").Should().BeFalse();
         var guid = hold["guid"]!.GetValue<string>();
+        var inbox = await client.GetFromJsonAsync<InboxPage>("/api/inbox?tab=pending&page=1&pageSize=25", _ct);
+        inbox!.Counts.Pending.Should().BePositive();
+        inbox.Data.Should().ContainSingle(item => item.Guid == guid && item.Kind == "step" && item.Title == "Approval");
         var preview = await client.GetFromJsonAsync<JsonObject>($"/api/workflow-holds/{guid}", _ct);
         preview!["sample"]!["items"]!.AsArray().Select(i => i!["Customer"]!.GetValue<string>()).Should().BeEquivalentTo("Alpha", "Beta");
 

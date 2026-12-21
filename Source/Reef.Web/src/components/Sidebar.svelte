@@ -147,7 +147,7 @@
       {#each [...navItems, ...(isAdmin() ? [] : [jobsItem])] as item (item.href)}
         <a
           href={item.href}
-          aria-current={item.paths.some(active) ? 'page' : undefined}
+          aria-current={!canvas && item.paths.some(active) ? 'page' : undefined}
           aria-label={item.label}
           {@attach tooltip(() => hint(item.label))}
         >

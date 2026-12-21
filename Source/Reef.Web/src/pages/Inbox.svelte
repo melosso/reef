@@ -1,29 +1,36 @@
 <script lang="ts">
-  import { Check, Paperclip, X } from '@lucide/svelte';
+  import { Check, Inbox as InboxIcon, Paperclip, X } from '@lucide/svelte';
   import { tick } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import ApprovalPreview from '../components/ApprovalPreview.svelte';
+  import Pager from '../components/Pager.svelte';
+  import PanelGrip from '../components/PanelGrip.svelte';
   import StepPreview from '../components/StepPreview.svelte';
   import StatusMark from '../components/StatusMark.svelte';
-  import { api } from '../lib/api';
-  import { formatDateTime, formatRelative } from '../lib/format';
+  import { api, ApiError, request } from '../lib/api';
+  import { formatDateTime, formatNumber, formatRelative } from '../lib/format';
   import { notify } from '../lib/notify';
-  import { peek } from '../lib/responseCache';
+  import { urlPaging } from '../lib/paging.svelte';
+  import { panelWidth } from '../lib/panelWidth';
   import { match, navigate, route, setQuery } from '../lib/router.svelte';
   import { statusKind, statusLabel } from '../lib/status';
   import { tooltip } from '../lib/tooltip';
   import type { ApprovalAction } from '../models/ApprovalAction';
-  import type { AttachmentConfig } from '../models/AttachmentConfig';
-  import type { EmailApproval } from '../models/EmailApproval';
   import type { EmailPreview } from '../models/EmailPreview';
-  import type { InboxEntry } from '../models/InboxEntry';
-  import type { PagedResult } from '../models/PagedResult';
-  import type { WorkflowHold } from '../models/WorkflowHold';
+  import type { InboxPage } from '../models/InboxPage';
   import type { WorkflowHoldPreview } from '../models/WorkflowHoldPreview';
 
   type Tab = 'pending' | 'approved' | 'history';
 
-  const LIST = '/api/email-approvals?pageSize=1000';
+  const listWidth = panelWidth('reef.inboxWidth');
+  let chosenWidth = $state(listWidth.load());
+  let inbox: HTMLElement;
+
+  function resizeList(width: number | null) {
+    chosenWidth = width === null ? null : Math.max(320, Math.min(width, inbox.clientWidth - 340));
+    listWidth.save(chosenWidth);
+  }
+
   const HOLDS = '/api/workflow-holds';
   const TABS: [Tab, string][] = [
     ['pending', 'Pending'],
@@ -38,9 +45,14 @@
   const tab = $derived(TABS.find(([t]) => t === match('/inbox/:tab', route.path)?.tab)?.[0] ?? 'pending');
   const open = $derived(route.query.get('open'));
 
-  let approvals = $state<EmailApproval[]>(peek<PagedResult<EmailApproval>>(LIST)?.data ?? []);
-  let holds = $state<WorkflowHold[]>(peek<WorkflowHold[]>(HOLDS) ?? []);
-  let loaded = $state(peek(LIST) !== undefined && peek(HOLDS) !== undefined);
+  const paging = urlPaging(25);
+  const url = $derived(`/api/inbox?tab=${tab}&page=${paging.page}&pageSize=${paging.size}`);
+  let result = $state<InboxPage | null>(null);
+  const loaded = $derived(result !== null);
+  const current = $derived(result?.data ?? []);
+  const counts = $derived(result?.counts ?? { pending: 0, approved: 0, history: 0 });
+  let sequence = 0;
+  let loadFailed = $state(false);
   const selected = new SvelteSet<string>();
   let preview = $state<EmailPreview | null>(null);
   let step = $state<WorkflowHoldPreview | null>(null);
@@ -51,25 +63,57 @@
   let rows: HTMLElement;
 
   async function load() {
-    const [list, steps] = await Promise.all([
-      api.get<PagedResult<EmailApproval>>(LIST).catch((e) => {
-        notify.fail(e, 'approvals');
-        return { data: approvals } as PagedResult<EmailApproval>;
-      }),
-      api.get<WorkflowHold[]>(HOLDS).catch(() => holds),
-    ]);
-    approvals = list?.data ?? [];
-    holds = steps ?? [];
-    loaded = true;
+    const id = ++sequence;
+    const source = url;
+    try {
+      const page = await request<InboxPage>('GET', source);
+      if (id !== sequence || source !== url) return;
+      if (loadFailed) notify.success('Inbox updated', { key: 'approvals' });
+      loadFailed = false;
+      result = page;
+      if (page.pageSize !== paging.size) paging.size = page.pageSize;
+      if (page.page !== paging.page) paging.page = page.page;
+      for (const guid of selected) {
+        if (!page.data.some((item) => item.guid === guid)) selected.delete(guid);
+      }
+    } catch (e) {
+      if (id !== sequence || source !== url) return;
+      loadFailed = true;
+      if (e instanceof ApiError && e.status === 404) {
+        notify.error('Inbox API unavailable', {
+          key: 'approvals',
+          description: 'Check that the Reef backend is running the latest build.',
+          action: { label: 'Retry', onClick: load },
+        });
+      } else notify.fail(e, 'approvals');
+    }
   }
 
   $effect(() => {
+    selected.clear();
+    result = null;
+    rows.scrollTop = 0;
     load();
-    const timer = setInterval(load, 10000);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => {
+      if (!document.hidden) void load();
+    }, 10000);
+    return () => {
+      clearInterval(timer);
+      sequence++;
+    };
   });
 
-  const kind = $derived(!open ? null : holds.some((h) => h.guid === open) ? 'step' : loaded ? 'email' : null);
+  function changePage(page: number) {
+    setQuery('open', null);
+    paging.page = page;
+  }
+
+  function changeSize(size: number) {
+    setQuery('open', null);
+    paging.size = size;
+  }
+
+  const kind = $derived(current.find((item) => item.guid === open)?.kind);
 
   $effect(() => {
     const guid = open;
@@ -88,57 +132,13 @@
     api
       .get<EmailPreview>(`/api/email-approvals/${guid}/preview`)
       .then((data) => {
-        if (open === guid) preview = { ...data, guid, status: approvals.find((a) => a.guid === guid)?.status ?? data?.status };
+        if (open === guid) preview = { ...data, guid, status: current.find((a) => a.guid === guid)?.status ?? data?.status };
       })
       .catch((e) => notify.fail(e));
   });
 
-  const emails = $derived(
-    approvals.map((a): InboxEntry => ({
-      guid: a.guid,
-      kind: 'email',
-      title: redacted(a.subject) ? 'Redacted' : a.subject || 'No subject',
-      from: a.workflowName ?? 'Deleted workflow',
-      at: (a.status === 'Approved' ? a.approvedAt : null) ?? a.createdAt,
-      status: a.status,
-      attachments: hasAttachments(a.attachmentConfig),
-    })),
-  );
-  const steps = $derived(
-    holds.map((h): InboxEntry => ({
-      guid: h.guid,
-      kind: 'step',
-      title: h.request.title,
-      from: h.workflowName ?? 'Deleted workflow',
-      at: h.decidedAt ?? h.createdAt,
-      status: h.status,
-      attachments: false,
-    })),
-  );
-  const newest = (a: InboxEntry, b: InboxEntry) => Date.parse(b.at) - Date.parse(a.at);
-  const lists = $derived({
-    pending: [...steps, ...emails].filter((e) => e.status === 'Pending').sort(newest),
-    approved: emails.filter((e) => e.status === 'Approved'),
-    history: [
-      ...steps.filter((e) => e.status !== 'Pending'),
-      ...emails.filter((e) => ['Sent', 'Failed', 'Rejected', 'Skipped'].includes(e.status)),
-    ].sort(newest),
-  });
-  const current = $derived(lists[tab]);
   const selectable = $derived(current.filter((e) => e.kind === 'email'));
   const allSelected = $derived(selectable.length > 0 && selectable.every((a) => selected.has(a.guid)));
-
-  const redacted = (v: string | null | undefined) => v === '[REDACTED]';
-
-  function hasAttachments(config: string | null | undefined): boolean {
-    if (!config || config === 'null') return false;
-    try {
-      const c: AttachmentConfig = JSON.parse(config);
-      return (c.generatedAttachments || c.GeneratedAttachments || []).length > 0 || !!((c.enabled ?? c.Enabled) && (c.mode ?? c.Mode));
-    } catch {
-      return false;
-    }
-  }
 
   function toggle(guid: string) {
     if (selected.has(guid)) selected.delete(guid);
@@ -234,13 +234,17 @@
   }
 </script>
 
-<div class="inbox">
+<div class="inbox" bind:this={inbox} style:--list-width={chosenWidth === null ? null : `${chosenWidth}px`}>
   <section class="list" aria-labelledby="inbox-title">
+    <PanelGrip edge="right" label="Resize inbox list" onresize={resizeList} />
     <h1 id="inbox-title">Inbox</h1>
     <div class="tabs" role="tablist">
       {#each TABS as [id, label] (id)}
         <button type="button" role="tab" aria-selected={tab === id} onclick={() => navigate(id === 'pending' ? '/inbox' : `/inbox/${id}`)}>
-          {label} <span class="count">{lists[id].length}</span>
+          {label}
+          <span class="count" {@attach tooltip(() => (counts[id] > 999 ? formatNumber(counts[id]) : null))}>
+            {loaded ? (counts[id] > 999 ? '999+' : counts[id]) : '–'}
+          </span>
         </button>
       {/each}
     </div>
@@ -274,8 +278,6 @@
         <li class={{ open: open === a.guid }}>
           {#if tab === 'pending' && a.kind === 'email'}
             <input type="checkbox" aria-label="Select email" checked={selected.has(a.guid)} onchange={() => toggle(a.guid)} />
-          {:else if tab === 'pending'}
-            <span class="box"></span>
           {/if}
           <button
             type="button"
@@ -291,15 +293,30 @@
             </span>
             <span class="line sub">
               {#if tab === 'history'}<StatusMark kind={statusKind(a.status)} label={statusLabel(a.status)} />{/if}
-              <span class="from">{a.kind === 'step' ? `Workflow paused · ${a.from}` : a.from}</span>
+              <span class="from">{a.kind === 'step' ? `Workflow paused. Reason: ${a.from}` : a.from}</span>
               {#if a.attachments}<Paperclip size={13} aria-label="Has attachments" />{/if}
             </span>
           </button>
         </li>
       {:else}
-        {#if loaded}<li class="none">{EMPTY[tab]}</li>{/if}
+        {#if loaded}
+          <li class="none">{EMPTY[tab]}</li>
+        {:else if loadFailed}
+          <li class="none"><button class="btn" type="button" onclick={load}>Retry loading inbox</button></li>
+        {/if}
       {/each}
     </ul>
+    {#if result && counts[tab] > 25}
+      <div class="paging">
+        <Pager
+          compact
+          bind:page={() => paging.page, changePage}
+          bind:pageSize={() => paging.size, changeSize}
+          total={counts[tab]}
+          pages={result.totalPages}
+        />
+      </div>
+    {/if}
   </section>
   <section class="pane" aria-label="Preview">
     {#if step}
@@ -307,11 +324,11 @@
     {:else if preview}
       <ApprovalPreview {preview} onact={(kind) => ask(kind, [preview!.guid])} />
     {:else if loaded}
-      <p class="hint">
-        {current.length
-          ? 'Select an item to review it.'
-          : 'Emails and paused workflow runs wait here until someone approves or rejects them.'}
-      </p>
+      <div class="hint">
+        <InboxIcon size={40} strokeWidth={1.25} aria-hidden="true" />
+        <h2>It’s empty over here.</h2>
+        <p>{current.length ? 'Select an item to review it.' : EMPTY[tab]}</p>
+      </div>
     {/if}
   </section>
 </div>
@@ -343,9 +360,11 @@
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: 360px minmax(0, 1fr);
+    grid-template-columns: clamp(320px, var(--list-width, 360px), 100% - 340px) minmax(0, 1fr);
   }
   .list {
+    position: relative;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -358,11 +377,18 @@
     font-weight: 600;
     padding: 0 20px 16px;
   }
+  .paging {
+    padding: 10px 12px;
+    border-top: 1px solid var(--line);
+  }
   .tabs {
-    padding: 0 20px;
+    gap: clamp(8px, 3%, 20px);
+    overflow-x: auto;
+    white-space: nowrap;
+    padding: 0 12px 0 20px;
   }
   .count {
-    margin-left: 4px;
+    font-size: 12px;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
@@ -394,9 +420,8 @@
   .rows li > input {
     margin-top: 10px;
   }
-  .rows li > .box {
-    flex: none;
-    width: 24px;
+  .row:first-child {
+    padding-left: 0;
   }
   .rows li:hover {
     background: color-mix(in srgb, var(--ink) 4%, transparent);
@@ -455,10 +480,20 @@
     background: var(--surface);
   }
   .hint {
-    max-width: 360px;
-    margin: 30vh auto 0;
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 24px;
     color: var(--muted);
     text-align: center;
+  }
+  .hint h2 {
+    margin-top: 8px;
+    color: var(--soft);
+    font-weight: 500;
   }
   .dbody {
     padding: 20px;

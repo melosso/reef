@@ -1,7 +1,17 @@
 <script lang="ts">
   import { tooltip } from '../lib/tooltip';
 
-  let { onresize }: { onresize: (width: number | null) => void } = $props();
+  let {
+    onresize,
+    edge = 'left',
+    label = 'Resize panel',
+  }: {
+    onresize: (width: number | null) => void;
+    edge?: 'left' | 'right';
+    label?: string;
+  } = $props();
+
+  const direction = $derived(edge === 'right' ? 1 : -1);
 
   const widthOf = (handle: HTMLElement) => handle.parentElement!.offsetWidth;
 
@@ -11,7 +21,7 @@
     handle.setPointerCapture(e.pointerId);
     const start = e.clientX;
     const from = widthOf(handle);
-    const move = (m: PointerEvent) => onresize(Math.round(from + start - m.clientX));
+    const move = (m: PointerEvent) => onresize(Math.round(from + direction * (m.clientX - start)));
     handle.addEventListener('pointermove', move);
     handle.addEventListener('lostpointercapture', () => handle.removeEventListener('pointermove', move), { once: true });
   }
@@ -19,14 +29,14 @@
   function onkeydown(e: KeyboardEvent) {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
-    onresize(widthOf(e.currentTarget as HTMLElement) + (e.key === 'ArrowLeft' ? 24 : -24));
+    onresize(widthOf(e.currentTarget as HTMLElement) + direction * (e.key === 'ArrowRight' ? 24 : -24));
   }
 </script>
 
 <button
   type="button"
-  class="grip"
-  aria-label="Resize panel"
+  class={['grip', edge]}
+  aria-label={label}
   {@attach tooltip(() => ({ text: 'Drag or use the arrow keys. Double-click to reset', placement: 'left' }))}
   onpointerdown={drag}
   ondblclick={() => onresize(null)}
@@ -38,7 +48,6 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    left: -3px;
     width: 6px;
     padding: 0;
     border: 0;
@@ -46,6 +55,12 @@
     cursor: ew-resize;
     touch-action: none;
     z-index: 1;
+  }
+  .left {
+    left: -3px;
+  }
+  .right {
+    right: -3px;
   }
   .grip:hover,
   .grip:focus-visible {

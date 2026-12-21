@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import AuthBackground from './AuthBackground.svelte';
+  import StrokeBackground from './StrokeBackground.svelte';
   import Logo from './Logo.svelte';
 
   let { title, children }: { title: string; children: Snippet } = $props();
@@ -9,7 +9,7 @@
 <svelte:head><title>{title}</title></svelte:head>
 
 <div class="wrap">
-  <AuthBackground />
+  <StrokeBackground />
   <main>
     <header>
       <Logo size={38} />

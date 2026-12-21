@@ -11,7 +11,7 @@
     type Node,
     type XYPosition,
   } from '@xyflow/svelte';
-  import { RotateCcw, Settings2, Trash2 } from '@lucide/svelte';
+  import { Copy, RotateCcw, Settings2, Trash2 } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
   import { api, ApiError, type FieldError } from '../lib/api';
   import { confirm } from '../lib/confirm.svelte';
@@ -41,7 +41,6 @@
   import ActiveSwitch from '../workflow/ActiveSwitch.svelte';
   import NodeInspector from '../workflow/NodeInspector.svelte';
   import { fitInspector, loadInspectorWidth, saveInspectorWidth } from '../workflow/inspectorWidth';
-  import TriggerSwitches from '../workflow/TriggerSwitches.svelte';
   import McpSwitch from '../workflow/McpSwitch.svelte';
   import { isAdmin } from '../lib/session.svelte';
   import WorkflowEdgeLine from '../workflow/WorkflowEdgeLine.svelte';
@@ -50,6 +49,7 @@
   import RunList from '../workflow/RunList.svelte';
   import RunLogs from '../workflow/RunLogs.svelte';
   import StickyNote from '../workflow/StickyNote.svelte';
+  import { executionReport } from '../workflow/executionReport';
   import { clipOf, pasteClip, readClip } from '../workflow/clipboard';
   import {
     arrivals,
@@ -327,6 +327,7 @@
       deletable: false,
       data: {
         text: note.text,
+        readonly,
         onedit: (text: string) => {
           note.text = text;
           changed(`${note.id}:text`);
@@ -359,13 +360,15 @@
           outputs: def ? outputsOf(def, n.config) : [],
           invalid: invalid.has(n.id) || !def,
           trigger: def?.group === 'Triggers',
+          webhook: n.type === 'webhook',
+          busy: running || live || saving,
           status: pass ? stepKind(pass.status) : null,
           result: pass
             ? pass.status === 'Failed' || pass.status === 'Warning'
               ? (pass.errorMessage ?? pass.status).split('\n')[0]
               : def?.group === 'Triggers'
                 ? ''
-                : pass.status === 'Skipped' || pass.status === 'Running'
+                : pass.status === 'Skipped' || pass.status === 'Running' || pass.status === 'Waiting'
                   ? pass.status
                   : `${rowsLabel(pass)}${count > 1 ? `, ${count} passes` : ''}`
             : '',
@@ -381,6 +384,7 @@
           canRun: !!def?.inputs.length,
           readonly,
           run: () => runStep(n.id),
+          start: () => (n.type === 'webhook' ? select(n.id) : runNow(n.id)),
           toggle: () => toggleNodes([n.id]),
           duplicate: () => duplicate(n.id),
           remove: () => removeNode(n.id),
@@ -511,13 +515,13 @@
     testRequest = { id, n: (testRequest?.n ?? 0) + 1 };
   }
 
-  const switchable = (ids: string[]) => doc?.nodes.filter((n) => ids.includes(n.id) && definition(n.type)?.group !== 'Triggers') ?? [];
-  const allOff = (ids: string[]) => switchable(ids).every((n) => n.disabled);
+  const nodesFor = (ids: string[]) => doc?.nodes.filter((node) => ids.includes(node.id)) ?? [];
 
   function toggleNodes(ids: string[]) {
-    if (!switchable(ids).length) return;
-    const disabled = !allOff(ids);
-    for (const n of switchable(ids)) n.disabled = disabled;
+    const nodes = nodesFor(ids);
+    if (!nodes.length) return;
+    const disabled = !nodes.every((node) => node.disabled);
+    for (const node of nodes) node.disabled = disabled;
     changed();
   }
 
@@ -650,17 +654,22 @@
     }
   }
 
-  async function runNow() {
+  async function runNow(trigger?: string) {
+    if (readonly || live || running || saving) return;
     if ((dirty || !doc?.id) && !(await save())) return;
     if (!doc?.id) return;
     running = true;
     try {
-      const started = await runWorkflow(doc);
+      const started = await runWorkflow(doc, trigger);
       if (!started) return;
       const ended = await api.get<WorkflowExecution>(`/api/workflow-executions/${started.id}`);
       show(ended);
       setQuery('run', null);
-      remember({ id: doc.id, name, status: ended.status === 'Failed' ? 'err' : ended.errorMessage ? 'warn' : 'ok' });
+      remember({
+        id: doc.id,
+        name,
+        status: ended.status === 'Failed' ? 'err' : ended.status === 'Waiting' || ended.errorMessage ? 'warn' : 'ok',
+      });
       const failed = ended.nodes.find((n) => n.status === 'Failed');
       if (failed) select(failed.nodeId);
       revision++;
@@ -671,17 +680,40 @@
     }
   }
 
-  function onkeydown(e: KeyboardEvent) {
+  function editingText() {
     const active = document.activeElement as HTMLElement | null;
-    const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(active?.tagName ?? '') || active?.isContentEditable;
+    return active?.isContentEditable || active?.matches('textarea, select, input:not([type="checkbox"], [type="radio"], [type="button"])');
+  }
+
+  function onkeydown(e: KeyboardEvent) {
+    if (e.defaultPrevented || e.isComposing || !doc || document.querySelector('dialog[open]')) return;
+    const active = document.activeElement as HTMLElement | null;
     const mod = e.ctrlKey || e.metaKey;
-    if (mod && e.key.toLowerCase() === 's') {
+    const key = e.key.toLowerCase();
+    if (mod && key === 's') {
       e.preventDefault();
-      save();
+      if (!readonly) save();
       return;
     }
-    if (typing || document.querySelector('dialog[open]')) return;
-    if (readonly && e.key.toLowerCase() !== 'l') return;
+    if (editingText()) return;
+    if (mod && !e.altKey && !e.shiftKey && key === 'a') {
+      e.preventDefault();
+      window.getSelection()?.removeAllRanges();
+      selectAll();
+      return;
+    }
+    if (e.key === 'Escape') {
+      clearSelection();
+      return;
+    }
+    if (!mod && !e.shiftKey && !e.altKey && key === 'l') {
+      logsOpen = !logsOpen;
+      return;
+    }
+    if (readonly) {
+      if (mod && !e.altKey && ['d', 'z', 'y'].includes(key)) e.preventDefault();
+      return;
+    }
     if (e.key === 'Enter' && active?.classList.contains('svelte-flow__node') && active.dataset.id) {
       e.preventDefault();
       select(active.dataset.id);
@@ -695,10 +727,6 @@
     if (e.shiftKey && !mod && e.key.toLowerCase() === 's') {
       e.preventDefault();
       addNote();
-      return;
-    }
-    if (!mod && !e.shiftKey && e.key.toLowerCase() === 'l') {
-      logsOpen = !logsOpen;
       return;
     }
     if (!mod && !e.shiftKey && e.key.toLowerCase() === 'd' && picked().cards.length) {
@@ -721,11 +749,6 @@
       renameStep(picked().cards[0]);
       return;
     }
-    if (mod && e.key.toLowerCase() === 'a') {
-      e.preventDefault();
-      selectAll();
-      return;
-    }
     if (mod && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       if (e.shiftKey) redo();
@@ -743,15 +766,20 @@
         e.preventDefault();
         removeEdge(selectedEdge);
       }
-    } else if (e.key === 'Escape') {
-      clearSelection();
     }
   }
 
   function blocked() {
-    const active = document.activeElement as HTMLElement | null;
-    const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(active?.tagName ?? '') || active?.isContentEditable;
-    return !doc || view !== 'editor' || typing || !!document.querySelector('dialog[open]') || !!window.getSelection()?.toString();
+    return !doc || editingText() || !!document.querySelector('dialog[open]') || !!window.getSelection()?.toString();
+  }
+
+  function resultJson() {
+    return executionReport(
+      doc!,
+      run!,
+      dirty,
+      catalog.map((def) => def.type),
+    );
   }
 
   function picked() {
@@ -764,7 +792,15 @@
   }
 
   function oncopy(e: ClipboardEvent) {
-    if (blocked()) return;
+    if (e.defaultPrevented || blocked()) return;
+    if (readonly) {
+      if (run && e.type === 'copy' && nodes.some((n) => n.selected)) {
+        e.preventDefault();
+        e.clipboardData?.setData('text/plain', resultJson());
+        notify.success('Copied', { key: 'canvas-copy' });
+      }
+      return;
+    }
     const { cards, notes } = picked();
     if (!cards.length && !notes.length) return;
     e.preventDefault();
@@ -904,7 +940,9 @@
     menu?.show(at, [
       single,
       [
-        ...(switchable(cards).length ? [{ label: allOff(cards) ? 'Enable' : 'Disable', keys: 'D', run: () => toggleNodes(cards) }] : []),
+        ...(cards.length
+          ? [{ label: nodesFor(cards).every((node) => node.disabled) ? 'Enable' : 'Disable', keys: 'D', run: () => toggleNodes(cards) }]
+          : []),
         { label: 'Copy', keys: 'Ctrl C', run: () => copyText(JSON.stringify(clipOf(doc!, cards, notes), null, 2)) },
         { label: 'Duplicate', keys: 'Ctrl D', run: () => duplicatePicked(cards, notes) },
       ],
@@ -975,14 +1013,6 @@
         <Settings2 size={15} />
       </button>
       <div id="wf-settings" popover bind:this={settings} class="popover">
-        <TriggerSwitches
-          workflow={doc}
-          label={(type) => definition(type)?.label ?? type}
-          onchange={(id, disabled) => {
-            doc!.nodes.find((n) => n.id === id)!.disabled = disabled;
-            changed();
-          }}
-        />
         {#if doc.id && isAdmin()}<McpSwitch workflowId={doc.id} />{/if}
         <label for="wf-passes" {@attach tooltip(() => 'Stops a run when one step runs more often than this, to end loops without an exit')}>
           Pass limit per step
@@ -1116,19 +1146,14 @@
                 </div>
                 <button
                   type="button"
-                  class="btn"
-                  {@attach tooltip(() => 'Open this run on the editor canvas')}
-                  onclick={() => setQuery('view', null)}
-                >
-                  Debug in editor
-                </button>
-                <button
-                  type="button"
                   class="btn icon"
-                  aria-label="Retry"
-                  {@attach tooltip(() => 'Run again from the same trigger')}
-                  onclick={retryRun}
+                  aria-label="Copy result"
+                  {@attach tooltip(() => 'Copy result')}
+                  onclick={() => copyText(resultJson())}
                 >
+                  <Copy size={15} />
+                </button>
+                <button type="button" class="btn icon" aria-label="Retry" {@attach tooltip(() => 'Run again')} onclick={retryRun}>
                   <RotateCcw size={15} />
                 </button>
                 <button type="button" class="btn icon" aria-label="Delete run" {@attach tooltip(() => 'Delete run')} onclick={deleteRun}>
@@ -1156,7 +1181,7 @@
             {readonly}
             runHint={dirty ? 'Save and run from the manual trigger' : 'Run from the manual trigger'}
             onnote={() => addNote()}
-            onrun={runNow}
+            onrun={() => runNow()}
             canUndo={revision >= 0 && history.canUndo}
             canRedo={revision >= 0 && history.canRedo}
             onadd={addNode}

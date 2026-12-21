@@ -1,12 +1,8 @@
-const KEY = 'reef.inspectorWidth';
+import { panelWidth } from '../lib/panelWidth';
+
 const MIN = 360;
 const CANVAS = 400;
 
-export const loadInspectorWidth = (): number | null => Number(localStorage.getItem(KEY)) || null;
-
-export function saveInspectorWidth(width: number | null): void {
-  if (width === null) localStorage.removeItem(KEY);
-  else localStorage.setItem(KEY, String(width));
-}
+export const { load: loadInspectorWidth, save: saveInspectorWidth } = panelWidth('reef.inspectorWidth');
 
 export const fitInspector = (width: number, editor: number): number => Math.max(MIN, Math.min(width, editor - CANVAS));

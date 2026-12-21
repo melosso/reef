@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import InspectorGrip from '../src/workflow/InspectorGrip.svelte';
+import PanelGrip from '../src/components/PanelGrip.svelte';
 import { fitInspector, loadInspectorWidth, saveInspectorWidth } from '../src/workflow/inspectorWidth';
 
 describe('inspector width', () => {
@@ -22,7 +22,7 @@ describe('inspector width', () => {
 
   it('resizes with the arrow keys and resets on double-click', async () => {
     const onresize = vi.fn();
-    render(InspectorGrip, { onresize });
+    render(PanelGrip, { onresize });
     const grip = screen.getByRole('button', { name: 'Resize panel' });
     vi.spyOn(grip.parentElement!, 'offsetWidth', 'get').mockReturnValue(420);
 

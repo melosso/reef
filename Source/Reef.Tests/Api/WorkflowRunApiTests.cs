@@ -189,21 +189,23 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         listener.Stop();
     }
 
-    [Fact]
-    public async Task FailedNodeFailsRunAndStopsDownstreamNodes()
+    [Theory]
+    [InlineData("SELECT * FROM Missing", "Missing")]
+    [InlineData("SELECT * FROM", "incomplete input")]
+    public async Task FailedNodeFailsRunAndStopsDownstreamNodes(string query, string error)
     {
         var (client, connectionId, destinationId) = await SetupAsync();
 
         var run = await RunAsync(client,
             [
                 Node("start", "manual"),
-                Node("orders", "query", new JsonObject { ["ConnectionId"] = connectionId, ["Query"] = "SELECT * FROM Missing" }),
+                Node("orders", "query", new JsonObject { ["ConnectionId"] = connectionId, ["Query"] = query }),
                 Node("file", "destination", new JsonObject { ["DestinationId"] = destinationId, ["Format"] = "JSON" })
             ],
             [Edge("start", "orders"), Edge("orders", "file")]);
 
         run["status"]!.GetValue<string>().Should().Be("Failed");
-        run["errorMessage"]!.GetValue<string>().Should().StartWith("Query: ").And.Contain("Missing");
+        run["errorMessage"]!.GetValue<string>().Should().StartWith("Query: ").And.Contain(error);
         NodeRun(run, "orders")["status"]!.GetValue<string>().Should().Be("Failed");
         run["nodes"]!.AsArray().Should().NotContain(n => n!["nodeId"]!.GetValue<string>() == "file");
     }

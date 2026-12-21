@@ -2,6 +2,7 @@
   import { peek } from '../lib/responseCache';
   import { overviewTabs } from '../lib/nav';
   import { Pencil, Play, RefreshCw } from '@lucide/svelte';
+  import StrokeBackground from '../components/StrokeBackground.svelte';
   import Page from '../components/Page.svelte';
   import Pager from '../components/Pager.svelte';
   import Sheet from '../components/Sheet.svelte';
@@ -194,6 +195,7 @@
                 {:else if workflowFilter || statusFilter}No run matches the filters.
                 {:else}
                   <div class="empty-state">
+                    <StrokeBackground subtle />
                     <h2>No runs</h2>
                     <p>Workflow runs from the editor, schedules and webhooks are listed here.</p>
                     <button type="button" class="btn primary" onclick={() => navigate('/workflows')}>Open workflows</button>

@@ -2,6 +2,7 @@
   import { peek } from '../lib/responseCache';
   import { overviewTabs } from '../lib/nav';
   import { Play, Plus } from '@lucide/svelte';
+  import StrokeBackground from '../components/StrokeBackground.svelte';
   import Page from '../components/Page.svelte';
   import Pager from '../components/Pager.svelte';
   import { urlPaging } from '../lib/paging.svelte';
@@ -232,6 +233,7 @@
                 {#if !loaded}Loading workflows
                 {:else if workflows.length === 0}
                   <div class="empty-state">
+                    <StrokeBackground subtle />
                     <h2>No workflows</h2>
                     <p>A workflow connects triggers, queries, transforms and deliveries on one canvas.</p>
                     <button type="button" class="btn primary" onclick={() => navigate('/workflows/new')}>New workflow</button>

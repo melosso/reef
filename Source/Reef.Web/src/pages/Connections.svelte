@@ -2,6 +2,7 @@
   import { peek } from '../lib/responseCache';
   import { overviewTabs } from '../lib/nav';
   import { Pencil, Plus, Trash2 } from '@lucide/svelte';
+  import StrokeBackground from '../components/StrokeBackground.svelte';
   import Page from '../components/Page.svelte';
   import Sheet from '../components/Sheet.svelte';
   import SortButton from '../components/SortButton.svelte';
@@ -327,6 +328,7 @@
                 {#if !loaded}Loading connections
                 {:else if connections.length === 0}
                   <div class="empty-state">
+                    <StrokeBackground subtle />
                     <h2>No connections</h2>
                     <p>A connection stores the database address and credentials that workflow steps query.</p>
                     <button type="button" class="btn primary" onclick={() => records.open('new')}>New connection</button>

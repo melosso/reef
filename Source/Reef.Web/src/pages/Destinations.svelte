@@ -3,6 +3,7 @@
   import { peek } from '../lib/responseCache';
   import { overviewTabs } from '../lib/nav';
   import { Pencil, Plus, Trash2 } from '@lucide/svelte';
+  import StrokeBackground from '../components/StrokeBackground.svelte';
   import Page from '../components/Page.svelte';
   import Sheet from '../components/Sheet.svelte';
   import SortButton from '../components/SortButton.svelte';
@@ -415,6 +416,7 @@
                 {#if !loaded}Loading destinations
                 {:else if list.length === 0}
                   <div class="empty-state">
+                    <StrokeBackground subtle />
                     <h2>No destinations</h2>
                     <p>A destination receives the files and emails that profiles produce.</p>
                     <button type="button" class="btn primary" onclick={() => records.open('new')}>New destination</button>
