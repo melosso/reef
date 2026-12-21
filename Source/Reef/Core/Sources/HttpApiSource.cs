@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Reef.Core.Models;
@@ -11,6 +12,7 @@ namespace Reef.Core.Sources;
 public class HttpApiSource : IImportSource
 {
     private static readonly HttpClient _http = new(Security.LinkLocalGuard.Handler()) { Timeout = Timeout.InfiniteTimeSpan };
+    private static readonly HttpRequestOptionsKey<long> Duration = new("Reef.DurationMs");
     private static readonly JsonSerializerOptions ReadOptions = new() { PropertyNameCaseInsensitive = true, NumberHandling = JsonNumberHandling.AllowReadingFromString };
 
     public async Task<List<ImportSourceFile>> FetchAsync(
@@ -132,6 +134,7 @@ public class HttpApiSource : IImportSource
         ContentType = contentType,
         StatusCode = response is null ? 200 : (int)response.StatusCode,
         StatusMessage = response is null ? "OK" : response.ReasonPhrase,
+        DurationMs = response?.RequestMessage?.Options.TryGetValue(Duration, out var duration) == true ? duration : null,
         Headers = response?.Headers.Concat(response.Content.Headers).ToDictionary(h => h.Key, h => string.Join(", ", h.Value), StringComparer.OrdinalIgnoreCase)
     };
 
@@ -145,7 +148,14 @@ public class HttpApiSource : IImportSource
 
     private static Task<HttpResponseMessage> SendAsync(HttpSourceConfig config, string url, string? body, CancellationToken ct) =>
         HttpRetry.Pipeline(TimeSpan.FromSeconds(config.TimeoutSeconds is > 0 and var seconds ? Math.Min(seconds, 3600) : 300))
-            .ExecuteAsync(async token => await _http.SendAsync(HttpRequestFactory.Create(config, url, body), token), ct).AsTask();
+            .ExecuteAsync(async token =>
+            {
+                var request = HttpRequestFactory.Create(config, url, body);
+                var started = Stopwatch.GetTimestamp();
+                var response = await _http.SendAsync(request, token);
+                request.Options.Set(Duration, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                return response;
+            }, ct).AsTask();
 
     private static HttpSourceConfig ParseConfig(ImportSourceOptions options)
     {

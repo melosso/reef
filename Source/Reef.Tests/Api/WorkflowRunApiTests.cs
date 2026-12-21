@@ -669,6 +669,33 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         output["files"]![0]!["name"]!.GetValue<string>().Should().Be("response.json");
     }
 
+    [Fact(DisplayName = "Fetch reports the time of the answered call without the retry wait")]
+    public async Task FetchReportsTheResponseTime()
+    {
+        var client = await factory.CreateAdminClientAsync();
+        using var api = new MockHttpServer();
+        var calls = 0;
+        api.Handle = (_, response) =>
+        {
+            if (++calls == 1)
+                response.StatusCode = 503;
+            else
+                Thread.Sleep(200);
+            return "ok";
+        };
+        var id = await CreateAsync(client,
+            [Node("start", "manual"), Node("api", "fetch", new JsonObject { ["From"] = "Http", ["FullResponse"] = true, ["Settings"] = new JsonObject { ["url"] = api.BaseUrl } })],
+            [Edge("start", "api")]);
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var test = await client.PostAsJsonAsync($"/api/workflows/{id}/nodes/api/test", new JsonArray(), _ct);
+        var total = watch.ElapsedMilliseconds;
+        var item = (await test.Content.ReadFromJsonAsync<JsonObject>(_ct))!["outputs"]!["main"]!["items"]![0]!;
+
+        calls.Should().Be(2);
+        item["durationMs"]!.GetValue<long>().Should().BeGreaterThanOrEqualTo(190).And.BeLessThan(total - 200, "the wait before the retry is not response time");
+    }
+
     [Fact(DisplayName = "Fetch fails when JSON is required and the response is not JSON")]
     public async Task NonJsonResponseFailsFetch()
     {

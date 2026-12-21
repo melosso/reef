@@ -6,6 +6,7 @@
 #:include Stress.cs
 #:include OrderEmails.cs
 #:include AccountEmails.cs
+#:include LatencyCheck.cs
 
 using Dapper;
 using Microsoft.Data.Sqlite;
@@ -457,7 +458,7 @@ static async Task<bool> SetupAsync(IServiceProvider services, string cs, string 
     await AccountEmails.SeedAsync(services, connection, erpId, userId, mail.Id, templateIds["Confirm account"], templateIds["Account documents"], templateIds["Lost account events"], Path.Combine(RootDirectory(), ".contrib"), exports);
     await WorkflowAsync(github["name"]!.GetValue<string>(), githubSql, "GitHub digest", "Missing order reference", schedule: ("Every Monday at 8", "0 8 * * 1"));
     await WorkflowAsync("Backup failure", alertSql, "Operations alert", "Backup Job Failed", "CRITICAL ERROR");
-    await WorkflowAsync("Payment latency", alertSql, "Operations alert", "Latency Threshold Breached", "PERFORMANCE WARNING");
+    await LatencyCheck.SeedAsync(services, connection, userId, mail.Id, templateIds["Operations alert"], inbox);
     await WorkflowAsync("Import with skipped rows", alertSql, "Operations alert", "Import Job Finished", "JOB COMPLETE");
     return rounds == 0 || await Stress.RunAsync(services, connection, userId, orderSql, orderIds, rounds);
 }

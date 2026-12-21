@@ -25,7 +25,7 @@ public static class ResponseItems
         using (json)
         {
             var items = full
-                ? WorkflowItems.FromRows([new() { ["body"] = body, ["headers"] = response.Headers ?? [], ["statusCode"] = response.StatusCode, ["statusMessage"] = response.StatusMessage }])
+                ? WorkflowItems.FromRows([new() { ["body"] = body, ["headers"] = response.Headers ?? [], ["statusCode"] = response.StatusCode, ["statusMessage"] = response.StatusMessage, ["durationMs"] = response.DurationMs }])
                 : json is not null ? JsonItems.From(json.RootElement)
                 : body is string text ? WorkflowItems.FromRows([new() { ["data"] = text }])
                 : new WorkflowItems();
