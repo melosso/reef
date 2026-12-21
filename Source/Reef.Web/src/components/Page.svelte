@@ -182,6 +182,9 @@
     font-weight: 600;
     min-width: 240px;
   }
+  .rename:focus-visible {
+    outline-offset: -2px;
+  }
   .status {
     flex: none;
     font-size: 13px;
