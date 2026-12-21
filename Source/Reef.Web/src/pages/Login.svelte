@@ -7,7 +7,7 @@
   import type {} from 'altcha/types/svelte';
   import { ApiError, request } from '../lib/api';
   import { navigate, route } from '../lib/router.svelte';
-  import { session, storeSession } from '../lib/session.svelte';
+  import { restoreFromCookie, session, storeSession } from '../lib/session.svelte';
   import { notify } from '../lib/notify';
   import { tooltip } from '../lib/tooltip';
 
@@ -18,6 +18,7 @@
     disabled: 'OIDC sign-in is turned off.',
   };
 
+  let rememberMe = $state(false);
   let username = $state('');
   let usernameError = $state(false);
   let altcha = $state('');
@@ -40,6 +41,11 @@
     const problem = route.query.get('sso');
     if (problem) notify.error(OIDC_PROBLEMS[problem] ?? OIDC_PROBLEMS.failed);
     if (session.token) navigate(next(), true);
+    else if (!problem) {
+      void restoreFromCookie().then((restored) => {
+        if (restored && route.path === '/login' && !busy && !mfa) navigate(next(), true);
+      });
+    }
     fetch('/api/auth/oidc/status')
       .then((r) => r.json())
       .then((d) => (oidc = d))
@@ -50,7 +56,7 @@
     e.preventDefault();
     busy = true;
     try {
-      const data = await request<LoginResult>('POST', '/api/auth/login', { username, password, altcha });
+      const data = await request<LoginResult>('POST', '/api/auth/login', { username, password, altcha, rememberMe });
       if (data?.mfaRequired) {
         mfa = { sessionId: data.mfaSessionId ?? '', method: data.mfaMethod ?? '' };
         return;
@@ -101,11 +107,12 @@
   }
 </script>
 
-<AuthCard title={mfa ? 'Verification code' : 'Sign in'}>
+<AuthCard title={mfa ? 'Verification code' : 'Sign in to Reef'}>
   {#if !mfa}
-    <h1>Sign in</h1>
     {#if oidc?.enabled}
-      <a class="btn full" href="/api/auth/oidc/start" rel="nofollow">Sign in with {oidc.name}</a>
+      <a class="btn full" href={rememberMe ? '/api/auth/oidc/start?rememberMe=true' : '/api/auth/oidc/start'} rel="nofollow">
+        Sign in with {oidc.name}
+      </a>
       <div class="or"><span>or</span></div>
     {/if}
     <form onsubmit={signIn} class="fields">
@@ -137,6 +144,10 @@
           autocomplete="current-password"
         />
       </div>
+      <label class="check">
+        <input type="checkbox" role="switch" bind:checked={rememberMe} disabled={busy} />
+        Keep me signed in
+      </label>
       <altcha-widget
         challenge="/api/auth/altcha"
         auto="onfocus"
@@ -145,7 +156,6 @@
       <button class="btn primary full" type="submit" aria-busy={busy} disabled={busy}>Sign in</button>
     </form>
   {:else}
-    <h1>Verification code</h1>
     <p class="hint">
       {mfa.method === 'email'
         ? 'Enter the 6-digit code sent to your email address.'
@@ -173,7 +183,7 @@
 
 <style>
   .hint {
-    margin: -8px 0 0;
+    margin: 0;
     font-size: 14px;
     color: var(--soft);
   }
@@ -193,8 +203,8 @@
   altcha-widget {
     --altcha-max-width: 100%;
     --altcha-border-radius: var(--radius);
-    --altcha-border-color: var(--line-strong);
-    --altcha-color-base: var(--surface);
+    --altcha-border-color: transparent;
+    --altcha-color-base: var(--bg);
     --altcha-color-base-content: var(--soft);
     --altcha-color-primary: var(--accent);
     --altcha-color-primary-content: var(--on-accent);

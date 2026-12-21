@@ -1,5 +1,4 @@
 import { markOffline, markOnline } from './connectivity.svelte';
-import { navigate } from './router.svelte';
 import { clearSession, token } from './session.svelte';
 import { keep } from './responseCache';
 
@@ -93,10 +92,7 @@ export async function request<T = unknown>(method: Method, url: string, body?: u
         ? await response.json().catch(() => null)
         : await response.text().catch(() => null);
 
-  if (response.status === 401 && !url.startsWith('/api/auth/')) {
-    clearSession();
-    navigate('/logout');
-  }
+  if (response.status === 401 && auth && auth === token() && !url.startsWith('/api/auth/')) clearSession();
   if (!response.ok) throw new ApiError(messageOf(parsed, response.status), response.status, errorsOf(parsed), parsed);
   return parsed as T;
 }

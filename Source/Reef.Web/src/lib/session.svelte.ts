@@ -1,32 +1,16 @@
 import { forget } from './responseCache';
+import type { SessionData } from '../models/SessionData';
 
-export interface SessionData {
-  token: string;
-  username: string;
-  role: string;
-  displayName?: string | null;
-}
+try {
+  for (const key of ['reef_token', 'reef_username', 'reef_role', 'reef_display_name']) localStorage.removeItem(key);
+} catch {}
 
-function read(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function write(key: string, value: string | null | undefined): void {
-  try {
-    if (value) localStorage.setItem(key, value);
-    else localStorage.removeItem(key);
-  } catch {}
-}
-
+let revision = 0;
 export const session = $state({
-  token: read('reef_token'),
-  username: read('reef_username') ?? '',
-  role: read('reef_role') ?? '',
-  displayName: read('reef_display_name'),
+  token: null as string | null,
+  username: '',
+  role: '',
+  displayName: null as string | null,
 });
 
 export function token(): string | null {
@@ -46,10 +30,7 @@ export function storeSession(data: SessionData): void {
   session.username = data.username;
   session.role = data.role;
   session.displayName = data.displayName ?? null;
-  write('reef_token', data.token);
-  write('reef_username', data.username);
-  write('reef_role', data.role);
-  write('reef_display_name', data.displayName);
+  revision++;
 }
 
 export function clearSession(): void {
@@ -58,24 +39,27 @@ export function clearSession(): void {
   session.username = '';
   session.role = '';
   session.displayName = null;
-  ['reef_token', 'reef_username', 'reef_role', 'reef_display_name'].forEach((k) => write(k, null));
+  revision++;
 }
 
 export async function restoreFromCookie(): Promise<boolean> {
+  const started = revision;
   const response = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'same-origin' }).catch(() => null);
   if (!response?.ok) return false;
-  const data = await response.json().catch(() => null);
-  if (!data?.token) return false;
+  const data: SessionData | null = await response.json().catch(() => null);
+  if (!data?.token || revision !== started) return false;
   storeSession(data);
   return true;
 }
 
 export async function refresh(): Promise<void> {
-  if (!session.token) return;
-  const response = await fetch('/api/auth/refresh', { method: 'POST', headers: { Authorization: `Bearer ${session.token}` } }).catch(
+  const current = session.token;
+  if (!current) return;
+  const response = await fetch('/api/auth/refresh', { method: 'POST', headers: { Authorization: `Bearer ${current}` } }).catch(
     () => null,
   );
+  if (response?.status === 401 && current === session.token) clearSession();
   if (!response?.ok) return;
-  const data = await response.json().catch(() => null);
-  if (data?.token) storeSession(data);
+  const data: SessionData | null = await response.json().catch(() => null);
+  if (data?.token && current === session.token) storeSession(data);
 }

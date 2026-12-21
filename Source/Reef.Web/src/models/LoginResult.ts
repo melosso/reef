@@ -1,4 +1,4 @@
-import type { SessionData } from '../lib/session.svelte';
+import type { SessionData } from './SessionData';
 
 export interface LoginResult extends SessionData {
   mfaRequired?: boolean;

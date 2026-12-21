@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import AuthBackground from './AuthBackground.svelte';
+  import Logo from './Logo.svelte';
 
   let { title, children }: { title: string; children: Snippet } = $props();
 </script>
@@ -7,7 +9,12 @@
 <svelte:head><title>{title}</title></svelte:head>
 
 <div class="wrap">
-  <main class="card">
+  <AuthBackground />
+  <main>
+    <header>
+      <Logo size={38} />
+      <h1>{title}</h1>
+    </header>
     {@render children()}
   </main>
 </div>
@@ -17,48 +24,60 @@
     min-height: 100%;
     display: flex;
     justify-content: center;
-    align-items: flex-start;
-    padding: 16vh 24px 24px;
+    align-items: center;
+    padding: 32px 24px 9vh;
     background-color: var(--bg);
-    background-image: radial-gradient(var(--dot) 1px, transparent 1px);
-    background-size: 20px 20px;
+    position: relative;
+    isolation: isolate;
+    overflow: clip;
   }
-  .card {
-    width: 400px;
+  main {
+    position: relative;
+    width: 332px;
     max-width: 100%;
-    padding: 32px;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
     display: flex;
     flex-direction: column;
     gap: 20px;
   }
-  .card :global(h1) {
-    font-size: 22px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
+  main::before {
+    content: '';
+    position: absolute;
+    inset: -130px -160px;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(ellipse, var(--bg) 49%, transparent 72%);
   }
-  .card :global(input:not([type='checkbox'])) {
-    font-size: 14px;
+  header {
+    display: grid;
+    justify-items: center;
+    gap: 14px;
+    margin-bottom: 6px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 550;
+    letter-spacing: -0.035em;
+  }
+  main :global(input:not([type='checkbox'])) {
     padding: 10px 12px;
   }
-  .card :global(.btn.full) {
+  main :global(.btn.full) {
     width: 100%;
     justify-content: center;
     min-height: 40px;
     font-size: 14px;
   }
-  .card :global(.back) {
+  main :global(.back) {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    align-self: flex-start;
-    font-size: 14px;
+    align-self: center;
+    font-size: 13px;
     color: var(--accent-ink);
     text-decoration: none;
   }
-  .card :global(.back:hover) {
+  main :global(.back:hover) {
     text-decoration: underline;
   }
 </style>
