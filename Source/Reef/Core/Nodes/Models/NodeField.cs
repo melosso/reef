@@ -12,11 +12,13 @@ public class NodeField
     public bool Required { get; init; }
     public bool Hidden { get; init; }
     public bool Advanced { get; init; }
+    public bool RunSetting { get; init; }
     public bool Secret { get; init; }
     public string? Format { get; init; }
     public List<NodeFieldOption>? Options { get; init; }
     public string? OptionsSource { get; init; }
     public NodeFieldCondition? ShowWhen { get; init; }
+    public NodeFieldPair? Pair { get; init; }
     public JsonNode? Default { get; set; }
     public List<NodeField>? Columns { get; init; }
 }

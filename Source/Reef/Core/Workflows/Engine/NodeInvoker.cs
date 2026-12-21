@@ -7,9 +7,21 @@ namespace Reef.Core.Workflows.Engine;
 
 public class NodeInvoker(IEnumerable<INodeExecutor> executors, WorkflowSecrets secrets)
 {
+    private const int FailuresInARow = 5;
     private readonly Dictionary<string, INodeExecutor> _executors = executors.SelectMany(e => e.Types.Select(t => (t, e))).ToDictionary(p => p.t, p => p.e);
 
     public async Task<NodeResult> InvokeAsync(NodeContext context, CancellationToken ct)
+    {
+        if (NodeConfig.Flag(context.Config, RunSettings.ExecuteOnce))
+            context = context with { Inputs = context.Inputs.ToDictionary(i => i.Key, i => i.Value.WithRows(i.Value.Items.Take(1))) };
+        var result = await RunAsync(context, ct);
+        if (!NodeConfig.Flag(context.Config, RunSettings.AlwaysOutput) || result.Hold is not null || !result.Outputs.Values.All(o => o.IsEmpty))
+            return result;
+        var port = WorkflowNodeCatalog.Catalog.Find(context.Node.Type)!.OutputPorts(context.Config)[0];
+        return result with { Outputs = new(result.Outputs) { [port] = WorkflowItems.FromRows([new()]) } };
+    }
+
+    private async Task<NodeResult> RunAsync(NodeContext context, CancellationToken ct)
     {
         if (!_executors.TryGetValue(context.Node.Type, out var executor) || WorkflowNodeCatalog.Catalog.Find(context.Node.Type) is not { } definition)
             throw new NodeExecutionException($"Node type '{context.Node.Type}' cannot run yet");
@@ -19,11 +31,22 @@ public class NodeInvoker(IEnumerable<INodeExecutor> executors, WorkflowSecrets s
         if (!NodeConfig.Flag(context.Config, "RunPerRow") || input.Items.Count == 0)
             return await ExecuteAsync(executor, definition, context with { Scope = context.Scope with { Item = input.Items.FirstOrDefault() } }, policy, false, ct);
 
+        var ports = definition.OutputPorts(context.Config);
         var results = new List<NodeResult>();
+        var streak = 0;
         for (var i = 0; i < input.Items.Count; i++)
         {
-            var inputs = new Dictionary<string, WorkflowItems>(context.Inputs) { [WorkflowPorts.Main] = input.WithRows([input.Items[i]]) };
-            results.Add(await ExecuteAsync(executor, definition, context with { Inputs = inputs, Scope = context.Scope with { Item = input.Items[i], ItemIndex = i } }, policy, true, ct));
+            var row = input.WithRows([input.Items[i]]);
+            // An API that is down would otherwise hold the run for every row's retries
+            if (streak >= FailuresInARow)
+            {
+                results.Add(Failure(ports, row, $"Skipped, {FailuresInARow} rows in a row failed, last: {results[^1].Error}", policy, true));
+                continue;
+            }
+            var inputs = new Dictionary<string, WorkflowItems>(context.Inputs) { [WorkflowPorts.Main] = row };
+            var result = await ExecuteAsync(executor, definition, context with { Inputs = inputs, Scope = context.Scope with { Item = input.Items[i], ItemIndex = i } }, policy, true, ct);
+            streak = result.Error is null ? 0 : streak + 1;
+            results.Add(result);
         }
         var ran = results.Where(r => r.Error is null).ToList();
         return new NodeResult
@@ -33,6 +56,7 @@ public class NodeInvoker(IEnumerable<INodeExecutor> executors, WorkflowSecrets s
             Hold = results.Select(r => r.Hold).FirstOrDefault(h => h is not null),
             Warning = Summary(results),
             RowsFailed = results.Any(r => r.RowsFailed),
+            FailedRows = [.. results.SelectMany(r => r.FailedRows)],
             OnRunSuccess = Chain(results.Select(r => r.OnRunSuccess)),
             OnRunFailure = Chain(results.Select(r => r.OnRunFailure).Reverse())
         };
@@ -43,7 +67,7 @@ public class NodeInvoker(IEnumerable<INodeExecutor> executors, WorkflowSecrets s
         try
         {
             var config = WorkflowExpressions.Resolve(definition, secrets.Reveal(definition, context.Config), context.Scope);
-            var result = await executor.ExecuteAsync(context with { Config = config }, ct);
+            var result = await TryAsync(executor, context with { Config = config }, ct);
             if (!result.RowsFailed)
                 return result;
             return policy switch
@@ -56,23 +80,41 @@ public class NodeInvoker(IEnumerable<INodeExecutor> executors, WorkflowSecrets s
         catch (Exception ex) when (policy is StepErrors.Continue or StepErrors.ErrorOutput && !(ex is OperationCanceledException && ct.IsCancellationRequested))
         {
             Log.Warning(ex, "Workflow {WorkflowId} node {NodeId} failed and the run goes on", context.Workflow.Id, context.Node.Id);
-            return Failure(context.Inputs.Values.FirstOrDefault() ?? new WorkflowItems(), StepErrors.Message(ex), policy, perRow);
+            return Failure(definition.OutputPorts(context.Config), WorkflowItems.Combine(context.Inputs.Values), StepErrors.Message(ex), policy, perRow);
         }
     }
 
-    private static NodeResult Failure(WorkflowItems input, string error, string policy, bool perRow)
+    private static async Task<NodeResult> TryAsync(INodeExecutor executor, NodeContext context, CancellationToken ct)
     {
-        var failed = (input.Items.Count == 0 ? [new()] : input.Items).Select(r => new FailedRow(r, error).WithError());
-        var rows = WorkflowItems.FromRows(failed);
+        var (tries, wait) = RunSettings.Retry(context.Config);
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await executor.ExecuteAsync(context, ct);
+            }
+            catch (Exception ex) when (attempt < tries && !ct.IsCancellationRequested)
+            {
+                Log.Warning(ex, "Workflow {WorkflowId} node {NodeId} failed on try {Attempt} of {Tries}", context.Workflow.Id, context.Node.Id, attempt, tries);
+                await Task.Delay(wait, ct);
+            }
+        }
+    }
+
+    private static NodeResult Failure(string[] ports, WorkflowItems input, string error, string policy, bool perRow)
+    {
+        var failures = (input.Items.Count == 0 ? [new()] : input.Items).Select(r => new FailedRow(r, error)).ToList();
+        var rows = WorkflowItems.FromRows(failures.Select(f => f.WithError()));
         return new NodeResult
         {
             Outputs = policy == StepErrors.ErrorOutput
-                ? new() { [WorkflowPorts.Main] = new WorkflowItems(), [WorkflowPorts.Error] = perRow ? rows : rows.WithFiles(input.Files) }
+                ? new(ports.ToDictionary(p => p, _ => new WorkflowItems())) { [WorkflowPorts.Error] = perRow ? rows : rows.WithFiles(input.Files) }
                 : new() { [WorkflowPorts.Main] = perRow ? rows : input },
             Activity = new("failed", 1),
             Warning = error,
             Error = error,
-            RowsFailed = true
+            RowsFailed = true,
+            FailedRows = failures
         };
     }
 

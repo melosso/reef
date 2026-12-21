@@ -83,13 +83,6 @@ public class DeltaSyncService
             TotalRowsProcessed = rows.Count
         };
 
-        // Detect schema changes
-        if (rows.Any())
-        {
-            var currentSchema = rows.First().Keys.OrderBy(k => k).ToList();
-            await DetectSchemaChangeAsync(profileId, currentSchema, config.ResetOnSchemaChange, scope);
-        }
-
         // Process each row
         foreach (var row in rows)
         {
@@ -161,6 +154,17 @@ public class DeltaSyncService
         }
 
         Log.Debug("Delta sync: State committed successfully for profile {ProfileId}", profileId);
+    }
+
+    // Rows that failed after Smart Sync keep their old state, so the next run sends them again
+    public void Retry(DeltaSyncResult result, IEnumerable<object?> ids, string normalization)
+    {
+        foreach (var id in ids.OfType<object>().Where(i => i is not DBNull))
+        {
+            var key = NormalizeReefId(id, normalization);
+            result.NewHashState.Remove(key);
+            result.DeletedReefIds.Remove(key);
+        }
     }
 
     /// <summary>
@@ -360,7 +364,7 @@ public class DeltaSyncService
         return BitConverter.ToString(hashBytes).Replace("-", "").ToLowerInvariant();
     }
 
-    private string NormalizeReefId(object reefIdValue, string normalization)
+    internal static string NormalizeReefId(object reefIdValue, string normalization)
     {
         if (reefIdValue == null || reefIdValue == DBNull.Value)
             return null!;
@@ -492,22 +496,5 @@ public class DeltaSyncService
         }
 
         return Task.FromResult(rows);
-    }
-
-    private async Task DetectSchemaChangeAsync(int profileId, List<string> currentSchema, bool resetOnChange, string? scope)
-    {
-        using var db = new SqliteConnection(_connectionString);
-
-        // Get previous schema if exists
-        var previousSchemaJson = await db.ExecuteScalarAsync<string>(
-            "SELECT LastSeenAt FROM DeltaSyncState WHERE ProfileId IS @ProfileId AND Scope IS @Scope LIMIT 1",
-            new { ProfileId = Owner(profileId, scope), Scope = scope });
-
-        if (previousSchemaJson != null)
-        {
-            // For now, we'll implement basic schema change detection
-            // In a full implementation, you'd store and compare the actual schema
-            Log.Debug("Schema validation for profile {ProfileId} - continuing", profileId);
-        }
     }
 }

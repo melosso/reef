@@ -29,8 +29,7 @@ public class DeltaSyncNodeExecutor(DeltaSyncService deltas) : INodeExecutor
             NullStrategy = Or(NodeConfig.Text(config, "EmptyIds"), "Strict"),
             NumericPrecision = int.TryParse(NodeConfig.Text(config, "DecimalPlaces"), out var precision) ? precision : 6,
             ReefIdNormalization = Or(NodeConfig.Text(config, "IdNormalization"), "Trim"),
-            RemoveNonPrintable = NodeConfig.Flag(config, "RemoveNonPrintable"),
-            ResetOnSchemaChange = NodeConfig.Flag(config, "ResetOnSchemaChange")
+            RemoveNonPrintable = NodeConfig.Flag(config, "RemoveNonPrintable")
         };
         var scope = Scope(context.Workflow.Id ?? 0, context.Node.Id);
         var rows = input.Items.Select(r => r.ToDictionary(c => c.Key, c => RowValues.Flat(c.Value) ?? DBNull.Value)).ToList();
@@ -55,6 +54,8 @@ public class DeltaSyncNodeExecutor(DeltaSyncService deltas) : INodeExecutor
             Groups = groups,
             OnRunSuccess = async () =>
             {
+                // Rows match on the id column so a failure after a step that renames it is still committed
+                deltas.Retry(result, context.RunFailures.Select(f => f.Row.FirstOrDefault(c => c.Key.Equals(column, StringComparison.OrdinalIgnoreCase)).Value), settings.ReefIdNormalization);
                 await deltas.CommitDeltaSyncAsync(0, context.ExecutionId, result, scope);
                 if (retention is > 0)
                     await deltas.CleanupOldStateAsync(0, retention.Value, scope);

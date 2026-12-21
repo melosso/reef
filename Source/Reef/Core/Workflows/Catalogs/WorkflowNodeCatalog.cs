@@ -12,6 +12,7 @@ public static class WorkflowNodeCatalog
     public const string Fallback = "fallback";
     public const string FilesFormat = "Files";
     public const string Loop = "loop";
+    public const string SmartSync = "deltasync";
     public const string Webhook = "webhook";
     public const string TokenHash = "TokenHash";
     public const string LoopBatch = "loop";
@@ -47,17 +48,24 @@ public static class WorkflowNodeCatalog
     private static readonly string[] Fixed = ["Fixed"];
     private static readonly string[] FromColumn = ["Column"];
 
+    private static readonly List<NodeFieldOption> Roles = [new("Admin", "Admin"), new("User", "User")];
+    private static readonly List<NodeFieldOption> Crons =
+    [
+        new("0 * * * *", "Every hour"), new("*/15 * * * *", "Every 15 minutes"), new("0 6 * * *", "Every day at 06:00 UTC"),
+        new("0 6 * * 1-5", "Weekdays at 06:00 UTC"), new("0 6 * * 1", "Mondays at 06:00 UTC"), new("0 6 1 * *", "First of the month at 06:00 UTC")
+    ];
+
     public static readonly WorkflowCatalog Catalog = new()
     {
-        Nodes =
-        [
+        Nodes = new List<WorkflowNodeDefinition>
+        {
             Trigger("manual", "Manual", "mouse-pointer-click", "Starts the workflow from the editor, the API or Ctrl K", []),
             Trigger("schedule", "Schedule", "clock", "Starts the workflow on a cron expression or a fixed interval",
             [
                 new() { Key = "Repeat", Label = "Repeat", Kind = NodeFieldKinds.Select, Required = true, Default = "Cron",
                     Options = [new("Cron", "Cron expression"), new("Interval", "Interval")] },
-                new() { Key = "Cron", Label = "Cron expression", Required = true, Placeholder = "0 6 * * *", ShowWhen = new("Repeat", Cron) },
-                new() { Key = "EveryMinutes", Label = "Every minutes", Kind = NodeFieldKinds.Number, Required = true, ShowWhen = new("Repeat", Interval) }
+                new() { Key = "Cron", Label = "Cron expression", Required = true, Placeholder = "0 6 * * *", Options = Crons, ShowWhen = new("Repeat", Cron) },
+                new() { Key = "EveryMinutes", Label = "Interval in minutes", Kind = NodeFieldKinds.Number, Required = true, ShowWhen = new("Repeat", Interval) }
             ]),
             Trigger(Webhook, "Webhook", "webhook", "Starts the workflow when a request reaches its webhook URL. The JSON body becomes the rows", []),
 
@@ -67,7 +75,7 @@ public static class WorkflowNodeCatalog
                 new() { Key = "Query", Label = "SQL query", Kind = NodeFieldKinds.Code, Required = true, Placeholder = "SELECT * FROM Orders WHERE Id = {{ json.Id }}",
                     Tooltip = "Values in {{ }} are sent as query parameters" },
                 RunPerRow(),
-                OnError()
+                RunSettings.OnError()
             ]) with { SqlFields = ["Query"] },
             Node("fetch", "Fetch", "download", WorkflowNodeGroups.Sources, "Downloads files or an API response for the next step to read", FetchFields()),
 
@@ -77,7 +85,7 @@ public static class WorkflowNodeCatalog
                 new() { Key = "AutoMap", Label = "Keep columns without a mapping", Kind = NodeFieldKinds.Bool },
                 new() { Key = "Columns", Label = "Columns", Kind = NodeFieldKinds.Table, Required = true, Columns =
                 [
-                    new() { Key = "sourceColumn", Label = "Source", Required = true, Tooltip = "Name a nested value with dots, like name.first" },
+                    new() { Key = "sourceColumn", Label = "Source", Required = true, Format = NodeFieldFormats.Column, Tooltip = "Name a nested value with dots, like name.first" },
                     new() { Key = "targetColumn", Label = "Target", Required = true },
                     new() { Key = "dataType", Label = "Type", Kind = NodeFieldKinds.Select,
                         Options = [new("", "Auto"), new("string", "Text"), new("int", "Whole number"), new("decimal", "Decimal"), new("datetime", "Date and time"), new("bool", "Yes or no")] },
@@ -86,7 +94,7 @@ public static class WorkflowNodeCatalog
                     new() { Key = "defaultValue", Label = "Default" }
                 ] }
             ]) with { RawFields = ["Columns"] },
-            Node("deltasync", "Smart Sync", "refresh-cw", WorkflowNodeGroups.Transform, "Passes only rows that are new or changed since the last successful run",
+            Node(SmartSync, "Smart Sync", "refresh-cw", WorkflowNodeGroups.Transform, "Passes only rows that are new or changed since the last successful run",
             [
                 new() { Key = "IdColumn", Label = "Unique id column", Required = true, Format = NodeFieldFormats.Identifier,
                     Tooltip = "Column that identifies a row across runs, so Smart Sync can tell new and changed rows apart" },
@@ -103,30 +111,28 @@ public static class WorkflowNodeCatalog
                 new() { Key = "ExcludeIdColumn", Advanced = true, Label = "Leave the id column out", Kind = NodeFieldKinds.Bool },
                 new() { Key = "IdNormalization", Advanced = true, Label = "Compare ids", Kind = NodeFieldKinds.Select, Default = "Trim",
                     Options = [new("Trim", "Ignore leading and trailing spaces"), new("Trim,Lowercase", "Ignore spaces and case"), new("RemoveWhitespace", "Ignore all spaces")] },
-                new() { Key = "RemoveNonPrintable", Advanced = true, Label = "Ignore hidden characters", Kind = NodeFieldKinds.Bool },
-                new() { Key = "ResetOnSchemaChange", Advanced = true, Label = "Start over when columns change", Kind = NodeFieldKinds.Bool,
-                    Tooltip = "Clears the saved history when the query returns different columns" }
+                new() { Key = "RemoveNonPrintable", Advanced = true, Label = "Ignore hidden characters", Kind = NodeFieldKinds.Bool }
             ]),
             Node("split", "Split", "split", WorkflowNodeGroups.Transform, "Groups rows by a column so the next steps write one file per value",
             [
-                new() { Key = "Column", Label = "Split by column", Required = true, Tooltip = "Rows with the same value in this column go into one file, so each customer or region gets its own" },
+                new() { Key = "Column", Label = "Split by column", Required = true, Format = NodeFieldFormats.Column, Tooltip = "Rows with the same value in this column go into one file, so each customer or region gets its own" },
                 new() { Key = "FileName", Advanced = true, Label = "File name", Placeholder = "{workflow}_{splitkey}_{timestamp}.{format}" },
                 new() { Key = "ExcludeColumn", Advanced = true, Label = "Leave the split column out", Kind = NodeFieldKinds.Bool }
             ]),
             Node("splitout", "Split out", "ungroup", WorkflowNodeGroups.Transform, "Turns a list inside a row into one row per item",
             [
-                new() { Key = "Field", Label = "Field to split out", Required = true, Placeholder = "assets", Tooltip = "Name a nested list with dots, like data.items" },
+                new() { Key = "Field", Label = "Field to split out", Required = true, Format = NodeFieldFormats.Column, Placeholder = "assets", Tooltip = "Name a nested list with dots, like data.items" },
                 new() { Key = "Include", Label = "Include", Kind = NodeFieldKinds.Select, Default = "None",
                     Options = [new("None", "No other fields"), new("All", "All other fields"), new("Selected", "Selected other fields")] },
-                new() { Key = "IncludeFields", Label = "Fields to include", Required = true, Placeholder = "name, tag_name", Tooltip = "Comma separated", ShowWhen = new("Include", Selected) },
+                new() { Key = "IncludeFields", Label = "Fields to include", Required = true, Format = NodeFieldFormats.Columns, Placeholder = "name, tag_name", Tooltip = "Comma separated", ShowWhen = new("Include", Selected) },
                 new() { Key = "DestinationField", Advanced = true, Label = "Destination field name", Tooltip = "Puts each item in this field. Leave empty to use the field name" },
-                OnError()
+                RunSettings.OnError()
             ]),
             Node("template", "Template", "file-code", WorkflowNodeGroups.Transform, "Renders the rows into a file with a template",
             [
                 new() { Key = "TemplateId", Label = "Template", Kind = NodeFieldKinds.Select, OptionsSource = "templates", Required = true },
                 new() { Key = "Options", Advanced = true, Label = "Options", Kind = NodeFieldKinds.Json, Tooltip = "Options for SQL Server FOR XML and FOR JSON templates" },
-                OnError()
+                RunSettings.OnError()
             ]),
 
             new()
@@ -136,7 +142,7 @@ public static class WorkflowNodeCatalog
                 Outputs = ["true", "false"],
                 Fields =
                 [
-                    new() { Key = "Column", Label = "Column", Required = true },
+                    new() { Key = "Column", Label = "Column", Required = true, Format = NodeFieldFormats.Column },
                     new() { Key = "Operator", Label = "Operator", Kind = NodeFieldKinds.Select, Required = true, Default = "equals", Options =
                     [
                         new("equals", "Equals"), new("notEquals", "Does not equal"), new("contains", "Contains"),
@@ -154,7 +160,7 @@ public static class WorkflowNodeCatalog
                 RawFields = ["Cases"],
                 Fields =
                 [
-                    new() { Key = "Column", Label = "Column", Required = true },
+                    new() { Key = "Column", Label = "Column", Required = true, Format = NodeFieldFormats.Column },
                     new() { Key = "Cases", Label = "Cases", Kind = NodeFieldKinds.Table, Required = true,
                         Columns = [new() { Key = "Value", Label = "Value", Required = true }] }
                 ]
@@ -185,7 +191,7 @@ public static class WorkflowNodeCatalog
                         Tooltip = "Tells the approver what to check. Use {{ json.Column }} for a value from the first row" },
                     new() { Key = "Decision", Label = "Approver can", Kind = NodeFieldKinds.Select, Default = "both",
                         Options = [new("both", "Approve or reject"), new(ApproveOnly, "Only approve")] },
-                    new() { Key = "ApproverRoles", Label = "Approver roles", Kind = NodeFieldKinds.Json, Placeholder = "[\"Admin\"]",
+                    new() { Key = "ApproverRoles", Label = "Approver roles", Kind = NodeFieldKinds.Json, Options = Roles,
                         Tooltip = "Roles allowed to decide. Leave empty to let every signed in user decide" },
                     new() { Key = "HideRows", Advanced = true, Label = "Hide the rows from the approver", Kind = NodeFieldKinds.Bool,
                         Tooltip = "The approver sees the title and message only" },
@@ -202,7 +208,7 @@ public static class WorkflowNodeCatalog
                 [
                     new() { Key = "Mode", Label = "Combine", Kind = NodeFieldKinds.Select, Required = true, Default = "append",
                         Options = [new("append", "Append rows"), new("join", "Join on a column")] },
-                    new() { Key = "JoinColumn", Label = "Join column", Required = true, ShowWhen = new("Mode", Join) }
+                    new() { Key = "JoinColumn", Label = "Join column", Required = true, Format = NodeFieldFormats.Column, ShowWhen = new("Mode", Join) }
                 ]
             },
 
@@ -217,7 +223,7 @@ public static class WorkflowNodeCatalog
                 new() { Key = "FileName", Advanced = true, Label = "File name", Placeholder = "{workflow}_{timestamp}.{format}" },
                 new() { Key = "RemoveOnFailure", Advanced = true, Label = "Remove the files when the run fails", Kind = NodeFieldKinds.Bool,
                     Tooltip = "Deletes the uploaded files if a later step fails, so no half finished output is left behind" },
-                OnError()
+                RunSettings.OnError()
             ]),
             Node("email", "Send email", "mail", WorkflowNodeGroups.Deliver, "Sends each row, or each group of rows, as an email",
             [
@@ -225,18 +231,20 @@ public static class WorkflowNodeCatalog
                 new() { Key = "TemplateId", Label = "Email template", Kind = NodeFieldKinds.Select, OptionsSource = "templates", Required = true },
                 new() { Key = "RecipientsFrom", Label = "Recipients from", Kind = NodeFieldKinds.Select, Required = true, Default = "Column",
                     Options = [new("Column", "A column"), new("Fixed", "A fixed address")] },
-                new() { Key = "RecipientsColumn", Label = "Recipient column", Required = true, ShowWhen = new("RecipientsFrom", FromColumn) },
-                new() { Key = "Recipients", Label = "Recipient", Required = true, Format = NodeFieldFormats.Email, ShowWhen = new("RecipientsFrom", Fixed) },
-                new() { Key = "CcColumn", Advanced = true, Label = "CC column" },
-                new() { Key = "Cc", Advanced = true, Label = "CC", Format = NodeFieldFormats.Email },
-                new() { Key = "SubjectColumn", Advanced = true, Label = "Subject column", Tooltip = "Leave empty to use the subject below" },
-                new() { Key = "Subject", Label = "Subject" },
-                new() { Key = "GroupByColumn", Advanced = true, Label = "One email per value of", Tooltip = "Leave empty to send one email per row" },
+                new() { Key = "RecipientsColumn", Label = "Recipient column", Required = true, Format = NodeFieldFormats.Column, ShowWhen = new("RecipientsFrom", FromColumn) },
+                new() { Key = "Recipients", Label = "Recipient", Required = true, Format = NodeFieldFormats.Email, ShowWhen = new("RecipientsFrom", Fixed),
+                    Pair = new("RecipientsColumn", "RecipientsFrom") },
+                new() { Key = "CcColumn", Advanced = true, Label = "CC column", Format = NodeFieldFormats.Column },
+                new() { Key = "Cc", Advanced = true, Label = "CC", Format = NodeFieldFormats.Email, Pair = new("CcColumn") },
+                new() { Key = "SubjectColumn", Advanced = true, Label = "Subject column", Format = NodeFieldFormats.Column },
+                new() { Key = "Subject", Label = "Subject", Pair = new("SubjectColumn") },
+                new() { Key = "GroupByColumn", Label = "Group by column", Format = NodeFieldFormats.Column,
+                    Tooltip = "One email per value. Leave empty to group rows only when all share a recipient" },
                 new() { Key = "SuccessPercent", Advanced = true, Label = "Success threshold in percent", Kind = NodeFieldKinds.Number, Default = 100,
                     Tooltip = "The step succeeds when at least this share of emails is sent" },
                 new() { Key = "RequireApproval", Label = "Requires approval", Kind = NodeFieldKinds.Bool,
                     Tooltip = "Emails wait on the Approvals page until someone approves them. Steps after this one run right away" },
-                new() { Key = "ApproverRoles", Label = "Approver roles", Kind = NodeFieldKinds.Json, Placeholder = "[\"Admin\"]", ShowWhen = new("RequireApproval", True),
+                new() { Key = "ApproverRoles", Label = "Approver roles", Kind = NodeFieldKinds.Json, Options = Roles, ShowWhen = new("RequireApproval", True),
                     Tooltip = "Roles allowed to approve these emails. Leave empty to let every signed in user approve" },
                 new() { Key = "EmailAttachmentConfig", Advanced = true, Label = "Attachments", Kind = NodeFieldKinds.Json,
                     Tooltip = "Attachment settings as JSON, leave empty to send without attachments" },
@@ -251,7 +259,7 @@ public static class WorkflowNodeCatalog
                 new() { Key = "Table", Label = "Table", Required = true, ShowWhen = new("To", Database) },
                 new() { Key = "Load", Label = "Load", Kind = NodeFieldKinds.Select, Default = "Upsert", ShowWhen = new("To", Database),
                     Options = [new("Upsert", "Insert or update"), new("Insert", "Insert new only"), new("Append", "Always insert"), new("FullReplace", "Replace all rows")] },
-                new() { Key = "KeyColumns", Label = "Key columns", Required = true, Placeholder = "OrderId", Tooltip = "Comma separated", ShowWhen = new("Load", ["Upsert"]) },
+                new() { Key = "KeyColumns", Label = "Key columns", Required = true, Format = NodeFieldFormats.Columns, Placeholder = "OrderId", Tooltip = "Comma separated", ShowWhen = new("Load", ["Upsert"]) },
                 new() { Key = "BatchSize", Advanced = true, Label = "Batch size", Kind = NodeFieldKinds.Number, Default = 500, ShowWhen = new("To", Database) },
                 new() { Key = "TimeoutSeconds", Advanced = true, Label = "Timeout in seconds", Kind = NodeFieldKinds.Number, Default = 120, ShowWhen = new("To", Database) },
                 new() { Key = "FilePath", Label = "File path", Required = true, ShowWhen = new("To", LocalFile) },
@@ -280,26 +288,16 @@ public static class WorkflowNodeCatalog
                 new() { Key = "TimeoutSeconds", Advanced = true, Label = "Timeout in seconds", Kind = NodeFieldKinds.Number, Default = 30 },
                 SkipWhenEmpty(),
                 RunPerRow(),
-                OnError()
+                RunSettings.OnError()
             ]) with { SqlFields = ["Command"], RawFields = ["Script"] }
-        ]
+        }.ConvertAll(RunSettings.AddTo)
     };
-
-    private static NodeField OnError() =>
-        new()
-        {
-            Key = StepErrors.Key,
-            Label = "On error",
-            Kind = NodeFieldKinds.Select,
-            Default = StepErrors.Stop,
-            Tooltip = "Rows that fail get an error field",
-            Options = [new(StepErrors.Stop, "Stop workflow"), new(StepErrors.Continue, "Continue"), new(StepErrors.ErrorOutput, "Continue (using error output)")]
-        };
 
     private static NodeField OnRowError(string tooltip) =>
         new()
         {
             Key = StepErrors.Key,
+            RunSetting = true,
             Label = "On error",
             Kind = NodeFieldKinds.Select,
             Default = StepErrors.Rows,
@@ -312,14 +310,14 @@ public static class WorkflowNodeCatalog
         new()
         {
             Key = "SkipWhenEmpty",
-            Advanced = true,
+            RunSetting = true,
             Label = "Skip when no rows arrive",
             Kind = NodeFieldKinds.Bool,
             Tooltip = "Most steps skip on empty input by default, this one runs unless this is on"
         };
 
     private static NodeField RunPerRow() =>
-        new() { Key = "RunPerRow", Advanced = true, Label = "Run once per row", Kind = NodeFieldKinds.Bool, Tooltip = "Runs the step for every incoming row, json is that row" };
+        new() { Key = "RunPerRow", RunSetting = true, Label = "Run once per row", Kind = NodeFieldKinds.Bool, Tooltip = "Runs the step for every incoming row, json is that row" };
 
     private static NodeField Connection() =>
         new() { Key = "ConnectionId", Label = "Connection", Kind = NodeFieldKinds.Select, OptionsSource = "connections", Required = true };
@@ -403,7 +401,7 @@ public static class WorkflowNodeCatalog
         new() { Key = "ArchiveFolder", Label = "Archive folder", ShowWhen = new("Archive", True) },
         SkipWhenEmpty(),
         RunPerRow(),
-        OnError()
+        RunSettings.OnError()
     ];
 
     private static List<NodeField> NameAndValue() =>

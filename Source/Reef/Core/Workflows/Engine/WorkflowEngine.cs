@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Reef.Core.Models;
 using Reef.Core.Workflows.Catalogs;
 using Reef.Core.Workflows.Exceptions;
 using Reef.Core.Workflows.Models;
@@ -8,8 +9,11 @@ using Serilog;
 namespace Reef.Core.Workflows.Engine;
 
 public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, NodeInvoker invoker, Reef.Core.Services.NotificationService notifications,
-    WorkflowHoldStore holds, WorkflowCheckpointCodec checkpoints)
+    WorkflowHoldStore holds, WorkflowCheckpointCodec checkpoints, DatabaseConfig database)
 {
+    // Run ids restart per database, so two Reef instances on one host would share and delete each other's folders
+    private readonly string _folderKey = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(database.ConnectionString)))[..8];
+
     private const int SampleCount = 20;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -89,6 +93,8 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         var (workflow, run, graph, pending, waiting, latest, states, passes) = (state.Workflow, state.Run, state.Graph, state.Pending, state.Waiting, state.Latest, state.States, state.Passes);
         var workflowId = workflow.Id ?? run.WorkflowId;
         var commits = new List<(string NodeId, Func<Task> Commit)>();
+        // Failures before an approval pause are not in the checkpoint yet so Smart Sync after a hold misses them
+        var failures = new List<FailedRow>();
         string? failedNode = null;
         var undos = new List<Func<Task>>();
         PendingNode? paused = null;
@@ -143,7 +149,8 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                     WorkFolder = workFolder,
                     Config = node.Config ?? new JsonObject(),
                     Scope = new ExpressionScope(workflow, run.Id, latest, pass),
-                    State = states.TryGetValue(node.Id, out var kept) ? kept : states[node.Id] = new()
+                    State = states.TryGetValue(node.Id, out var kept) ? kept : states[node.Id] = new(),
+                    RunFailures = failures
                 };
                 // saved before the step runs so the canvas can follow it
                 await runs.SaveNodeAsync(record);
@@ -152,6 +159,9 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 {
                     var result = await invoker.InvokeAsync(context, ct);
                     outputs = result.Outputs;
+                    // Rows on an error output run again next time, Continue means the failure is accepted
+                    if (WorkflowNodeCatalog.Catalog.Find(node.Type) is { } definition && StepErrors.HasErrorPort(definition, context.Config))
+                        failures.AddRange(result.FailedRows);
                     if (result.Hold is { } hold)
                     {
                         record.Status = WorkflowRunStatus.Waiting;
@@ -263,7 +273,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
 
     private static string Title(WorkflowNode node) => node.Name ?? WorkflowNodeCatalog.Catalog.Find(node.Type)?.Label ?? node.Id;
 
-    private static string WorkFolder(int runId) => Path.Combine(Path.GetTempPath(), Reef.Helpers.TempPaths.WorkflowRoot, runId.ToString());
+    private string WorkFolder(int runId) => Path.Combine(Path.GetTempPath(), Reef.Helpers.TempPaths.WorkflowRoot, $"{_folderKey}-{runId}");
 
     private static string Sample(Dictionary<string, WorkflowItems> outputs, string? nodeType = null, NodeResult? result = null) =>
         JsonSerializer.Serialize(outputs.ToDictionary(o => o.Key, o => new

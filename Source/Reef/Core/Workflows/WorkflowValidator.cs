@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using NCrontab;
+using Reef.Core.Workflows.Catalogs;
 using Reef.Core.Workflows.Engine.Executors;
 using Reef.Core.Workflows.Models;
 using Reef.Core.Nodes;
@@ -36,6 +37,7 @@ public static class WorkflowValidator
             if (node.Disabled)
                 continue;
             NodeFieldValidator.Validate(definition.Fields, node.Config ?? new JsonObject(), node.Id, node.Name ?? definition.Label, errors);
+            RunSettings.Validate(node.Config ?? new JsonObject(), node.Id, node.Name ?? definition.Label, errors);
             if (node.Type == "schedule")
                 ValidateSchedule(node, errors);
             if (node.Type == "wait" && WaitNodeExecutor.Duration(node.Config ?? new JsonObject()) is null)
@@ -74,7 +76,7 @@ public static class WorkflowValidator
         if (ConfigPath.ToText(config["Repeat"]) == "Interval")
         {
             if (!int.TryParse(ConfigPath.ToText(config["EveryMinutes"]), out var minutes) || minutes < 1)
-                errors.Add(new($"{label}: Every minutes must be 1 or more", node.Id, "EveryMinutes"));
+                errors.Add(new($"{label}: Interval in minutes must be 1 or more", node.Id, "EveryMinutes"));
         }
         else if (ConfigPath.ToText(config["Cron"]) is { Length: > 0 } cron && CrontabSchedule.TryParse(cron) is null)
             errors.Add(new($"{label}: Cron expression '{cron}' is not valid", node.Id, "Cron"));

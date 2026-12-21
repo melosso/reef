@@ -506,6 +506,84 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
     }
 
     [Fact]
+    public async Task SmartSyncKeepsRowsThatFailedLaterForTheNextRun()
+    {
+        var (client, connectionId, _) = await SetupAsync();
+        using var api = new MockHttpServer();
+        var paths = new List<string>();
+        var down = true;
+        api.Handle = (request, response) =>
+        {
+            paths.Add(request.Url!.AbsolutePath);
+            if (down && request.Url.AbsolutePath == "/orders/2/notes")
+                response.StatusCode = 400;
+            return """{"id":1}""";
+        };
+        var id = await CreateAsync(client,
+            [
+                Node("start", "manual"),
+                Node("orders", "query", new JsonObject { ["ConnectionId"] = connectionId, ["Query"] = "SELECT OrderId FROM Orders WHERE OrderId < 4 ORDER BY OrderId" }),
+                Node("sync", "deltasync", new JsonObject { ["IdColumn"] = "OrderId" }),
+                Node("note", "fetch", new JsonObject { ["From"] = "Http", ["Method"] = "POST", ["RunPerRow"] = true, ["SkipWhenEmpty"] = true, ["OnError"] = "ErrorOutput",
+                    ["Settings"] = new JsonObject { ["url"] = api.BaseUrl + "orders/{{ json.OrderId }}/notes" }, ["Body"] = "{}" })
+            ],
+            [Edge("start", "orders"), Edge("orders", "sync"), Edge("sync", "note")]);
+
+        (await RunAgainAsync(client, id))["status"]!.GetValue<string>().Should().Be("Success");
+        down = false;
+        (await RunAgainAsync(client, id))["status"]!.GetValue<string>().Should().Be("Success");
+        await RunAgainAsync(client, id);
+
+        paths.Should().Equal("/orders/1/notes", "/orders/2/notes", "/orders/3/notes", "/orders/2/notes");
+    }
+
+    [Fact]
+    public async Task SmartSyncCommitsRowsWhoseFailureALaterStepContinuesPast()
+    {
+        var (client, connectionId, _) = await SetupAsync();
+        using var api = new MockHttpServer();
+        api.SetResponse(400, "down");
+        var id = await CreateAsync(client,
+            [
+                Node("start", "manual"),
+                Node("orders", "query", new JsonObject { ["ConnectionId"] = connectionId, ["Query"] = "SELECT OrderId FROM Orders WHERE OrderId < 3" }),
+                Node("sync", "deltasync", new JsonObject { ["IdColumn"] = "OrderId" }),
+                Node("note", "fetch", new JsonObject { ["From"] = "Http", ["Method"] = "POST", ["RunPerRow"] = true, ["SkipWhenEmpty"] = true, ["OnError"] = "Continue",
+                    ["Settings"] = new JsonObject { ["url"] = api.BaseUrl + "orders/{{ json.OrderId }}/notes" }, ["Body"] = "{}" })
+            ],
+            [Edge("start", "orders"), Edge("orders", "sync"), Edge("sync", "note")]);
+
+        await RunAgainAsync(client, id);
+        var second = await RunAgainAsync(client, id);
+
+        NodeRun(second, "note")["status"]!.GetValue<string>().Should().Be("Skipped");
+        api.RequestCount.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task PerRowStepStopsCallingAfterFiveFailuresInARowAndKeepsEveryRow()
+    {
+        var (client, connectionId, _) = await SetupAsync();
+        using var api = new MockHttpServer();
+        api.SetResponse(400, "down");
+
+        var run = await RunAsync(client,
+            [
+                Node("start", "manual"),
+                Node("orders", "query", new JsonObject { ["ConnectionId"] = connectionId, ["Query"] = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 8) SELECT i AS OrderId FROM n" }),
+                Node("note", "fetch", new JsonObject { ["From"] = "Http", ["Method"] = "POST", ["RunPerRow"] = true, ["OnError"] = "ErrorOutput",
+                    ["Settings"] = new JsonObject { ["url"] = api.BaseUrl + "orders/{{ json.OrderId }}/notes" }, ["Body"] = "{}" })
+            ],
+            [Edge("start", "orders"), Edge("orders", "note")]);
+
+        run["status"]!.GetValue<string>().Should().Be("Success", run.ToJsonString());
+        api.RequestCount.Should().Be(5);
+        var failed = Output(run, "note", "error")["items"]!.AsArray();
+        failed.Select(r => r!["OrderId"]!.GetValue<long>()).Should().Equal(1, 2, 3, 4, 5, 6, 7, 8);
+        failed[^1]!["error"]!.GetValue<string>().Should().Contain("5 rows in a row failed");
+    }
+
+    [Fact]
     public async Task FetchTurnsAnApiResponseIntoNestedItems()
     {
         var (client, connectionId, _) = await SetupAsync();

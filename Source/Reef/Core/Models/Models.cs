@@ -335,7 +335,6 @@ public class DeltaSyncConfig
     public int NumericPrecision { get; set; } = 6;
     public bool RemoveNonPrintable { get; set; }
     public string ReefIdNormalization { get; set; } = "Trim";
-    public bool ResetOnSchemaChange { get; set; }
 
     public static DeltaSyncConfig FromProfile(Profile profile) => new()
     {
@@ -348,8 +347,7 @@ public class DeltaSyncConfig
         NullStrategy = profile.DeltaSyncNullStrategy ?? "Strict",
         NumericPrecision = profile.DeltaSyncNumericPrecision ?? 6,
         RemoveNonPrintable = profile.DeltaSyncRemoveNonPrintable,
-        ReefIdNormalization = profile.DeltaSyncReefIdNormalization ?? "Trim",
-        ResetOnSchemaChange = profile.DeltaSyncResetOnSchemaChange
+        ReefIdNormalization = profile.DeltaSyncReefIdNormalization ?? "Trim"
     };
 }
 

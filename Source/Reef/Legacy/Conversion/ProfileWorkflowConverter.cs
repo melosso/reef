@@ -27,8 +27,7 @@ public static class ProfileWorkflowConverter
                 ("DuplicateIds", profile.DeltaSyncDuplicateStrategy), ("EmptyIds", profile.DeltaSyncNullStrategy),
                 ("DecimalPlaces", profile.DeltaSyncNumericPrecision), ("TrackDeletes", profile.DeltaSyncTrackDeletes),
                 ("RetentionDays", profile.DeltaSyncRetentionDays), ("ExcludeIdColumn", profile.ExcludeReefIdFromOutput),
-                ("IdNormalization", profile.DeltaSyncReefIdNormalization), ("RemoveNonPrintable", profile.DeltaSyncRemoveNonPrintable),
-                ("ResetOnSchemaChange", profile.DeltaSyncResetOnSchemaChange)));
+                ("IdNormalization", profile.DeltaSyncReefIdNormalization), ("RemoveNonPrintable", profile.DeltaSyncRemoveNonPrintable)));
 
         if (profile.IsEmailExport)
             chain.Then("email", "email", Config(

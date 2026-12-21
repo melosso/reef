@@ -253,6 +253,7 @@ public partial class Program
                 Log.Information("Application shutting down...");
             });
 
+            await using var shop = demo is null ? null : await MockHost.StartAsync();
             await app.RunAsync();
         }
         catch (Exception ex)
@@ -355,6 +356,7 @@ public partial class Program
         services.AddSingleton<Reef.Core.Workflows.WorkflowIds>();
         services.AddSingleton<Reef.Core.Workflows.WorkflowSecrets>();
         services.AddSingleton<Reef.Core.Workflows.Engine.WorkflowRunStore>();
+        services.AddSingleton<Reef.Core.Workflows.Engine.SyncStateStore>();
         services.AddSingleton<Reef.Core.Workflows.Engine.WorkflowHoldStore>();
         services.AddSingleton<Reef.Core.Workflows.Engine.WorkflowCheckpointCodec>();
         services.AddScoped<Reef.Core.Workflows.Engine.WorkflowEngine>();
@@ -605,6 +607,7 @@ public partial class Program
         app.MapQueryTemplatesEndpoints();
         WorkflowsEndpoints.Map(app);
         WorkflowWebhooksEndpoints.Map(app);
+        WorkflowSyncStateEndpoints.Map(app);
         DashboardEndpoints.Map(app);
 
         var spaIndex = app.Environment.WebRootFileProvider.GetFileInfo("app/index.html");
