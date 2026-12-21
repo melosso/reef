@@ -47,5 +47,10 @@ public class WorkflowItems
         };
     }
 
-    public WorkflowItems WithRows(IEnumerable<Dictionary<string, object?>> rows, List<WorkflowColumn>? columns = null) => new() { Columns = columns ?? Columns, Items = rows.ToList(), Files = Files, Split = Split };
+    // Files belong to the rows, a step that filters out every row passes no files
+    public WorkflowItems WithRows(IEnumerable<Dictionary<string, object?>> rows, List<WorkflowColumn>? columns = null)
+    {
+        var items = rows.ToList();
+        return new() { Columns = columns ?? Columns, Items = items, Files = items.Count == 0 && Items.Count > 0 ? [] : Files, Split = Split };
+    }
 }

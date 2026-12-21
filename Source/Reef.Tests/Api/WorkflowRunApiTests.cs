@@ -820,6 +820,28 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
     }
 
     [Fact]
+    public async Task StepsAfterAFilterThatPassesNoRowsSkipEvenWithAResponseFile()
+    {
+        var (client, connectionId, _) = await SetupAsync();
+        using var api = new MockHttpServer();
+        api.Respond = _ => """[{"id":1},{"id":2}]""";
+
+        var run = await RunAsync(client,
+            [
+                Node("start", "manual"),
+                Node("api", "fetch", new JsonObject { ["From"] = "Http", ["Settings"] = new JsonObject { ["url"] = api.BaseUrl + "ids" } }),
+                Node("big", "if", new JsonObject { ["Column"] = "id", ["Operator"] = "greaterThan", ["Value"] = "5" }),
+                Node("map", "mapping", new JsonObject { ["Columns"] = new JsonArray(new JsonObject { ["sourceColumn"] = "id", ["targetColumn"] = "OrderId", ["dataType"] = "int" }) }),
+                Node("write", "write", new JsonObject { ["To"] = "Database", ["ConnectionId"] = connectionId, ["Table"] = "ImportedOrders", ["Load"] = "Upsert", ["KeyColumns"] = "OrderId" })
+            ],
+            [Edge("start", "api"), Edge("api", "big"), Edge("big", "map", "true"), Edge("map", "write")]);
+
+        run["status"]!.GetValue<string>().Should().Be("Success", run.ToJsonString());
+        NodeRun(run, "map")["status"]!.GetValue<string>().Should().Be("Skipped");
+        NodeRun(run, "write")["status"]!.GetValue<string>().Should().Be("Skipped");
+    }
+
+    [Fact]
     public async Task LoopSendsRowsInBatchesAndDoneReturnsEveryRow()
     {
         var (client, connectionId, _) = await SetupAsync();
