@@ -83,8 +83,6 @@ it('sorts by any column, keeps empty values last and remembers the order', async
   const first = render(Workflows);
   await screen.findByText('Mail');
 
-  await fireEvent.click(screen.getByRole('button', { name: 'Steps' }));
-  expect(names(first.container)).toEqual(['Backup', 'Orders', 'Mail']);
   await fireEvent.click(screen.getByRole('button', { name: 'Updated' }));
   expect(names(first.container)).toEqual(['Mail', 'Backup', 'Orders']);
   await fireEvent.click(screen.getByRole('button', { name: 'Updated' }));

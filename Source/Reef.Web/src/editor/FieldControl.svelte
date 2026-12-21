@@ -2,7 +2,7 @@
   import { Info, Plus, X } from '@lucide/svelte';
   import { tooltip } from '../lib/tooltip';
   import CodeEditor from './CodeEditor.svelte';
-  import { defaultsFor, getPath, setPath, textOf } from './config';
+  import { defaultsFor, getPath, listOf, setPath, suggestions, textOf } from './config';
   import type { CatalogField, Config, FieldOption, Options } from './types';
 
   let {
@@ -10,18 +10,24 @@
     config,
     options,
     error,
+    columns = [],
     onchange,
   }: {
     field: CatalogField;
     config: Config;
     options: Options;
     error?: string;
+    columns?: string[];
     onchange: (structural: boolean) => void;
   } = $props();
 
   const id = $derived(`f-${field.key.replace(/\W/g, '-')}`);
   const value = $derived(getPath(config, field.key) ?? field.default);
   const choices = $derived<FieldOption[]>(field.optionsSource ? (options[field.optionsSource] ?? []) : (field.options ?? []));
+  const suggested = $derived(suggestions(field, textOf(value), columns));
+  const picked = $derived(listOf(value));
+  const source = $derived(field.columns?.find((c) => c.format === 'column'));
+  const unmapped = $derived(source ? columns.filter((c) => !rows().some((r) => r[source.key] === c)) : []);
   const hasEmpty = $derived(choices.some((o) => o.value === ''));
 
   function commit(next: unknown, structural = false) {
@@ -41,6 +47,15 @@
 
   function rows(): Config[] {
     return Array.isArray(value) ? value : [];
+  }
+
+  function addColumns() {
+    const required = (field.columns ?? []).filter((c) => c.required);
+    const added = unmapped.map((name) => ({
+      ...defaultsFor(field.columns ?? []),
+      ...Object.fromEntries(required.map((c) => [c.key, name])),
+    }));
+    updateRows([...rows(), ...added], true);
   }
 
   function updateRows(next: Config[], structural = false) {
@@ -102,6 +117,21 @@
         spellcheck="false"
         value={textOf(value)}
         oninput={(e) => commit(e.currentTarget.value || undefined)}></textarea>
+    {:else if field.kind === 'json' && field.options}
+      <div class="picks" {id} role="group" aria-label={field.label}>
+        {#each new Set([...field.options.map((o) => String(o.value)), ...picked]) as name (name)}
+          <label class="check">
+            <input
+              type="checkbox"
+              checked={picked.includes(name)}
+              onchange={(e) => {
+                const next = e.currentTarget.checked ? [...picked, name] : picked.filter((p) => p !== name);
+                commit(next.length ? next : undefined);
+              }}
+            />{name}
+          </label>
+        {/each}
+      </div>
     {:else if field.kind === 'json'}
       <textarea
         {id}
@@ -193,6 +223,7 @@
                       <input
                         type="text"
                         aria-label={column.label}
+                        list={column === source && columns.length ? `${id}-list` : undefined}
                         value={textOf(row[column.key])}
                         oninput={(e) => {
                           row[column.key] = e.currentTarget.value;
@@ -223,6 +254,14 @@
         <button type="button" class="btn ghost add" onclick={() => updateRows([...rows(), defaultsFor(field.columns ?? [])], true)}>
           <Plus size={14} />Add row
         </button>
+        {#if unmapped.length}
+          <button type="button" class="btn ghost add" onclick={addColumns}><Plus size={14} />Add input columns</button>
+        {/if}
+        {#if source}
+          <datalist id="{id}-list">
+            {#each columns as name (name)}<option value={name}></option>{/each}
+          </datalist>
+        {/if}
       </div>
     {:else}
       <input
@@ -230,10 +269,16 @@
         type={field.kind === 'password' ? 'password' : field.format === 'email' ? 'email' : 'text'}
         autocomplete={field.kind === 'password' ? 'new-password' : 'off'}
         placeholder={field.placeholder}
+        list={suggested.length ? `${id}-list` : undefined}
         aria-invalid={error ? 'true' : undefined}
         value={textOf(value)}
         oninput={(e) => commit(e.currentTarget.value === '' ? undefined : e.currentTarget.value)}
       />
+      {#if suggested.length}
+        <datalist id="{id}-list">
+          {#each suggested as option (option.value)}<option value={option.value}>{option.label}</option>{/each}
+        </datalist>
+      {/if}
     {/if}
   </div>
 {/if}
@@ -243,6 +288,9 @@
     display: flex;
     align-items: center;
     gap: 4px;
+  }
+  .check {
+    gap: 8px;
   }
   .req {
     color: var(--err);
@@ -290,6 +338,10 @@
   }
   .act {
     width: 1%;
+  }
+  .picks {
+    display: flex;
+    gap: 16px;
   }
   .add {
     margin: 4px;

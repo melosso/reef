@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { MiniMap, Panel, useNodesInitialized, useSvelteFlow, type XYPosition } from '@xyflow/svelte';
-  import { BroomSparkles, LoaderCircle, Maximize, Play, Plus, Redo2, StickyNote, Undo2, ZoomIn, ZoomOut } from '@lucide/svelte';
+  import { BroomSparkles, Check, LoaderCircle, Maximize, Play, Plus, Redo2, StickyNote, Undo2, ZoomIn, ZoomOut } from '@lucide/svelte';
   import { tooltip } from '../lib/tooltip';
   import { stepIcon } from '../editor/icons';
   import type { WorkflowNodeDefinition } from '../models/WorkflowNodeDefinition';
+  import type { StepLink } from '../models/StepLink';
   import { GROUPS, PALETTE_ID } from './graph';
 
   let {
@@ -16,6 +17,8 @@
     running,
     live,
     runHint,
+    links,
+    onlink,
     onadd,
     onnote,
     onrun,
@@ -33,6 +36,8 @@
     running: boolean;
     live: boolean;
     runHint: string;
+    links: StepLink[];
+    onlink: (id: string) => void;
     onadd: (type: string) => void;
     onnote: () => void;
     onrun: () => void;
@@ -53,10 +58,15 @@
   const groups = $derived(
     GROUPS.map((g) => ({ name: g, nodes: catalog.filter((d) => d.group === g && matches(d)) })).filter((g) => g.nodes.length),
   );
-  const flat = $derived(groups.flatMap((g) => g.nodes));
+  const targets = $derived(links.filter((l) => l.name.toLowerCase().includes(filter.trim().toLowerCase())));
+  const flat = $derived([
+    ...targets.map((l) => ({ key: `link:${l.id}`, run: () => onlink(l.id) })),
+    ...groups.flatMap((g) => g.nodes.map((n) => ({ key: n.type, run: () => onadd(n.type) }))),
+  ]);
+  const hover = (key: string) => (active = flat.findIndex((f) => f.key === key));
 
-  function pick(type: string) {
-    onadd(type);
+  function pick(key: string) {
+    flat.find((f) => f.key === key)?.run();
     menu?.hidePopover();
   }
 
@@ -69,7 +79,7 @@
       active = Math.max(0, active - 1);
     } else if (e.key === 'Enter' && flat[active]) {
       e.preventDefault();
-      pick(flat[active].type);
+      pick(flat[active].key);
     }
   }
 
@@ -173,8 +183,8 @@
       <button type="button" class="add" popovertarget={PALETTE_ID} {@attach tooltip(() => 'Add step (/)')}>
         <Plus size={14} />Add step
       </button>
-      <button type="button" class="tb icon" aria-label="Add note" {@attach tooltip(() => 'Add note (Shift S)')} onclick={onnote}>
-        <StickyNote size={15} />
+      <button type="button" class="tb note" aria-label="Add note" {@attach tooltip(() => 'Add note (Shift S)')} onclick={onnote}>
+        <StickyNote size={15} />Add note
       </button>
       <span class="sep" aria-hidden="true"></span>
       <button type="button" class="tb icon" aria-label="Undo" disabled={!canUndo} {@attach tooltip(() => 'Undo (Ctrl Z)')} onclick={onundo}>
@@ -221,6 +231,23 @@
         onkeydown={onsearchkey}
       />
       {#if !flat.length}<p class="none">No match</p>{/if}
+      {#if targets.length}
+        <h2>On the canvas</h2>
+        {#each targets as link (link.id)}
+          {const Icon = $derived(stepIcon(link.icon))}
+          {const key = $derived(`link:${link.id}`)}
+          <button
+            type="button"
+            class={['target', { active: flat[active]?.key === key }]}
+            aria-pressed={link.connected}
+            onmouseenter={() => hover(key)}
+            {@attach tooltip(() => ({ text: link.connected ? 'Disconnect' : 'Connect', placement: 'right' }))}
+            onclick={() => pick(key)}
+          >
+            <Icon size={15} /><span>{link.name}</span>{#if link.connected}<Check size={14} />{/if}
+          </button>
+        {/each}
+      {/if}
       {#each groups as group (group.name)}
         <h2>{group.name}</h2>
         {#each group.nodes as def (def.type)}
@@ -228,8 +255,8 @@
           <button
             type="button"
             draggable="true"
-            class={{ active: flat[active]?.type === def.type }}
-            onmouseenter={() => (active = flat.findIndex((f) => f.type === def.type))}
+            class={{ active: flat[active]?.key === def.type }}
+            onmouseenter={() => hover(def.type)}
             {@attach tooltip(() => ({ text: def.tooltip, placement: 'right' }))}
             ondragstart={(e) => {
               e.dataTransfer?.setData('application/x-reef-node', def.type);
@@ -292,6 +319,9 @@
   }
   .tb.icon {
     padding: 7px;
+  }
+  .tb.note {
+    gap: 6px;
   }
   .tb.run {
     gap: 6px;
@@ -380,6 +410,16 @@
     color: var(--ink);
     text-align: left;
     cursor: grab;
+  }
+  .menu .target {
+    cursor: pointer;
+  }
+  .target span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .menu button.active {
     background: var(--hover);

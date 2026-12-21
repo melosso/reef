@@ -58,8 +58,11 @@ export const GROUPS = ['Triggers', 'Sources', 'Transform', 'Flow', 'Deliver', 'H
 export const portLabel = (port: string): string => (port === 'main' ? 'success' : port);
 
 export function outputsOf(def: WorkflowNodeDefinition, config: Record<string, unknown>): string[] {
-  if (def.fields.some((f) => f.key === 'OnError') && config.OnError === 'ErrorOutput') return [...def.outputs, 'error'];
-  if (def.type !== 'switch') return def.outputs;
+  const ports = def.type === 'switch' ? switchOutputs(config) : def.outputs;
+  return def.fields.some((f) => f.key === 'OnError') && config.OnError === 'ErrorOutput' ? [...ports, 'error'] : ports;
+}
+
+function switchOutputs(config: Record<string, unknown>): string[] {
   const cases = Array.isArray(config.Cases) ? (config.Cases as Record<string, unknown>[]) : [];
   const values = cases.map((c) => textOf(c.Value)).filter((v) => v.length > 0);
   return [...new Set(values), 'fallback'];

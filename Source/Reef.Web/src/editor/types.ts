@@ -13,10 +13,12 @@ export interface CatalogField {
   required?: boolean;
   hidden?: boolean;
   advanced?: boolean;
+  runSetting?: boolean;
   format?: string;
   options?: FieldOption[];
   optionsSource?: string;
   showWhen?: { key: string; values?: string[] | null };
+  pair?: { columnKey: string; modeKey?: string | null } | null;
   default?: unknown;
   columns?: CatalogField[];
 }

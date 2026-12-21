@@ -165,7 +165,7 @@
             <th class="sel" scope="col">Select</th>
             <th aria-sort={sort.aria('name')}><SortButton {sort} key="name" label="Name" /></th><th aria-sort={sort.aria('triggers')}>
               <SortButton {sort} key="triggers" label="Triggers" />
-            </th><th class="secondary" aria-sort={sort.aria('steps')}><SortButton {sort} key="steps" label="Steps" /></th><th
+            </th><th
               aria-sort={sort.aria('run')}
             >
               <SortButton {sort} key="run" label="Last run" />
@@ -193,7 +193,6 @@
               </td>
               <td class="strong">{w.name}</td>
               <td class="nowrap">{triggers(w)}</td>
-              <td class="num secondary">{w.nodes.length}</td>
               <td>
                 {#if runs.started.includes(w.id!) && lastStatus(w) !== 'Running'}
                   <StatusMark kind="run" label="Running" />

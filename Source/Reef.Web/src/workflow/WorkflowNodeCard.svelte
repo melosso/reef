@@ -28,6 +28,7 @@
     open: string[];
     canRun: boolean;
     readonly: boolean;
+    note: string;
     run: () => void;
     toggle: () => void;
     duplicate: () => void;
@@ -135,15 +136,15 @@
   {/if}
   {#each card.outputs as port, i (port)}
     <Handle type="source" position={Position.Right} id={port} style="top: {offset(i, card.outputs.length)}" />
-    {#if card.outputs.length > 1 || card.open.includes(port)}
+    {#if card.outputs.length > 1 || !card.readonly}
       <span class="port out" style="top: {offset(i, card.outputs.length)}">
-        {#if card.outputs.length > 1}{portLabel(port)}{/if}
-        {#if card.open.includes(port)}
+        {#if card.outputs.length > 1}<span class="name">{portLabel(port)}</span>{/if}
+        {#if !card.readonly}
           <button
             type="button"
-            class="append nodrag"
-            aria-label="Add a step after {portLabel(port)}"
-            {@attach tooltip(() => 'Add a step here')}
+            class={['append nodrag', { linked: !card.open.includes(port) }]}
+            aria-label="Add or connect a step after {portLabel(port)}"
+            {@attach tooltip(() => 'Add or connect a step')}
             onclick={(e) => (e.stopPropagation(), card.append(port))}
           >
             <Plus size={12} />
@@ -152,6 +153,7 @@
       </span>
     {/if}
   {/each}
+  {#if card.note}<p class="note">{card.note}</p>{/if}
 </div>
 
 <style>
@@ -321,6 +323,34 @@
     color: var(--soft);
     cursor: pointer;
   }
+  .name {
+    padding: 0 3px;
+    background: var(--bg);
+  }
+  .append.linked {
+    opacity: 0;
+  }
+  .card:is(:hover, :focus-within, .selected) .append.linked,
+  :global(.svelte-flow__node:focus-visible) .append.linked {
+    opacity: 1;
+  }
+  .note {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    margin: 6px 0 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--muted);
+    white-space: pre-line;
+    pointer-events: none;
+  }
   .append:hover {
     border-color: var(--accent);
     color: var(--accent);
@@ -473,12 +503,17 @@
     color: var(--muted);
   }
   .port.out {
-    left: calc(100% + 10px);
+    left: 100%;
+    padding-left: 10px;
+  }
+  .port.out:has(.append) {
+    pointer-events: auto;
   }
   .port.in {
     right: calc(100% + 10px);
   }
   .card :global(.svelte-flow__handle) {
+    z-index: 1;
     width: 10px;
     height: 10px;
     background: var(--surface);

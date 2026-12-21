@@ -1,21 +1,40 @@
 <script lang="ts">
   import { BaseEdge, EdgeLabel, getBezierPath, getSmoothStepPath, type EdgeProps } from '@xyflow/svelte';
-  import { Plus, X } from '@lucide/svelte';
+  import { Plus, Trash2 } from '@lucide/svelte';
   import { tooltip } from '../lib/tooltip';
 
-  let { id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, selected, data, markerEnd }: EdgeProps = $props();
+  let { id, sourceHandleId, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, selected, data, markerEnd }: EdgeProps =
+    $props();
+  let hovered = $state(false);
+  const cramped = $derived(Math.abs(targetX - sourceX) < 70 && Math.abs(targetY - sourceY) < 70);
   const geometry = $derived(
     targetX < sourceX
       ? getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, borderRadius: 6, offset: 28 })
       : getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition }),
   );
+  // Row counts of a named output sit past its label, on the curve at three quarters
+  const branch = $derived(sourceHandleId !== 'main' && targetX >= sourceX);
+  const count = $derived(
+    branch ? { x: sourceX + (targetX - sourceX) * 0.7, y: sourceY + (targetY - sourceY) * 0.84 } : { x: geometry[1], y: geometry[2] },
+  );
   const actions = $derived(data as { insert: (id: string) => void; remove: (id: string) => void; rows: string; readonly: boolean });
 </script>
 
-<BaseEdge path={geometry[0]} {markerEnd} class={selected ? 'picked' : ''} interactionWidth={24} />
+<BaseEdge
+  path={geometry[0]}
+  {markerEnd}
+  class={selected ? 'picked' : ''}
+  interactionWidth={24}
+  onpointerenter={() => (hovered = true)}
+  onpointerleave={() => (hovered = false)}
+/>
+{#if actions.rows}
+  <EdgeLabel x={count.x} y={count.y} transparent>
+    <span class={['rows', { above: !actions.readonly && !branch }]}>{actions.rows}</span>
+  </EdgeLabel>
+{/if}
 <EdgeLabel x={geometry[1]} y={geometry[2]} transparent>
-  {#if actions.rows}<span class={['rows', { above: !actions.readonly }]}>{actions.rows}</span>{/if}
-  {#if !actions.readonly}<div class={['tools', { shown: selected }]}>
+  {#if !actions.readonly}<div class={['tools', 'nopan', { shown: selected || hovered, cramped }]}>
       <button
         type="button"
         tabindex={selected ? 0 : -1}
@@ -28,11 +47,12 @@
       <button
         type="button"
         tabindex={selected ? 0 : -1}
+        class="danger"
         aria-label="Delete connection"
         {@attach tooltip(() => 'Delete connection')}
         onclick={() => actions.remove(id)}
       >
-        <X size={13} />
+        <Trash2 size={13} />
       </button>
     </div>{/if}
 </EdgeLabel>
@@ -54,9 +74,12 @@
   }
   .tools {
     display: flex;
-    gap: 2px;
+    gap: 4px;
     opacity: 0;
     transition: opacity 120ms ease-out;
+  }
+  .tools.cramped {
+    padding-bottom: 30px;
   }
   .tools.shown,
   .tools:hover,
@@ -65,16 +88,19 @@
   }
   button {
     display: inline-flex;
-    padding: 3px;
+    padding: 4px;
     border: 1px solid var(--line-strong);
-    border-radius: var(--radius);
+    border-radius: 50%;
     background: var(--surface);
     color: var(--soft);
     cursor: pointer;
   }
-  button:hover {
-    color: var(--ink);
-    border-color: var(--accent);
+  button:is(:hover, :focus-visible) {
+    color: var(--cta);
+    border-color: currentColor;
+  }
+  .danger:is(:hover, :focus-visible) {
+    color: var(--err);
   }
   :global(.svelte-flow__edge-path.picked) {
     stroke: var(--accent);

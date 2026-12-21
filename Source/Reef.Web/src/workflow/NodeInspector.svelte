@@ -9,6 +9,7 @@
   import { copyText, notify } from '../lib/notify';
   import { tooltip } from '../lib/tooltip';
   import FieldControl from '../editor/FieldControl.svelte';
+  import PairedField from '../editor/PairedField.svelte';
   import { isSet, visible } from '../editor/config';
   import { stepIcon } from '../editor/icons';
   import type { CatalogField, Options } from '../editor/types';
@@ -22,7 +23,8 @@
   import type { WorkflowNodeDefinition } from '../models/WorkflowNodeDefinition';
   import PanelGrip from '../components/PanelGrip.svelte';
   import ItemsTable from './ItemsTable.svelte';
-  import { lastPass, outputsOf, portLabel, samples, stepKind } from './graph';
+  import SmartSyncState from './SmartSyncState.svelte';
+  import { lastPass, samples, stepKind } from './graph';
 
   let {
     workflow,
@@ -39,8 +41,7 @@
     onrename,
     onremove,
     onclose,
-    onconnect,
-    ondisconnect,
+    onnote,
     onresize,
     labelOf,
   }: {
@@ -58,20 +59,13 @@
     onrename: (name: string) => void;
     onremove: () => void;
     onclose: () => void;
-    onconnect: (port: string, target: string) => void;
-    ondisconnect: (port: string, target: string) => void;
+    onnote: (patch: Pick<WorkflowNode, 'note' | 'showNote'>) => void;
     onresize: (width: number | null) => void;
     labelOf: (id: string) => string;
   } = $props();
 
   const FULL_RUN_ONLY = ['Deliver', 'Hooks'];
   let wide = $state(false);
-  const nameOf = (id: string) => labelOf(id);
-  const ports = $derived(outputsOf(def, node.config));
-  const outgoing = $derived(workflow.edges.filter((e) => e.from === node.id));
-  const targets = $derived(
-    workflow.nodes.filter((n) => n.id !== node.id && n.type !== 'manual' && n.type !== 'schedule' && n.type !== 'webhook'),
-  );
   let tab = $state<'settings' | 'input' | 'output'>('settings');
   let renaming = $state(false);
   let test = $state<NodeTestResult | null>(null);
@@ -81,7 +75,9 @@
   const Icon = $derived(stepIcon(def.icon));
   let added = $state<string[]>([]);
   const recordApi = $derived(options.connections?.find((c) => c.value === node.config.ConnectionId)?.recordApi);
-  const shown = $derived(def.fields.filter((f) => visible(f, node.config)).map(connectionField));
+  const byKey = (key?: string | null) => def.fields.find((f) => f.key === key);
+  const paired = $derived(def.fields.flatMap((f) => (f.pair ? [f.pair.columnKey, f.pair.modeKey] : [])));
+  const shown = $derived(def.fields.filter((f) => !paired.includes(f.key) && (f.pair || visible(f, node.config))).map(connectionField));
 
   function connectionField(field: CatalogField): CatalogField {
     if (!recordApi) return field;
@@ -102,8 +98,10 @@
       return { ...field, tooltip: 'This connection accepts records through a Write step. SQL commands are unavailable.' };
     return field;
   }
-  const fields = $derived(shown.filter((f) => !f.advanced || added.includes(f.key) || isSet(f, node.config) || !!errorFor(f.key)));
-  const extra = $derived(shown.filter((f) => !fields.includes(f)));
+  const runSettings = $derived(shown.filter((f) => f.runSetting));
+  const own = $derived(shown.filter((f) => !f.runSetting));
+  const fields = $derived(own.filter((f) => !f.advanced || added.includes(f.key) || hasValue(f) || !!pairError(f)));
+  const extra = $derived(own.filter((f) => !fields.includes(f)));
   const passes = $derived(run ? run.nodes.filter((r) => r.nodeId === node.id) : []);
   const latest = $derived(passes.at(-1));
   const output = $derived(test?.outputs ?? samples(latest));
@@ -118,6 +116,7 @@
     }
     return result;
   });
+  const inputColumns = $derived([...new Set(Object.values(input).flatMap((s) => s.columns.map((c) => c.name)))]);
   const testBlocked = $derived(
     FULL_RUN_ONLY.includes(def.group)
       ? `${def.label} sends or changes data and runs only in a full run`
@@ -166,6 +165,13 @@
   }
 
   const errorFor = (key: string) => errors.find((e) => e.nodeId === node.id && e.field === key)?.message;
+
+  const pairError = (field: CatalogField) => errorFor(field.key) ?? (field.pair ? errorFor(field.pair.columnKey) : undefined);
+
+  function hasValue(field: CatalogField) {
+    const column = byKey(field.pair?.columnKey);
+    return isSet(field, node.config) || (!!column && isSet(column, node.config));
+  }
 
   let handled = 0;
   $effect(() => {
@@ -276,8 +282,29 @@
   </div>
   {#snippet settingsView()}
     <div class="fields">
-      {#each fields as field (field.key === 'Query' && recordApi ? 'RecordQuery' : field.key)}
-        <FieldControl {field} config={node.config} {options} error={errorFor(field.key)} onchange={() => onchange(field.key)} />
+      {#each fields as field (field.pair ? `${node.id}:${field.key}` : field.key === 'Query' && recordApi ? 'RecordQuery' : field.key)}
+        {const column = $derived(byKey(field.pair?.columnKey))}
+        {#if column}
+          <PairedField
+            {field}
+            {column}
+            mode={byKey(field.pair?.modeKey)}
+            config={node.config}
+            {options}
+            error={pairError(field)}
+            columns={inputColumns}
+            {onchange}
+          />
+        {:else}
+          <FieldControl
+            {field}
+            config={node.config}
+            {options}
+            error={errorFor(field.key)}
+            columns={inputColumns}
+            onchange={() => onchange(field.key)}
+          />
+        {/if}
       {/each}
       {#if extra.length}
         <select
@@ -291,6 +318,11 @@
           <option value="">Add option</option>
           {#each extra as field (field.key)}<option value={field.key}>{field.label}</option>{/each}
         </select>
+      {/if}
+      {#if def.type === 'deltasync' && workflow.id}
+        {#key node.id}
+          <SmartSyncState workflowId={workflow.id} nodeId={node.id} refresh={[run?.status, run?.id, workflow.version]} />
+        {/key}
       {/if}
       {#if def.type === 'webhook'}
         <div class="field">
@@ -326,39 +358,27 @@
           </button>
         </div>
       {/if}
-      {#if ports.length}
-        <div class="field">
-          {#each outgoing as edge (edge.fromPort + edge.to)}
-            <div class="link-row">
-              <span>{ports.length > 1 ? `${portLabel(edge.fromPort)}: ` : ''}{nameOf(edge.to)}</span>
-              <button
-                type="button"
-                class="btn ghost icon"
-                aria-label="Remove connection to {nameOf(edge.to)}"
-                {@attach tooltip(() => 'Remove connection')}
-                onclick={() => ondisconnect(edge.fromPort, edge.to)}
-              >
-                <X size={14} />
-              </button>
-            </div>
-          {/each}
-          {#each ports as port (port)}
-            <select
-              aria-label="Connect {portLabel(port)} to a step"
-              value=""
-              onchange={(e) => {
-                if (e.currentTarget.value) onconnect(port, e.currentTarget.value);
-                e.currentTarget.value = '';
-              }}
-            >
-              <option value="">{ports.length > 1 ? `Connect ${portLabel(port)} to` : 'Connect to'}</option>
-              {#each targets.filter((t) => !outgoing.some((o) => o.fromPort === port && o.to === t.id)) as t (t.id)}
-                <option value={t.id}>{labelOf(t.id)}</option>
-              {/each}
-            </select>
-          {/each}
-        </div>
-      {/if}
+    </div>
+    <div class="fields shared">
+      {#if runSettings.length}<h3>Run settings</h3>{/if}
+      {#each runSettings as field (field.key)}
+        <FieldControl {field} config={node.config} {options} error={errorFor(field.key)} onchange={() => onchange(field.key)} />
+      {/each}
+      <div class="field">
+        <label for="step-note">Note</label>
+        <textarea id="step-note" rows="3" value={node.note ?? ''} oninput={(e) => onnote({ note: e.currentTarget.value || null })}
+        ></textarea>
+      </div>
+      <label class="check" for="step-show-note">
+        <input
+          id="step-show-note"
+          type="checkbox"
+          role="switch"
+          checked={!!node.showNote}
+          onchange={(e) => onnote({ showNote: e.currentTarget.checked })}
+        />
+        <span>Show note on the canvas</span>
+      </label>
     </div>
   {/snippet}
   {#snippet inputView()}
@@ -469,11 +489,15 @@
     font-weight: 600;
     color: var(--soft);
   }
-  .link-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
+  .shared {
+    margin-top: 24px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+  }
+  .shared h3 {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--soft);
   }
   .inspector {
     position: absolute;

@@ -9,6 +9,7 @@
     type Connection,
     type Edge,
     type Node,
+    type OnConnectEnd,
     type XYPosition,
   } from '@xyflow/svelte';
   import { Copy, RotateCcw, Settings2, Trash2 } from '@lucide/svelte';
@@ -32,6 +33,7 @@
   import type { WorkflowExecution } from '../models/WorkflowExecution';
   import type { WorkflowEdge } from '../models/WorkflowEdge';
   import type { WorkflowNode } from '../models/WorkflowNode';
+  import type { StepLink } from '../models/StepLink';
   import type { WorkflowNodeDefinition } from '../models/WorkflowNodeDefinition';
   import ContextMenu from '../components/ContextMenu.svelte';
   import type { MenuItem } from '../models/MenuItem';
@@ -127,6 +129,18 @@
   const definition = (type: string) => catalog.find((d) => d.type === type);
   const titleOf = (node: WorkflowNode) => stepTitle(doc!, node, definition(node.type)?.label ?? node.type);
   const selectedNode = $derived(doc?.nodes.find((n) => n.id === selected) ?? null);
+  const links = $derived.by<StepLink[]>(() => {
+    const from = appendFrom;
+    if (!doc || !from) return [];
+    return doc.nodes
+      .filter((n) => n.id !== from.node && definition(n.type)?.inputs.length)
+      .map((n) => ({
+        id: n.id,
+        name: titleOf(n),
+        icon: definition(n.type)!.icon,
+        connected: doc!.edges.some((e) => e.from === from.node && e.fromPort === from.port && e.to === n.id),
+      }));
+  });
   const selectedDef = $derived(selectedNode ? definition(selectedNode.type) : undefined);
   const name = $derived(doc?.name || 'Untitled workflow');
   const edgeId = (e: { from: string; fromPort: string; to: string; toPort: string }) => `${e.from}:${e.fromPort}>${e.to}:${e.toPort}`;
@@ -383,6 +397,7 @@
               : [],
           canRun: !!def?.inputs.length,
           readonly,
+          note: n.showNote ? (n.note ?? '') : '',
           run: () => runStep(n.id),
           start: () => (n.type === 'webhook' ? select(n.id) : runNow(n.id)),
           toggle: () => toggleNodes([n.id]),
@@ -489,6 +504,8 @@
       const room = position.x + CARD_WIDTH + GAP - to.x;
       if (room > 0) doc.nodes.filter((n) => n.x >= to.x).forEach((n) => (n.x += room));
     }
+    if (source && !at && !addAt)
+      while (doc.nodes.some((n) => Math.abs(n.x - position.x) < CARD_WIDTH && Math.abs(n.y - position.y) < 120)) position.y += 160;
     doc.nodes.push({ id, type, x: position.x, y: position.y, config: defaultsFor(def.fields) });
     if (split) {
       doc.edges = doc.edges.filter((e) => e !== split);
@@ -509,6 +526,44 @@
     insertAt = null;
     document.getElementById(PALETTE_ID)?.showPopover();
   }
+
+  const linkTo = (target: string, from: { node: string; port: string }) =>
+    connect({
+      source: from.node,
+      sourceHandle: from.port,
+      target,
+      targetHandle: definition(doc?.nodes.find((n) => n.id === target)?.type ?? '')?.inputs[0] ?? 'main',
+    });
+
+  function toggleLink(target: string) {
+    const from = appendFrom;
+    if (!doc || !from) return;
+    const kept = doc.edges.filter((e) => !(e.from === from.node && e.fromPort === from.port && e.to === target));
+    if (kept.length === doc.edges.length) return linkTo(target, from);
+    doc.edges = kept;
+    changed();
+  }
+
+  // A line dropped on a step connects to it, one dropped on the canvas opens the step list
+  const dropLine: OnConnectEnd = (event, line) => {
+    const handle = line.fromHandle;
+    if (!doc || !toFlow || line.toHandle || handle?.type !== 'source') return;
+    const { clientX: x, clientY: y } = 'changedTouches' in event ? event.changedTouches[0] : event;
+    const under = document.elementFromPoint(x, y);
+    if (!under?.closest('.canvas')) return;
+    const from = { node: handle.nodeId, port: handle.id ?? 'main' };
+    const hit = doc.nodes.find((n) => n.id === under.closest<HTMLElement>('.svelte-flow__node')?.dataset.id);
+    if (hit) {
+      if (definition(hit.type)?.inputs.length) linkTo(hit.id, from);
+      return;
+    }
+    const spot = toFlow({ x, y });
+    // The click that ends the drag would close the list again
+    setTimeout(() => {
+      openAppend(from.node, from.port);
+      addAt = { x: Math.round(spot.x / 8) * 8, y: Math.round((spot.y - 56) / 8) * 8 };
+    });
+  };
 
   function runStep(id: string) {
     select(id);
@@ -543,7 +598,8 @@
       : toFlow && pane
         ? toFlow({ x: pane.left + pane.width / 2, y: pane.top + pane.height / 3 })
         : { x: 0, y: 0 };
-    const notes = (doc.notes ??= []);
+    doc.notes ??= [];
+    const notes = doc.notes;
     let n = notes.length + 1;
     while (notes.some((x) => x.id === `note${n}`)) n++;
     notes.push({
@@ -1091,6 +1147,7 @@
           snapGrid={[8, 8]}
           proOptions={{ hideAttribution: true }}
           onconnect={connect}
+          onconnectend={dropLine}
           onnodeclick={({ node, event }) => {
             if (readonly) {
               if (node.type === 'card') {
@@ -1184,6 +1241,8 @@
             onrun={() => runNow()}
             canUndo={revision >= 0 && history.canUndo}
             canRedo={revision >= 0 && history.canRedo}
+            {links}
+            onlink={toggleLink}
             onadd={addNode}
             onundo={undo}
             onredo={redo}
@@ -1259,13 +1318,9 @@
             const n = doc!.nodes.find((x) => x.id === id);
             return n ? titleOf(n) : id;
           }}
-          onconnect={(port, target) => {
-            const input = definition(doc!.nodes.find((n) => n.id === target)?.type ?? '')?.inputs[0] ?? 'main';
-            connect({ source: selectedNode!.id, sourceHandle: port, target, targetHandle: input });
-          }}
-          ondisconnect={(port, target) => {
-            doc!.edges = doc!.edges.filter((e) => !(e.from === selectedNode!.id && e.fromPort === port && e.to === target));
-            changed();
+          onnote={(patch) => {
+            Object.assign(selectedNode!, patch);
+            changed(`${selectedNode!.id}:note`);
           }}
         />
       {/if}

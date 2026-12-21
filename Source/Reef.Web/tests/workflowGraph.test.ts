@@ -26,6 +26,8 @@ describe('workflow graph helpers', () => {
   it('adds an error output only when the step sends errors there', () => {
     const def = { type: 'fetch', outputs: ['main'], fields: [{ key: 'OnError' }] } as unknown as WorkflowNodeDefinition;
     expect(outputsOf(def, { OnError: 'ErrorOutput' })).toEqual(['main', 'error']);
+    const cases = { type: 'switch', outputs: ['fallback'], fields: [{ key: 'OnError' }] } as unknown as WorkflowNodeDefinition;
+    expect(outputsOf(cases, { OnError: 'ErrorOutput', Cases: [{ Value: 'a' }] })).toEqual(['a', 'fallback', 'error']);
     expect(outputsOf(def, { OnError: 'Continue' })).toEqual(['main']);
   });
 

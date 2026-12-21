@@ -1,4 +1,4 @@
-import type { CatalogField, Config } from './types';
+import type { CatalogField, Config, FieldOption } from './types';
 
 export function getPath(obj: Config, path: string): unknown {
   return path
@@ -22,6 +22,26 @@ export function textOf(value: unknown): string {
   if (value === undefined || value === null) return '';
   if (typeof value === 'boolean') return value ? 'true' : 'false';
   return String(value);
+}
+
+export function suggestions(field: CatalogField, text: string, columns: string[]): FieldOption[] {
+  if (field.format === 'column' || field.format === 'identifier') return columns.map((value) => ({ value, label: '' }));
+  if (field.format === 'columns') {
+    const head = /^.*,\s*/s.exec(text)?.[0] ?? '';
+    const used = head.split(',').map((c) => c.trim());
+    return columns.filter((c) => !used.includes(c)).map((c) => ({ value: head + c, label: '' }));
+  }
+  return field.kind === 'text' ? (field.options ?? []) : [];
+}
+
+export function listOf(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map(String);
+  try {
+    const parsed: unknown = JSON.parse(textOf(value) || '[]');
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
 }
 
 export function visible(field: CatalogField, config: Config): boolean {

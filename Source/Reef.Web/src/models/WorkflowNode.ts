@@ -6,4 +6,6 @@ export interface WorkflowNode {
   y: number;
   config: Record<string, unknown>;
   disabled?: boolean;
+  note?: string | null;
+  showNote?: boolean;
 }
