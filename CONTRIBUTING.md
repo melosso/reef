@@ -43,7 +43,7 @@ Sign in at `[http://127.0.0.1:8085](http://127.0.0.1:8085)` with `admin@reef.loc
 The first run creates `data/demo/Reef.db` and `data/demo/Erp.db`, then runs and verifies 11 workflows. A later run with `--serve` keeps your data. A run without `--serve` resets both databases. The script changes nothing while the demo server is running. Output goes to `data/demo/exports`, captured mail to `data/demo/exports/mail`. No internet is needed.
 
 - **UBL 2.1 despatch advice** fails on purpose, its delivery date is empty.
-- **WooCommerce order confirmation** uses Smart Sync (one email per order). Its order note goes to a local stub on port 8086 that runs with this script. Without the stub the note step only gives a warning.
+- **WooCommerce order confirmation** uses Smart Sync for 25 orders. Each new order produces one captured email and one order note. The demo starts the local WooCommerce stub on 127.0.0.1:8086, including when launched through the development profiles.
 - **ERP order import** starts on a webhook and reads `data/demo/inbound/orders.csv`. One order line is rejected on purpose. The seed prints the webhook URL once.
 - **ERP order to despatch** runs on workdays at 06:00 UTC, writes one UBL file per customer, then updates the orders and stock.
 - **ERP purchase approval** emails the small order and leaves the large one waiting in the Inbox.

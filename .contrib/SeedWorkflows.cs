@@ -3,7 +3,8 @@
 #:property TargetFramework=net11.0
 #:property PublishAot=false
 #:include ErpDemo.cs
-#:include NoteStub.cs
+#:include Stress.cs
+#:include OrderEmails.cs
 
 using Dapper;
 using Microsoft.Data.Sqlite;
@@ -26,14 +27,19 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
-if (args is not ([] or ["--serve"]))
+var rounds = args is ["--stress", var count] && int.TryParse(count, out var n) && n > 0 ? n : 0;
+if (args is not ([] or ["--serve"]) && rounds == 0)
 {
-    Console.Error.WriteLine("Usage: dotnet run .contrib/SeedWorkflows.cs [-- --serve]");
+    Console.Error.WriteLine("Usage: dotnet run .contrib/SeedWorkflows.cs [-- --serve | --stress <rounds>]");
     return 1;
 }
 
+// Stress gets its own ports, so it runs next to a demo server
+if (rounds > 0)
+    Environment.SetEnvironmentVariable("REEF_MOCK_PORT", "8096");
 var root = RootDirectory();
-var folder = Directory.CreateDirectory(Path.Combine(root, "data", "demo")).FullName;
+// Stress runs in a throwaway folder, so it never touches the demo data
+var folder = Directory.CreateDirectory(rounds > 0 ? Path.Combine(Path.GetTempPath(), $"reef-stress-{Guid.NewGuid():N}") : Path.Combine(root, "data", "demo")).FullName;
 var database = Path.Combine(folder, "Reef.db");
 var staging = Path.Combine(folder, $"seed-{Guid.NewGuid():N}.db");
 var exports = Path.Combine(folder, "exports");
@@ -55,7 +61,7 @@ catch (IOException)
 using var held = demoLock;
 
 // A server started without this script does not hold the lock
-var busy = IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select(e => e.Port).Intersect([ServerPort, NoteStub.Port]).ToList();
+var busy = IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select(e => e.Port).Intersect(rounds > 0 ? [MockHost.Port] : [ServerPort, MockHost.Port]).ToList();
 if (busy.Count > 0)
     return Refuse($"Port {string.Join(" and ", busy)} is in use. Stop the demo server first.");
 foreach (var path in new[] { database, erp }.Where(File.Exists))
@@ -74,14 +80,14 @@ EnvFile.Load(root);
 
 // Leftovers mean a seed was killed halfway, so the data is not trusted
 var leftovers = Directory.GetFiles(folder, "seed-*");
-if (args is [] || leftovers.Length > 0 || !File.Exists(database) || !File.Exists(erp))
+var stressed = true;
+if (args is [] || rounds > 0 || leftovers.Length > 0 || !File.Exists(database) || !File.Exists(erp))
     await SeedAsync();
 else
     Console.WriteLine($"Keeping the data in {database}. Run without --serve to reset it.");
 
 if (args is ["--serve"])
 {
-    await using var shop = await NoteStub.StartAsync();
     Environment.SetEnvironmentVariable("DOTNET_ENVIRONMENT", "Development");
     Environment.SetEnvironmentVariable("REEF_DEMO_DIRECTORY", folder);
     Environment.SetEnvironmentVariable("REEF_LISTEN_PORT", $"{ServerPort}");
@@ -91,7 +97,12 @@ if (args is ["--serve"])
     await Reef.Program.Main([$"--urls=http://127.0.0.1:{ServerPort}", $"--ConnectionStrings:Reef={ConnectionString(database)}",
         $"--webroot={Path.Combine(root, "Source", "Reef", "wwwroot")}"]);
 }
-return 0;
+if (rounds > 0)
+{
+    held.Dispose();
+    Directory.Delete(folder, recursive: true);
+}
+return stressed ? 0 : 1;
 
 static int Refuse(string reason)
 {
@@ -123,7 +134,7 @@ async Task SeedAsync()
         await using (var provider = services.BuildServiceProvider())
         await using (var scope = provider.CreateAsyncScope())
         {
-            await SetupAsync(scope.ServiceProvider, connectionString, Path.Combine(root, "Templates"), exports, ConnectionString(erp), inbound);
+            stressed = await SetupAsync(scope.ServiceProvider, connectionString, Path.Combine(root, "Templates"), exports, ConnectionString(erp), inbound, rounds);
         }
         await using (var db = new SqliteConnection(connectionString))
         {
@@ -133,7 +144,7 @@ async Task SeedAsync()
         }
         File.Move(staging, database, overwrite: true);
         done = true;
-        Console.WriteLine($"Seeded 12 workflows in {database}");
+        Console.WriteLine($"Seeded 13 workflows in {database}");
         Console.WriteLine($"XML exports and captured mail are in {exports}");
     }
     finally
@@ -179,7 +190,7 @@ static async Task<int> CreateDatabaseAsync(IServiceProvider services, string cs)
     return userId;
 }
 
-static async Task SetupAsync(IServiceProvider services, string cs, string directory, string exports, string erp, string inbound)
+static async Task<bool> SetupAsync(IServiceProvider services, string cs, string directory, string exports, string erp, string inbound, int rounds)
 {
     var userId = await CreateDatabaseAsync(services, cs);
     string Read(string file) => File.ReadAllText(Path.Combine(directory, file));
@@ -213,9 +224,10 @@ static async Task SetupAsync(IServiceProvider services, string cs, string direct
         """;
     var ledgerSql = Sql(ledger).ReplaceLineEndings(" ").Replace("AS period_name", "AS export_period")
         .Replace("12 AS total_accounts", "2 AS total_accounts");
-    // Fixed dates, so Smart Sync sees the same order on every run
-    var orderSql = Sql(order).Replace("FORMAT(GETDATE(), 'MMMM dd, yyyy')", "'September 14, 2025'").Replace("YEAR(GETDATE())", "2025")
-        .Replace("'https://example.com/logo.png'", "NULL").Replace("'WOO-2025-00089' AS order_number,", "89 AS order_id, 'WOO-2025-00089' AS order_number,");
+    var orderSql = File.ReadAllText(Path.Combine(RootDirectory(), ".contrib", "WooCommerceOrders.sql")).Replace("__ASSETS__", MockHost.Url + "/assets");
+    await using var sample = new SqliteConnection("Data Source=:memory:");
+    var orderRows = (await sample.QueryAsync<(long Id, string Number, string Subject)>($"SELECT order_id, order_number, subject FROM ({orderSql.TrimEnd().TrimEnd(';')})")).ToList();
+    var orderIds = orderRows.Select(r => (int)r.Id).ToArray();
     var alertSql = Sql(alerts).Replace("CHECKSUM(NEWID())", "random()")
         .Replace("YEAR(GETDATE())", "strftime('%Y','now')").Replace("FORMAT(GETDATE(), 'yyyyMMdd')", "strftime('%Y%m%d','now')");
     alertSql = Regex.Replace(alertSql, @"FORMAT\(([^,]+), 'N0'\)", "printf('%,d', $1)");
@@ -255,6 +267,7 @@ static async Task SetupAsync(IServiceProvider services, string cs, string direct
         ["UBL despatch advice"] = ("XML", Read(despatch + ".xml")),
         ["General ledger"] = ("XML", Read(ledger + ".xml")),
         ["Order confirmation"] = ("HTML", Read(order + ".html")),
+        ["Tracking update"] = ("HTML", Read("WooCommerce_-_Email_Tracking_Update.ScribanTemplate.html")),
         ["GitHub digest"] = ("HTML", Read("Email_-_GitHub_Open_Issues_Digest.ScribanTemplate.html")),
         ["Operations alert"] = ("HTML", alertHtml)
     };
@@ -296,8 +309,12 @@ static async Task SetupAsync(IServiceProvider services, string cs, string direct
     var workflows = services.GetRequiredService<WorkflowService>();
     var engine = services.GetRequiredService<WorkflowEngine>();
     var inbox = Directory.CreateDirectory(Path.Combine(exports, "mail")).FullName;
+    // Every order email attaches the same example file
+    const string orderPdf = "OrderConfirmation.pdf";
+    var orderPdfBytes = File.ReadAllBytes(Path.Combine(RootDirectory(), ".contrib", orderPdf));
+    File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(exports, "attachments")).FullName, orderPdf), orderPdfBytes);
 
-    async Task WorkflowAsync(string name, string sql, string template, string expected, string? severity = null, string? syncColumn = null, string? noteUrl = null, string? check = null, (string Label, string Cron)? schedule = null)
+    async Task WorkflowAsync(string name, string sql, string template, string expected, string? severity = null, string? syncColumn = null, string? noteUrl = null, string? check = null, string? attachment = null, (string Label, string Cron)? schedule = null)
     {
         var workflow = new WorkflowDocument { Name = name, Active = schedule != null };
         void Add(string id, string type, string label, object config)
@@ -340,13 +357,18 @@ static async Task SetupAsync(IServiceProvider services, string cs, string direct
             Add("mail", "email", "Capture email", new
             {
                 DestinationId = mail.Id, TemplateId = templateIds[template], RecipientsFrom = "Fixed", Recipients = "inbox@example.com",
-                Subject = digest ? "Weekly GitHub digest" : "", SubjectColumn = digest ? "" : "subject", GroupByColumn = digest ? "state" : ""
+                Subject = digest ? "Weekly GitHub digest" : "", SubjectColumn = digest ? "" : "subject", GroupByColumn = digest ? "state" : "", RunPerRow = attachment != null,
+                EmailAttachmentConfig = attachment is null ? null : new
+                {
+                    Enabled = true, Mode = "DirectPath", MissingFileStrategy = "Fail",
+                    DirectPath = new { BaseDirectory = "attachments", FilenameTemplate = attachment }
+                }
             });
             // Continues on error, a failed note must not send the mail again
             if (noteUrl != null)
                 Add("note", "fetch", "Add order note", new
                 {
-                    From = "Http", Method = "POST", Settings = new { url = noteUrl }, Body = """{"note":"Order confirmation sent by Reef","customer_note":false}""",
+                    From = "Http", Method = "POST", Settings = new { url = noteUrl, headerList = new[] { new { name = "Idempotency-Key", value = "note-{{ json.order_number }}" } } }, Body = """{"note":"Order confirmation sent by Reef","customer_note":false}""",
                     RunPerRow = true, SkipWhenEmpty = true, OnError = "Continue"
                 });
         }
@@ -368,27 +390,35 @@ static async Task SetupAsync(IServiceProvider services, string cs, string direct
         }
         if (run.Status != WorkflowRunStatus.Success || run.Nodes.Any(n => n.Status != WorkflowRunStatus.Success))
             throw new InvalidOperationException($"{name} failed. {run.ErrorMessage}");
-        var result = Directory.GetFiles(output).Except(before).Single();
+        var results = Directory.GetFiles(output).Except(before).ToArray();
         if (email)
         {
-            using var message = await MimeKit.MimeMessage.LoadAsync(result);
-            if (string.IsNullOrWhiteSpace(message.Subject) || message.HtmlBody?.Contains(expected) != true ||
-                message.HtmlBody.Contains("{{") || (digest && message.HtmlBody.Contains("Retire legacy exporter")))
-                throw new InvalidDataException($"Missing subject or {expected} in {result}");
+            var orders = orderRows.ToDictionary(r => r.Subject, r => r.Number);
+            if (results.Length != (noteUrl is null ? 1 : orders.Count))
+                throw new InvalidDataException($"{name} produced {results.Length} emails. {(await services.GetRequiredService<WorkflowRunStore>().GetAsync(run.Id))!.Nodes.Single(n => n.NodeId == "mail").ErrorMessage}");
+            foreach (var result in results)
+            {
+                using var message = await MimeKit.MimeMessage.LoadAsync(result);
+                var token = expected;
+                if (noteUrl is not null && !orders.Remove(message.Subject ?? "", out token))
+                    throw new InvalidDataException($"Unexpected or duplicate order in {result}");
+                if (string.IsNullOrWhiteSpace(message.Subject) || message.HtmlBody?.Contains(token) != true ||
+                    message.HtmlBody.Contains("{{") || (digest && message.HtmlBody.Contains("Retire legacy exporter")))
+                    throw new InvalidDataException($"Missing subject or {token} in {result}");
+                var attached = message.Attachments.OfType<MimeKit.MimePart>().ToList();
+                using var content = new MemoryStream();
+                attached.FirstOrDefault()?.Content?.DecodeTo(content);
+                if (attached.Count != (attachment is null ? 0 : 1) || (attachment != null && !content.ToArray().SequenceEqual(orderPdfBytes)))
+                    throw new InvalidDataException($"Expected {attachment ?? "no attachment"} in {result}");
+            }
         }
-        else if (!XDocument.Load(result).ToString().Contains(expected))
-            throw new InvalidDataException($"Missing {expected} in {result}");
-        Console.WriteLine($"{name} saved {Path.GetFileName(result)}");
-        if (run.Nodes.SingleOrDefault(n => n.NodeId == "note") is { } note)
-        {
-            if (note.ErrorMessage is { } problem)
-                throw new InvalidOperationException($"Order note was not delivered. {problem}");
-            Console.WriteLine("Order note posted to the local stub");
-        }
+        else if (!XDocument.Load(results.Single()).ToString().Contains(expected))
+            throw new InvalidDataException($"Missing {expected} in {results.Single()}");
+        Console.WriteLine($"{name} saved {results.Length} files");
         if (syncColumn != null)
         {
             var again = await engine.RunAsync(saved.Id!.Value, null);
-            if (again.Status != WorkflowRunStatus.Success || again.Nodes.Single(n => n.NodeId == "mail").Status != WorkflowRunStatus.Skipped)
+            if (again.Status != WorkflowRunStatus.Success || again.Nodes.Any(n => n.NodeId is "mail" or "note" && n.Status != WorkflowRunStatus.Skipped))
                 throw new InvalidOperationException($"{name} sent the same order twice. {again.ErrorMessage}");
         }
     }
@@ -398,13 +428,18 @@ static async Task SetupAsync(IServiceProvider services, string cs, string direct
     await WorkflowAsync("UBL 2.1 invoice", invoiceSql, "UBL invoice", "INV-2025-09-00123");
     await WorkflowAsync("UBL 2.1 despatch advice", despatchSql, "UBL despatch advice", "DeliveryDate is required", check: despatchCheck);
     await WorkflowAsync("General ledger XML", ledgerSql, "General ledger", "TXN001", schedule: ("First of the month at 6", "0 6 1 * *"));
-    await using var shop = await NoteStub.StartAsync();
-    await WorkflowAsync("WooCommerce order confirmation", orderSql, "Order confirmation", "WOO-2025-00089", syncColumn: "order_number",
-        noteUrl: NoteStub.Url + "/wp-json/wc/v3/orders/{{ json.order_id }}/notes", schedule: ("Every hour", "0 * * * *"));
-    if (!shop.Paths.SequenceEqual(["/wp-json/wc/v3/orders/89/notes"]))
-        throw new InvalidOperationException($"Order notes went to {string.Join(", ", shop.Paths)}");
+    var paths = new System.Collections.Concurrent.ConcurrentQueue<string>();
+    await using (await MockHost.StartAsync(paths.Enqueue))
+    {
+        await WorkflowAsync("WooCommerce order confirmation", orderSql, "Order confirmation", orderRows[0].Number, syncColumn: "order_number", attachment: orderPdf,
+            noteUrl: MockHost.Url + "/wp-json/wc/v3/orders/{{ json.order_id }}/notes", schedule: ("Every hour", "0 * * * *"));
+        if (!paths.SequenceEqual(orderIds.Select(id => $"/wp-json/wc/v3/orders/{id}/notes")))
+            throw new InvalidOperationException($"Order notes went to {string.Join(", ", paths)}");
+    }
+    await OrderEmails.SeedAsync(services, connection, userId, mail.Id, templateIds["Order confirmation"], templateIds["Tracking update"], orderSql, inbox);
     await WorkflowAsync(github["name"]!.GetValue<string>(), githubSql, "GitHub digest", "Missing order reference", schedule: ("Every Monday at 8", "0 8 * * 1"));
     await WorkflowAsync("Backup failure", alertSql, "Operations alert", "Backup Job Failed", "CRITICAL ERROR");
     await WorkflowAsync("Payment latency", alertSql, "Operations alert", "Latency Threshold Breached", "PERFORMANCE WARNING");
     await WorkflowAsync("Import with skipped rows", alertSql, "Operations alert", "Import Job Finished", "JOB COMPLETE");
+    return rounds == 0 || await Stress.RunAsync(services, connection, userId, orderSql, orderIds, rounds);
 }

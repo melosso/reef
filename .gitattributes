@@ -19,3 +19,4 @@ Documentation/* linguist-vendored
 *.cmd linguist-vendored=true
 *.pack filter=lfs diff=lfs merge=lfs -text
 *.idx filter=lfs diff=lfs merge=lfs -text
+*.pdf -text

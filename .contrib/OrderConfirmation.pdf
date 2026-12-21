@@ -1,0 +1,63 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /Lang (en) >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R
+   /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 1114 >>
+stream
+0 g BT /F2 22 Tf 56 770 Td (Order confirmation) Tj ET
+0.4 g BT /F1 10 Tf 56 748 Td (Example document attached by the Reef demo) Tj ET
+0.4 g BT /F1 9 Tf 56 706 Td (Order number) Tj ET
+0 g BT /F2 11 Tf 56 692 Td (WOO-2026-EXAMPLE) Tj ET
+0.4 g BT /F1 9 Tf 220 706 Td (Order date) Tj ET
+0 g BT /F1 11 Tf 220 692 Td (1 September 2026) Tj ET
+0.4 g BT /F1 9 Tf 384 706 Td (Ship to) Tj ET
+0 g BT /F1 11 Tf 384 692 Td (Example Customer) Tj ET
+0 g BT /F1 11 Tf 384 677 Td (Example Street 1) Tj ET
+0 g BT /F1 11 Tf 384 662 Td (10115 Berlin, Germany) Tj ET
+0 g BT /F2 9 Tf 56 620 Td (Item) Tj ET
+0 g BT /F2 9 Tf 359 620 Td (Quantity) Tj ET
+0 g BT /F2 9 Tf 508 620 Td (Amount) Tj ET
+0.7 G 0.5 w 56 612 m 539 612 l S
+0 g BT /F1 10 Tf 56 594 Td (Classic Crewneck T-Shirt, M, Black) Tj ET
+0 g BT /F1 10 Tf 394 594 Td (2) Tj ET
+0 g BT /F1 10 Tf 490 594 Td (EUR 49.98) Tj ET
+0 g BT /F1 10 Tf 56 574 Td (Pocket Jersey T-Shirt, L, Navy) Tj ET
+0 g BT /F1 10 Tf 394 574 Td (1) Tj ET
+0 g BT /F1 10 Tf 490 574 Td (EUR 27.99) Tj ET
+56 560 m 539 560 l S
+0 g BT /F2 11 Tf 56 542 Td (Total) Tj ET
+0 g BT /F2 11 Tf 486 542 Td (EUR 77.97) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+7 0 obj
+<< /Title (Example order confirmation) >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000069 00000 n 
+0000000126 00000 n 
+0000000265 00000 n 
+0000001431 00000 n 
+0000001501 00000 n 
+0000001576 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R /Info 7 0 R >>
+startxref
+1633
+%%EOF
