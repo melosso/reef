@@ -1039,7 +1039,9 @@ public static class AdminEndpoints
                 var isCurrentUser = existingUser.Id == currentUser?.Id;
                 if (isCurrentUser)
                 {
-                    var newToken = jwtService.GenerateToken(request.NewUsername, existingUser.Role, existingUser.Id, existingUser.PasswordHash);
+                    var sessionId = context.User.FindFirst(BrowserSessions.SessionClaim)?.Value;
+                    if (sessionId is null) return Results.Unauthorized();
+                    var newToken = jwtService.GenerateToken(request.NewUsername, existingUser.Role, existingUser.Id, existingUser.PasswordHash, sessionId);
 
                     Log.Debug("User {OldUsername} changed their own username to {NewUsername}, new token generated",
                         oldUsername, request.NewUsername);

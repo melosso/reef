@@ -8,10 +8,11 @@ namespace Reef.Core.Security;
 /// <summary>
 /// Rejects tokens of deactivated or deleted accounts and of accounts with a different role or password.
 /// </summary>
-public sealed class TokenUserValidator(Reef.DatabaseConfig config)
+public sealed class TokenUserValidator(Reef.DatabaseConfig config, BrowserSessions sessions)
 {
     public async Task<bool> IsCurrentAsync(ClaimsPrincipal principal)
     {
+        if (!sessions.IsActive(principal)) return false;
         if (!int.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal.FindFirstValue("userId"), out var id))
             return false;
 

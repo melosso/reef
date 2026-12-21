@@ -9,6 +9,7 @@ public class EnvAliasesTests
     private static readonly Dictionary<string, string?> Defaults = new()
     {
         ["Reef:DatabasePath"] = "Reef.db",
+        ["Reef:RememberMeDays"] = "7",
         ["Reef:ListenPort"] = "8085",
         ["Reef:Jwt:SecretKey"] = "default-secret",
         ["Reef:Jobs:CheckIntervalSeconds"] = "10",
@@ -37,6 +38,13 @@ public class EnvAliasesTests
     [InlineData("Reef__DatabasePath")]
     public void EveryNameFormSetsTheSetting(string name) =>
         Configure((name, "/data/Reef.db"))["Reef:DatabasePath"].Should().Be("/data/Reef.db");
+
+    [Fact]
+    public void RememberMeDurationUsesThePrefixedOverride()
+    {
+        var config = Configure(("REMEMBER_ME_DAYS", "3"), ("REEF_REMEMBER_ME_DAYS", "5"));
+        config.GetValue<int>("Reef:RememberMeDays").Should().Be(5);
+    }
 
     [Fact]
     public void PrefixedShortNameWinsOverBareAndBareWinsOverLegacy() =>

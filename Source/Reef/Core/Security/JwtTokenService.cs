@@ -10,20 +10,18 @@ namespace Reef.Core.Security;
 /// </summary>
 public class JwtTokenService
 {
-    private readonly IConfiguration _configuration;
+    public int ExpirationMinutes { get; }
     private readonly string _secretKey;
     private readonly string _issuer;
     private readonly string _audience;
-    private readonly int _expirationMinutes;
     private static string? _currentStartupToken;
 
     public JwtTokenService(IConfiguration configuration)
     {
-        _configuration = configuration;
         _secretKey = configuration["Reef:Jwt:SecretKey"] ?? throw new InvalidOperationException("JWT SecretKey not configured");
         _issuer = configuration["Reef:Jwt:Issuer"] ?? "Reef";
         _audience = configuration["Reef:Jwt:Audience"] ?? "Reef";
-        _expirationMinutes = configuration.GetValue<int>("Reef:Jwt:ExpirationMinutes", 60);
+        ExpirationMinutes = configuration.GetValue<int>("Reef:Jwt:ExpirationMinutes", 60);
     }
 
     /// <summary>
@@ -51,7 +49,7 @@ public class JwtTokenService
     public static string PasswordStamp(string passwordHash) =>
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(passwordHash)))[..16];
 
-    public string GenerateToken(string username, string role, int userId, string passwordHash, int? customExpirationMinutes = null)
+    public string GenerateToken(string username, string role, int userId, string passwordHash, string sessionId)
     {
         var tokenHandler = new JwtSecurityTokenHandler();
         var key = Encoding.UTF8.GetBytes(_secretKey);
@@ -64,6 +62,7 @@ public class JwtTokenService
             new Claim("userId", userId.ToString()), // Additional custom claim for backwards compatibility
             new Claim(JwtRegisteredClaimNames.Sub, userId.ToString()), // JWT standard subject claim
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            new Claim(BrowserSessions.SessionClaim, sessionId),
             new Claim(PasswordStampClaim, PasswordStamp(passwordHash)),
             new Claim(JwtRegisteredClaimNames.Iat, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(), ClaimValueTypes.Integer64)
         };
@@ -77,7 +76,7 @@ public class JwtTokenService
         var tokenDescriptor = new SecurityTokenDescriptor
         {
             Subject = new ClaimsIdentity(claims),
-            Expires = DateTime.UtcNow.AddMinutes(customExpirationMinutes ?? _expirationMinutes),
+            Expires = DateTime.UtcNow.AddMinutes(ExpirationMinutes),
             Issuer = _issuer,
             Audience = _audience,
             SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(key), SecurityAlgorithms.HmacSha256Signature)

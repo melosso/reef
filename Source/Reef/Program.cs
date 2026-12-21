@@ -303,6 +303,8 @@ public partial class Program
         services.AddSingleton<AltchaService>();
         services.AddHttpContextAccessor();
         services.AddSingleton<PrivilegedSettingsGuard>();
+        services.AddMemoryCache();
+        services.AddSingleton<BrowserSessions>();
         services.AddSingleton<TokenUserValidator>();
         services.AddSingleton<SpaPageGuard>();
         services.AddSingleton<JwtTokenService>();
@@ -446,16 +448,16 @@ public partial class Program
                     if (!await validator.IsCurrentAsync(context.Principal!))
                         context.Fail("The account changed after this token was issued.");
                 },
-                OnMessageReceived = context =>
+                OnMessageReceived = async context =>
                 {
-                    if (string.IsNullOrEmpty(context.Token)
-                        && !context.Request.Headers.ContainsKey("Authorization")
-                        && context.Request.Path.Equals("/api/auth/refresh", StringComparison.OrdinalIgnoreCase)
-                        && context.Request.Cookies.TryGetValue("reef_token", out var cookie))
-                    {
-                        context.Token = cookie;
-                    }
-                    return Task.CompletedTask;
+                    if (context.Request.Headers.ContainsKey("Authorization")
+                        || !context.Request.Path.Equals("/api/auth/refresh", StringComparison.OrdinalIgnoreCase)) return;
+
+                    var services = context.HttpContext.RequestServices;
+                    var principal = services.GetRequiredService<BrowserSessions>().Read(context.Request);
+                    if (principal is null || !await services.GetRequiredService<TokenUserValidator>().IsCurrentAsync(principal)) return;
+                    context.Principal = principal;
+                    context.Success();
                 }
             };
         });
@@ -516,20 +518,7 @@ public partial class Program
             }
         });
 
-        var shell = app.Environment.WebRootFileProvider.GetFileInfo("app/index.html");
-        using var shellReader = shell.Exists ? new StreamReader(shell.CreateReadStream()) : null;
-        var contentSecurityPolicy = ContentSecurityPolicy.Build(shellReader is null ? null : await shellReader.ReadToEndAsync());
-
-        // Security headers
-        app.Use(async (context, next) =>
-        {
-            context.Response.Headers.Append("Content-Security-Policy", contentSecurityPolicy);
-            context.Response.Headers.Append("X-Content-Type-Options", "nosniff");
-            context.Response.Headers.Append("X-Frame-Options", "DENY");
-            context.Response.Headers.Append("X-XSS-Protection", "1; mode=block");
-            context.Response.Headers.Append("Referrer-Policy", "strict-origin-when-cross-origin");
-            await next();
-        });
+        await app.UseSecurityHeadersAsync();
 
         // Localhost-only Host header validation (if enabled)
         var localhostOnly = app.Configuration.GetValue<bool>("Reef:LocalhostOnly", false);

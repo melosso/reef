@@ -19,18 +19,21 @@ public class OidcFlowTests
         OidcFlow.Claim("nonexistent-state").Should().BeNull();
     }
 
-    [Fact]
-    public void ClaimIsSingleUse()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ClaimIsSingleUseAndPreservesRememberMe(bool rememberMe)
     {
         var document = new Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration
         {
             AuthorizationEndpoint = "https://idp.example.com/authorize"
         };
 
-        var start = OidcFlow.Begin(document, Settings(), "https://reef.example.com/api/auth/oidc/callback");
+        var start = OidcFlow.Begin(document, Settings(), "https://reef.example.com/api/auth/oidc/callback", rememberMe);
 
         var first = OidcFlow.Claim(start.State);
         first.Should().NotBeNull();
+        first!.RememberMe.Should().Be(rememberMe);
 
         var second = OidcFlow.Claim(start.State);
         second.Should().BeNull();

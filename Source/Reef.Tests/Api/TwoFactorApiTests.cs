@@ -12,7 +12,7 @@ public class TwoFactorApiTests(ReefApiFactory factory)
     private const string Password = "Secret-Pass-123";
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
 
-    private async Task<HttpClient> UserWithAuthenticatorAsync()
+    private async Task<(HttpClient Client, string Name, string Secret)> UserWithAuthenticatorAsync()
     {
         var admin = await factory.CreateAdminClientAsync();
         var name = $"user{Guid.NewGuid():N}"[..16];
@@ -27,7 +27,24 @@ public class TwoFactorApiTests(ReefApiFactory factory)
         var secret = (await setup.Content.ReadFromJsonAsync<JsonObject>(_ct))!["secretBase32"]!.GetValue<string>();
         var code = new Totp(Base32Encoding.ToBytes(secret)).ComputeTotp();
         (await user.PostAsJsonAsync("/api/account/mfa/totp/confirm", new { code }, _ct)).EnsureSuccessStatusCode();
-        return user;
+        return (user, name, secret);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RememberMeOnlyTakesEffectAfterVerification(bool rememberMe)
+    {
+        var (_, username, secret) = await UserWithAuthenticatorAsync();
+        using var browser = factory.CreateClient();
+        using var login = await browser.PostAsJsonAsync("/api/auth/login", new { username, password = Password, rememberMe }, _ct);
+        login.Headers.Contains("Set-Cookie").Should().BeFalse();
+        var mfaSessionId = (await login.Content.ReadFromJsonAsync<JsonObject>(_ct))!["mfaSessionId"]!.GetValue<string>();
+        var code = new Totp(Base32Encoding.ToBytes(secret)).ComputeTotp();
+        using var verified = await browser.PostAsJsonAsync("/api/auth/mfa", new { mfaSessionId, code }, _ct);
+        verified.EnsureSuccessStatusCode();
+        var cookie = Microsoft.Net.Http.Headers.SetCookieHeaderValue.Parse(verified.Headers.GetValues("Set-Cookie").Single());
+        cookie.Expires.HasValue.Should().Be(rememberMe);
     }
 
     private async Task<bool> IsOnAsync(HttpClient user) =>
@@ -36,7 +53,7 @@ public class TwoFactorApiTests(ReefApiFactory factory)
     [Fact]
     public async Task TurningOffTwoFactorNeedsThePassword()
     {
-        var user = await UserWithAuthenticatorAsync();
+        var (user, _, _) = await UserWithAuthenticatorAsync();
 
         (await user.PostAsJsonAsync("/api/account/mfa/disable", new { password = "wrong" }, _ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await user.PostAsJsonAsync("/api/account/mfa/disable", new { }, _ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -50,7 +67,7 @@ public class TwoFactorApiTests(ReefApiFactory factory)
     [Fact]
     public async Task AnActiveMethodCannotBeSwappedWithoutTurningItOff()
     {
-        var user = await UserWithAuthenticatorAsync();
+        var (user, _, _) = await UserWithAuthenticatorAsync();
 
         var response = await user.PostAsJsonAsync("/api/account/mfa/email/enable", new { }, _ct);
 

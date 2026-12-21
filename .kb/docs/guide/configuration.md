@@ -15,6 +15,8 @@ Settings are read from environment variables and from the `Reef` section in `app
 | `LISTEN_PORT` | HTTP port | `8085` |
 | `LOCALHOST_ONLY` | Accepts local requests only | `false` |
 | `CORS_ORIGIN` | An alias for `ALLOWED_ORIGINS`, comma seperated | `http://localhost:8085`, `http://localhost:3000` |
+| `REMEMBER_ME_DAYS` | Maximum lifetime in days for Keep me signed in | `7` |
+| `HSTS_ENABLED` | Send HSTS over HTTPS outside Development | `true` |
 | `KNOWN_PROXIES` | Addresses of trusted reverse proxies | None |
 | `KNOWN_NETWORKS` | Trusted proxy networks in CIDR notation | None |
 | `SCHEDULER_ENABLED` | Runs scheduled jobs and workflows | `true` |
@@ -32,7 +34,15 @@ Keep `.env` out of version control and limit access with `chmod 600 .env`. Workf
 
 Set `CORS_ORIGIN` to the public URL, like `https://reef.example.com`. If the URL is missing, sign-in fails with `Invalid request origin`.
 
-Set `KNOWN_PROXIES` or `KNOWN_NETWORKS` to read the client address from `X-Forwarded-For`. Reef ignores the header from other senders.
+Expose only HTTPS at the public proxy and keep Reef’s HTTP port private. Set `KNOWN_PROXIES` or `KNOWN_NETWORKS` to trust the proxy. Have it overwrite `X-Forwarded-Proto` with the original scheme and `X-Forwarded-For` with the client address.
+
+Reef sends a 30-day HSTS policy for the current host over HTTPS outside Development. Loopback hosts are excluded. Set `HSTS_ENABLED=false` when the proxy sends HSTS. Browsers retain an existing policy until it expires.
+
+## Browser sessions
+
+**Keep me signed in** starts off. Reef uses a session cookie and expires inactive sessions after `JWT_EXPIRATION_MINUTES` (60 by default). Turning the switch on allows the browser to reopen the session for up to `REMEMBER_ME_DAYS` from sign-in. Refreshing the page does not extend this deadline. The setting applies to password, MFA and single sign-on.
+
+Sign out to revoke the current session on a shared device. Reef holds sessions in memory. Restarting Reef signs out all users.
 
 ## Backup
 

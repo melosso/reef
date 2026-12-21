@@ -22,13 +22,13 @@ public static partial class ContentSecurityPolicy
             "default-src 'self'",
             $"script-src 'self'{string.Concat(hashes)}",
             "style-src 'self' 'unsafe-inline'",
-            "img-src 'self' data: https:",
+            "img-src 'self' data:",
             "font-src 'self' data:",
-            "connect-src 'self' https://api.github.com https://raw.githubusercontent.com",
+            "connect-src 'self' https://api.github.com/repos/melosso/reef/ https://raw.githubusercontent.com/melosso/reef/",
             "frame-src 'self'",
             "worker-src 'self' blob:",
             "object-src 'none'",
-            "base-uri 'self'",
+            "base-uri 'none'",
             "form-action 'self'",
             "frame-ancestors 'none'") + ";";
     }

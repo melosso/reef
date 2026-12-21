@@ -40,6 +40,7 @@ public static class OidcEndpoints
     /// </summary>
     private static async Task<IResult> Start(
         HttpContext context,
+        bool? rememberMe,
         [FromServices] AdminService service)
     {
         var settings = await service.GetOidcSettingsAsync();
@@ -49,7 +50,7 @@ public static class OidcEndpoints
         try
         {
             var redirectUri = RedirectUri(context);
-            var start = await OidcFlow.BeginAsync(settings, redirectUri, context.RequestAborted);
+            var start = await OidcFlow.BeginAsync(settings, redirectUri, context.RequestAborted, rememberMe == true);
             return Results.Redirect(start.AuthorizeUrl);
         }
         catch (Exception ex)
@@ -109,7 +110,7 @@ public static class OidcEndpoints
         var (user, problem) = await ResolveAccountAsync(connection, passwordHasher, settings, identity);
         if (user == null) return Results.Redirect("/login?sso=" + problem);
 
-        await AuthEndpoints.IssueToken(user, connection, jwtService, auditService, context);
+        await AuthEndpoints.IssueToken(user, connection, jwtService, auditService, context, flow.RememberMe);
         return Results.Redirect("/workflows");
     }
 

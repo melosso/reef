@@ -32,7 +32,7 @@ public static class OidcFlow
     private static ConfigurationManager<OpenIdConnectConfiguration>? _document;
     private static string? _documentAuthority;
 
-    public sealed record PendingFlow(string Verifier, string Nonce, string RedirectUri, DateTime ExpiresAt);
+    public sealed record PendingFlow(string Verifier, string Nonce, string RedirectUri, DateTime ExpiresAt, bool RememberMe = false);
 
     public sealed record Start(string AuthorizeUrl, string State);
 
@@ -57,10 +57,10 @@ public static class OidcFlow
 
     public static void Forget() => _document = null;
 
-    public static async Task<Start> BeginAsync(OidcSettings settings, string redirectUri, CancellationToken token) =>
-        Begin(await DocumentAsync(settings.Authority, token), settings, redirectUri);
+    public static async Task<Start> BeginAsync(OidcSettings settings, string redirectUri, CancellationToken token, bool rememberMe = false) =>
+        Begin(await DocumentAsync(settings.Authority, token), settings, redirectUri, rememberMe);
 
-    public static Start Begin(OpenIdConnectConfiguration document, OidcSettings settings, string redirectUri)
+    public static Start Begin(OpenIdConnectConfiguration document, OidcSettings settings, string redirectUri, bool rememberMe = false)
     {
         if (string.IsNullOrEmpty(document.AuthorizationEndpoint))
             throw new InvalidConfigurationException("The provider's discovery document declares no authorization endpoint.");
@@ -70,7 +70,7 @@ public static class OidcFlow
         var verifier = NewShortId(64);
         var challenge = Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
 
-        Pending[state] = new PendingFlow(verifier, nonce, redirectUri, DateTime.UtcNow.Add(FlowLifetime));
+        Pending[state] = new PendingFlow(verifier, nonce, redirectUri, DateTime.UtcNow.Add(FlowLifetime), rememberMe);
 
         var query = new Dictionary<string, string?>
         {

@@ -21,18 +21,6 @@ public static class AuthEndpoints
     private const int OtpLength = 6;
     private const int BackupCodeLength = 8;
 
-    private record MfaPendingSession(
-        string Username,
-        DateTime Expires,
-        string Method,
-        string? EmailOtp,
-        string ClientFingerprint);
-
-    private record MfaAttemptTracker(
-        int Count,
-        DateTime FirstAttempt,
-        HashSet<string> AttemptedCodes);
-
     private static readonly ConcurrentDictionary<string, MfaPendingSession> _mfaSessions = new();
     private static readonly ConcurrentDictionary<string, MfaAttemptTracker> _mfaAttempts = new();
 
@@ -195,10 +183,10 @@ public static class AuthEndpoints
         authGroup.MapPost("/login", Login).AddEndpointFilter(new OriginValidationFilter());
         authGroup.MapPost("/mfa", VerifyMfa).AddEndpointFilter(new OriginValidationFilter());
         authGroup.MapPost("/verify-otp", VerifyMfa).AddEndpointFilter(new OriginValidationFilter());
-        authGroup.MapPost("/refresh", RefreshToken).RequireAuthorization();
+        authGroup.MapPost("/refresh", RefreshToken).RequireAuthorization().AddEndpointFilter(new OriginValidationFilter());
         authGroup.MapPost("/validate", ValidateToken);
         authGroup.MapPost("/change-password", ChangePassword).RequireAuthorization();
-        authGroup.MapPost("/logout", Logout);
+        authGroup.MapPost("/logout", Logout).AddEndpointFilter(new OriginValidationFilter());
         authGroup.MapPost("/resend-otp", ResendOtp).AddEndpointFilter(new OriginValidationFilter());
     }
 
@@ -294,7 +282,7 @@ public static class AuthEndpoints
                     });
                 }
 
-                _mfaSessions[sessionId] = new MfaPendingSession(user.Username, expiry, user.MfaMethod, emailOtp, fingerprint);
+                _mfaSessions[sessionId] = new MfaPendingSession(user.Username, expiry, user.MfaMethod, emailOtp, fingerprint, request.RememberMe);
 
                 Log.Information("MFA challenge issued for user {Username} (method: {Method})", user.Username, user.MfaMethod);
                 return Results.Ok(new
@@ -305,7 +293,7 @@ public static class AuthEndpoints
                 });
             }
 
-            return await IssueToken(user, connection, jwtService, auditService, httpContext);
+            return await IssueToken(user, connection, jwtService, auditService, httpContext, request.RememberMe);
         }
         catch (Exception ex)
         {
@@ -395,7 +383,7 @@ public static class AuthEndpoints
             return Results.Json(new { message = "Invalid code. Please try again." }, statusCode: 401);
         }
 
-        return await IssueToken(user, connection, jwtService, auditService, httpContext);
+        return await IssueToken(user, connection, jwtService, auditService, httpContext, session.RememberMe);
     }
 
     private static bool ValidateTotp(string? secretBase32, string code)
@@ -453,11 +441,9 @@ public static class AuthEndpoints
         SqliteConnection connection,
         JwtTokenService jwtService,
         AuditService auditService,
-        HttpContext httpContext)
+        HttpContext httpContext,
+        bool rememberMe)
     {
-        var token = jwtService.GenerateToken(user.Username, user.Role, user.Id, user.PasswordHash);
-        var expiresAt = DateTime.UtcNow.AddMinutes(60);
-
         await connection.ExecuteAsync(
             "UPDATE Users SET LastLoginAt = datetime('now') WHERE Id = @Id",
             new { user.Id });
@@ -467,25 +453,20 @@ public static class AuthEndpoints
         var remoteIp = httpContext.Connection.RemoteIpAddress?.ToString();
         Log.Information("User {Username} logged in successfully from IP {IP}", user.Username, remoteIp);
 
-        var isHttps = httpContext.Request.IsHttps;
-        httpContext.Response.Cookies.Append("reef_token", token, new CookieOptions
-        {
-            HttpOnly = true,
-            Secure = isHttps,
-            SameSite = SameSiteMode.Lax,
-            Expires = expiresAt,
-            Path = "/"
-        });
+        var sessions = httpContext.RequestServices.GetRequiredService<BrowserSessions>();
+        var id = sessions.Start(httpContext, user, rememberMe);
+        return AccessToken(user, jwtService, id);
+    }
 
-        return Results.Ok(new LoginResponse
+    private static IResult AccessToken(User user, JwtTokenService tokens, string sessionId) =>
+        Results.Ok(new LoginResponse
         {
-            Token = token,
+            Token = tokens.GenerateToken(user.Username, user.Role, user.Id, user.PasswordHash, sessionId),
             Username = user.Username,
             Role = user.Role,
             DisplayName = user.DisplayName,
-            ExpiresAt = expiresAt
+            ExpiresAt = DateTime.UtcNow.AddMinutes(tokens.ExpirationMinutes)
         });
-    }
 
     /// <summary>
     /// Refresh token endpoint - generates a new JWT token POST /api/auth/refresh
@@ -512,30 +493,8 @@ public static class AuthEndpoints
                 return Results.Unauthorized();
             }
 
-            var username = user.Username;
-            var role = user.Role;
-            var displayName = user.DisplayName;
-            var newToken = jwtService.GenerateToken(username, role, userId, user.PasswordHash);
-            var expiresAt = DateTime.UtcNow.AddMinutes(60);
-
-            var isHttps = httpContext.Request.IsHttps;
-            httpContext.Response.Cookies.Append("reef_token", newToken, new CookieOptions
-            {
-                HttpOnly = true,
-                Secure = isHttps,
-                SameSite = SameSiteMode.Lax,
-                Expires = expiresAt,
-                Path = "/"
-            });
-
-            return Results.Ok(new
-            {
-                token = newToken,
-                username,
-                role,
-                displayName,
-                expiresAt
-            });
+            var id = httpContext.User.FindFirst(BrowserSessions.SessionClaim)?.Value;
+            return id is null ? Results.Unauthorized() : AccessToken(user, jwtService, id);
         }
         catch (Exception ex)
         {
@@ -549,6 +508,7 @@ public static class AuthEndpoints
     /// </summary>
     private static async Task<IResult> ValidateToken(
         [FromBody] ValidateTokenRequest request,
+        [FromServices] TokenUserValidator validator,
         [FromServices] JwtTokenService jwtService,
         [FromServices] DatabaseConfig dbConfig)
     {
@@ -556,7 +516,7 @@ public static class AuthEndpoints
         {
             var principal = jwtService.ValidateToken(request.Token);
 
-            if (principal == null)
+            if (principal == null || !await validator.IsCurrentAsync(principal))
             {
                 return Results.Ok(new { valid = false });
             }
@@ -686,31 +646,10 @@ public static class AuthEndpoints
         }
     }
 
-    /// <summary>
-    /// Logout endpoint - clears the authentication cookie POST /api/auth/logout
-    /// </summary>
-    private static IResult Logout(HttpContext httpContext)
+    private static IResult Logout(HttpContext httpContext, [FromServices] BrowserSessions sessions)
     {
-        try
-        {
-            var isHttps = httpContext.Request.IsHttps;
-            httpContext.Response.Cookies.Delete("reef_token", new CookieOptions
-            {
-                HttpOnly = true,
-                Secure = isHttps,
-                SameSite = SameSiteMode.Lax,
-                Path = "/"
-            });
-
-            Log.Debug("User logged out successfully");
-
-            return Results.Ok(new { success = true, message = "Logged out successfully" });
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "Error during logout");
-            return Results.Problem("An error occurred during logout");
-        }
+        sessions.Revoke(httpContext);
+        return Results.Ok(new { success = true, message = "Logged out successfully" });
     }
 
     /// <summary>
@@ -781,35 +720,4 @@ public static class AuthEndpoints
 
         return Results.Ok(new { message = "A new code has been sent to your email." });
     }
-}
-
-public class MfaVerifyRequest
-{
-    public required string MfaSessionId { get; set; }
-    public required string Code { get; set; }
-}
-
-public class ValidateTokenRequest
-{
-    public required string Token { get; set; }
-}
-
-public class ChangePasswordRequest
-{
-    public required string CurrentPassword { get; set; }
-    public required string NewPassword { get; set; }
-}
-
-public class LoginResponse
-{
-    public required string Token { get; set; }
-    public required string Username { get; set; }
-    public required string Role { get; set; }
-    public string? DisplayName { get; set; }
-    public DateTime ExpiresAt { get; set; }
-}
-
-public class ResendOtpRequest
-{
-    public required string MfaSessionId { get; set; }
 }

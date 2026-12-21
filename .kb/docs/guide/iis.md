@@ -39,7 +39,7 @@ foreach ($name in 'HTTP_X_ORIGINAL_HOST', 'HTTP_X_FORWARDED_FOR', 'HTTP_X_FORWAR
 
 ## 3. Create web.config
 
-Save the following as `web.config` in the site folder:
+Bind a valid certificate to the site on port 443 and enable **Require SSL** in IIS. Remove the public HTTP binding. Keep the Reef listener private. Save the following as `web.config` in the site folder.
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -116,14 +116,6 @@ Save the following as `web.config` in the site folder:
         <remove name="Referrer-Policy" />
         <remove name="Permissions-Policy" />
         <remove name="Content-Security-Policy" />
-
-        <add name="X-Content-Type-Options" value="nosniff" />
-        <add name="X-Frame-Options" value="DENY" />
-        <add name="Strict-Transport-Security" value="max-age=31536000; includeSubDomains; preload" />
-        <add name="Referrer-Policy" value="strict-origin-when-cross-origin" />
-        <add name="Permissions-Policy" value="geolocation=(), camera=(), microphone=(), payment=()" />
-        <add name="Content-Security-Policy" 
-             value="default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; img-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' http://localhost:8085; manifest-src 'self'; font-src 'self';" />
       </customHeaders>
     </httpProtocol>
 
@@ -135,6 +127,8 @@ Save the following as `web.config` in the site folder:
 > Anyone with the URL of a workflow webhook can start that workflow. Remove the `ProxyWebhooks` rule if you do not use webhooks from outside your network.
 
 To publish the MCP server, copy the `ProxyWebhooks` rule above `BlockOther`, give it a new name and set its pattern to `^mcp(/.*)?$`.
+
+Reef sends the security headers on proxied responses. Keep a single Content Security Policy. Set `HSTS_ENABLED=false` if IIS manages HSTS.
 
 ## 4. Configure Reef
 
