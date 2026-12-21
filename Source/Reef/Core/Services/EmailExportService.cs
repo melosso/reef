@@ -521,6 +521,10 @@ public class EmailExportService
 
             bool preventSplit = hasDocumentTemplateAttachment || profile.EmailGroupBySplitKey;
 
+            // Documents pair with rows by position, so a count mismatch would mail one customer another customer's email
+            if (htmlDocuments.Count > 1 && rows.Count > 1 && !preventSplit && htmlDocuments.Count != rows.Count)
+                return (false, $"The template rendered {htmlDocuments.Count} emails for {rows.Count} rows");
+
             if (htmlDocuments.Count > 1 && rows.Count > 1 && !preventSplit)
             {
                 // Multiple rows rendered multiple HTML documents - send one email per row
