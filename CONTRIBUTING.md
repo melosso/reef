@@ -40,10 +40,12 @@ dotnet run .contrib/SeedWorkflows.cs -- --serve
 ```
 Sign in at `[http://127.0.0.1:8085](http://127.0.0.1:8085)` with `admin@reef.local` / `reef-dev-password` (localhost only).
 
-The first run creates `data/demo/Reef.db` and `data/demo/Erp.db`, then runs and verifies 11 workflows. A later run with `--serve` keeps your data. A run without `--serve` resets both databases. The script changes nothing while the demo server is running. Output goes to `data/demo/exports`, captured mail to `data/demo/exports/mail`. No internet is needed.
+The first run creates `data/demo/Reef.db` and `data/demo/Erp.db`, then runs and verifies 15 workflows. A later run with `--serve` keeps your data. A run without `--serve` resets both databases. The script changes nothing while the demo server is running. Output goes to `data/demo/exports`, captured mail to `data/demo/exports/mail`. No internet is needed.
 
 - **UBL 2.1 despatch advice** fails on purpose, its delivery date is empty.
 - **WooCommerce order confirmation** uses Smart Sync for 25 orders. Each new order produces one captured email and one order note. The demo starts the local WooCommerce stub on 127.0.0.1:8086, including when launched through the development profiles.
+- **Munt account onboarding** uses Smart Sync for 24 sample users. New users get a confirmation email, confirmed users get their terms as a PDF. Each email saves an event to `account_events` in `Erp.db`. An event that cannot be saved is reported by email.
+- **Munt account events** publishes the saved events every minute to `account.confirmation-sent` or `account.documents-sent`, through a local stub of the Kafka REST Proxy. Failed events go again on the next run. An event can arrive twice, so consumers skip an `eventId` they have seen.
 - **ERP order import** starts on a webhook and reads `data/demo/inbound/orders.csv`. One order line is rejected on purpose. The seed prints the webhook URL once.
 - **ERP order to despatch** runs on workdays at 06:00 UTC, writes one UBL file per customer, then updates the orders and stock.
 - **ERP purchase approval** emails the small order and leaves the large one waiting in the Inbox.

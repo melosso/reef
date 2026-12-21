@@ -1,6 +1,6 @@
 namespace Reef.Helpers;
 
-// Local stand-in for the shop API the demo workflows call
+// Local stand-in for the shop API and the Kafka REST Proxy the demo workflows call
 public static class MockHost
 {
     public static readonly int Port = int.TryParse(Environment.GetEnvironmentVariable("REEF_MOCK_PORT"), out var port) ? port : 8086;
@@ -25,6 +25,13 @@ public static class MockHost
                 return Results.Json(new { id = 1 });
             received?.Invoke(request.Path);
             return Results.Json(new { id = 1 });
+        });
+        app.MapPost("/v3/clusters/{cluster}/topics/{topic}/records", (string topic, System.Text.Json.Nodes.JsonObject message) =>
+        {
+            if (fails?.Invoke(Interlocked.Increment(ref calls)) == true)
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            received?.Invoke($"{topic} {message["key"]?["data"]} {message["value"]?["data"]?["eventId"]}");
+            return Results.Json(new { error_code = 200, topic_name = topic });
         });
         app.MapGet("/assets/logo.png", () => Results.File(Logo, "image/png"));
         await app.StartAsync();

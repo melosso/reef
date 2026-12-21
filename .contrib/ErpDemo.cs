@@ -50,6 +50,9 @@ public sealed class ErpDemo(IServiceProvider services, string erpConnection, str
               order_id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL, quantity INTEGER NOT NULL,
               total REAL NOT NULL, amount_due REAL NOT NULL
             );
+            CREATE TABLE account_events (
+              event_id TEXT PRIMARY KEY, topic TEXT NOT NULL, short_id TEXT NOT NULL
+            );
             INSERT INTO customers VALUES
               ('C-100', 'Global Innovations B.V.', 'NL987654321', 'Port Road 1', 'Rotterdam', '3011 AA', 'NL'),
               ('C-200', 'Müller & Söhne GmbH', 'DE123456789', 'Hafenstraße 12', 'Hamburg', '20457', 'DE'),
@@ -73,7 +76,7 @@ public sealed class ErpDemo(IServiceProvider services, string erpConnection, str
             """);
     }
 
-    public async Task SeedAsync(int files, int mail, int despatchTemplate)
+    public async Task<int> SeedAsync(int files, int mail, int despatchTemplate)
     {
         _erp = await services.GetRequiredService<ConnectionService>().CreateAsync(new Connection
         {
@@ -83,6 +86,7 @@ public sealed class ErpDemo(IServiceProvider services, string erpConnection, str
         await DespatchAsync(files, despatchTemplate);
         await PurchaseAsync(mail);
         await InvoiceAsync();
+        return _erp;
     }
 
     private async Task ImportAsync()

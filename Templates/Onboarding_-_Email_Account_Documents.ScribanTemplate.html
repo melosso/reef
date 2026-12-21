@@ -1,0 +1,63 @@
+{{~ for row in rows ~}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <title>{{ row.subject | html.escape }}</title>
+  <style>
+    :root { color-scheme:light dark; supported-color-schemes:light dark; }
+    body { margin:0; padding:0; -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%; }
+    table { border-collapse:collapse; }
+    .page { background:#ffffff; color:#191c1f; font-family:Inter,-apple-system,Roboto,"Segoe UI",Arial,sans-serif; font-size:16px; line-height:1.375; }
+    .content { width:100%; max-width:600px; }
+    .content > tbody > tr > td { padding:0 32px; }
+    h1 { margin:0 0 16px; font-size:32px; font-weight:500; line-height:1.125; }
+    h2 { margin:0; padding:8px 0; font-size:16px; font-weight:600; line-height:1.125; }
+    p { margin:0; padding:8px 0; }
+    ul { margin:0; padding:8px 0 8px 24px; }
+    a { color:#1f5fd6; text-decoration:none; }
+    .details { width:100%; border-collapse:separate; background:#f4f5f6; border-radius:16px; }
+    .label { color:#66666a; }
+    .button { display:inline-block; padding:10px 16px; border-radius:68px; background:#191c1f; color:#ffffff; font-size:14px; font-weight:500; }
+    .footer { border-top:1px solid #e3e6e8; color:#66666a; font-size:12px; line-height:1.667; }
+    @media (prefers-color-scheme:dark) {
+      .page { background:#121212; color:#ffffff; }
+      a { color:#6fa0ff; }
+      .details { background:#262626; }
+      .label, .footer { color:#b0b0b4; }
+      .button { background:#ffffff; color:#000000; }
+      .footer { border-color:#333333; }
+    }
+    @media (max-width:600px) { .content > tbody > tr > td { padding:0 24px; } }
+  </style>
+</head>
+<body class="page">
+  <table role="presentation" class="page" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
+    <!--[if mso]><table role="presentation" width="600"><tr><td><![endif]-->
+    <table role="presentation" class="content" cellpadding="0" cellspacing="0" align="center">
+      <tr><td style="padding-top:24px;padding-bottom:24px"><div style="width:72px"><!--[if mso]><b style="font:bold 24px Arial,sans-serif">Munt</b><![endif]--><!--[if !mso]><!--><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 16" role="img" aria-label="Munt" fill="none" stroke="currentColor" stroke-width="3" style="display:block;width:100%;height:auto"><path d="M1.7 16V1.8L7.5 10L13.3 1.8V16M19.2 5V10.5a3.9 3.9 0 0 0 7.8 0V5M27 10V16M32.5 5V16M32.5 10.5a3.9 3.9 0 0 1 7.8 0V16M46.2 1V12.2a2.3 2.3 0 0 0 2.3 2.3H51M43 6.4H51"/></svg><!--<![endif]--></div></td></tr>
+      <tr><td>
+        <h1>Important documents</h1>
+        <p><strong>We've attached your account T&amp;Cs for you to keep</strong></p>
+        <p>Hi {{ row.first_name | html.escape }},</p>
+        <p>Now that we've confirmed all your personal information, please find attached the relevant terms and conditions for your account.</p>
+        <p>The attached terms contain important legal information. Please read the attached documents to ensure you're aware of all aspects of your account.</p>
+        <p>– Team {{ row.company | html.escape }}</p>
+      </td></tr>
+      <tr><td style="padding-top:40px;padding-bottom:48px">
+        <div class="footer" style="padding-top:32px">
+          <div style="width:52px;margin-bottom:16px;color:#8b8b90"><!--[if mso]><b style="font:bold 24px Arial,sans-serif">Munt</b><![endif]--><!--[if !mso]><!--><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 16" role="img" aria-label="Munt" fill="none" stroke="currentColor" stroke-width="3" style="display:block;width:100%;height:auto"><path d="M1.7 16V1.8L7.5 10L13.3 1.8V16M19.2 5V10.5a3.9 3.9 0 0 0 7.8 0V5M27 10V16M32.5 5V16M32.5 10.5a3.9 3.9 0 0 1 7.8 0V16M46.2 1V12.2a2.3 2.3 0 0 0 2.3 2.3H51M43 6.4H51"/></svg><!--<![endif]--></div>
+          © {{ row.year | html.escape }} {{ row.company | html.escape }}<br>
+          {{ row.company_address | html.escape }}<br>
+          Questions? Contact <a href="mailto:{{ row.support_email | html.escape }}">{{ row.support_email | html.escape }}</a>
+        </div>
+      </td></tr>
+    </table>
+    <!--[if mso]></td></tr></table><![endif]-->
+  </td></tr></table>
+</body>
+</html>
+{{~ end ~}}

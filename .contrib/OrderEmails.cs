@@ -78,7 +78,7 @@ public static class OrderEmails
         Body = JsonSerializer.Serialize(new { note = text, customer_note = false })
     };
 
-    private static void Step(WorkflowDocument workflow, string id, string type, string name, double x, double y, object config, string? from = null, string port = "main")
+    public static void Step(WorkflowDocument workflow, string id, string type, string name, double x, double y, object config, string? from = null, string port = "main")
     {
         workflow.Nodes.Add(new WorkflowNode { Id = id, Type = type, Name = name, X = x, Y = y, Config = JsonSerializer.SerializeToNode(config)!.AsObject() });
         if (from != null)

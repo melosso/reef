@@ -5,6 +5,7 @@
 #:include ErpDemo.cs
 #:include Stress.cs
 #:include OrderEmails.cs
+#:include AccountEmails.cs
 
 using Dapper;
 using Microsoft.Data.Sqlite;
@@ -144,7 +145,7 @@ async Task SeedAsync()
         }
         File.Move(staging, database, overwrite: true);
         done = true;
-        Console.WriteLine($"Seeded 13 workflows in {database}");
+        Console.WriteLine($"Seeded 15 workflows in {database}");
         Console.WriteLine($"XML exports and captured mail are in {exports}");
     }
     finally
@@ -261,6 +262,19 @@ static async Task<bool> SetupAsync(IServiceProvider services, string cs, string 
         </body></html>
         """;
 
+    const string lostEventsHtml = """
+        <!doctype html>
+        <html lang="en"><meta charset="utf-8"><title>Account events were not saved</title>
+        <body style="font:16px/1.5 system-ui;max-width:620px;margin:48px auto">
+          <p>These emails were sent, but their events were not saved. Add the events to account_events by hand.</p>
+          <table cellpadding="6">
+            <tr><th align="left">event_id</th><th align="left">topic</th><th align="left">short_id</th><th align="left">Error</th></tr>
+            {{ for row in rows }}<tr><td>{{ row.event_id | html.escape }}</td><td>{{ row.topic | html.escape }}</td><td>{{ row.short_id | html.escape }}</td><td>{{ row.error | html.escape }}</td></tr>
+            {{ end }}
+          </table>
+        </body></html>
+        """;
+
     var templates = new Dictionary<string, (string Format, string Body)>
     {
         ["UBL invoice"] = ("XML", Read(invoice + ".xml")),
@@ -268,8 +282,11 @@ static async Task<bool> SetupAsync(IServiceProvider services, string cs, string 
         ["General ledger"] = ("XML", Read(ledger + ".xml")),
         ["Order confirmation"] = ("HTML", Read(order + ".html")),
         ["Tracking update"] = ("HTML", Read("WooCommerce_-_Email_Tracking_Update.ScribanTemplate.html")),
+        ["Confirm account"] = ("HTML", Read("Onboarding_-_Email_Confirm_Account.ScribanTemplate.html")),
+        ["Account documents"] = ("HTML", Read("Onboarding_-_Email_Account_Documents.ScribanTemplate.html")),
         ["GitHub digest"] = ("HTML", Read("Email_-_GitHub_Open_Issues_Digest.ScribanTemplate.html")),
-        ["Operations alert"] = ("HTML", alertHtml)
+        ["Operations alert"] = ("HTML", alertHtml),
+        ["Lost account events"] = ("HTML", lostEventsHtml)
     };
 
     var destinations = services.GetRequiredService<DestinationService>();
@@ -424,7 +441,7 @@ static async Task<bool> SetupAsync(IServiceProvider services, string cs, string 
     }
 
     // Runs the scheduler days ahead, so it goes before the other scheduled workflows
-    await new ErpDemo(services, erp, inbound, exports, userId).SeedAsync(files.Id, mail.Id, templateIds["UBL despatch advice"]);
+    var erpId = await new ErpDemo(services, erp, inbound, exports, userId).SeedAsync(files.Id, mail.Id, templateIds["UBL despatch advice"]);
     await WorkflowAsync("UBL 2.1 invoice", invoiceSql, "UBL invoice", "INV-2025-09-00123");
     await WorkflowAsync("UBL 2.1 despatch advice", despatchSql, "UBL despatch advice", "DeliveryDate is required", check: despatchCheck);
     await WorkflowAsync("General ledger XML", ledgerSql, "General ledger", "TXN001", schedule: ("First of the month at 6", "0 6 1 * *"));
@@ -437,6 +454,7 @@ static async Task<bool> SetupAsync(IServiceProvider services, string cs, string 
             throw new InvalidOperationException($"Order notes went to {string.Join(", ", paths)}");
     }
     await OrderEmails.SeedAsync(services, connection, userId, mail.Id, templateIds["Order confirmation"], templateIds["Tracking update"], orderSql, inbox);
+    await AccountEmails.SeedAsync(services, connection, erpId, userId, mail.Id, templateIds["Confirm account"], templateIds["Account documents"], templateIds["Lost account events"], Path.Combine(RootDirectory(), ".contrib"), exports);
     await WorkflowAsync(github["name"]!.GetValue<string>(), githubSql, "GitHub digest", "Missing order reference", schedule: ("Every Monday at 8", "0 8 * * 1"));
     await WorkflowAsync("Backup failure", alertSql, "Operations alert", "Backup Job Failed", "CRITICAL ERROR");
     await WorkflowAsync("Payment latency", alertSql, "Operations alert", "Latency Threshold Breached", "PERFORMANCE WARNING");

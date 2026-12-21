@@ -1,0 +1,52 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /Lang (en) >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R
+   /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 857 >>
+stream
+0 g BT /F2 22 Tf 56 770 Td (Terms and conditions) Tj ET
+0.4 g BT /F1 10 Tf 56 748 Td (Example document attached by the Reef demo. It has no legal meaning.) Tj ET
+0 g BT /F2 12 Tf 56 706 Td (1. Your account) Tj ET
+0 g BT /F1 10 Tf 56 689 Td (Munt opens the account after you confirm your email address.) Tj ET
+0 g BT /F2 12 Tf 56 658 Td (2. Keeping it safe) Tj ET
+0 g BT /F1 10 Tf 56 641 Td (Never share your sign-in details or a confirmation link.) Tj ET
+0 g BT /F2 12 Tf 56 610 Td (3. Changes) Tj ET
+0 g BT /F1 10 Tf 56 593 Td (Munt tells you by email before these terms change.) Tj ET
+0 g BT /F2 12 Tf 56 562 Td (4. Closing) Tj ET
+0 g BT /F1 10 Tf 56 545 Td (You can close the account at any time through support@munt.example.) Tj ET
+0.7 G 0.5 w 56 500 m 539 500 l S
+0.4 g BT /F1 9 Tf 56 482 Td (Munt, Voorbeeldstraat 1, 8302 Emmeloord, Netherlands) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+7 0 obj
+<< /Title (Example account terms) >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000069 00000 n 
+0000000126 00000 n 
+0000000265 00000 n 
+0000001173 00000 n 
+0000001243 00000 n 
+0000001318 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R /Info 7 0 R >>
+startxref
+1370
+%%EOF
