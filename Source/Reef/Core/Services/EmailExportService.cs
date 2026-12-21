@@ -155,7 +155,7 @@ public class EmailExportService
     /// <param name="emailTemplate">Scriban template for email body (HTML)</param>
     /// <param name="queryResults">Query result rows from execution</param>
     /// <returns>Success status, message, success count, failure count, and split details</returns>
-    public async Task<(bool Success, string? Message, int SuccessCount, int FailureCount, List<ProfileExecutionSplit> Splits, List<(string Recipient, string Error)> Failures)> ExportToEmailAsync(
+    public async Task<(bool Success, string? Message, int SuccessCount, int FailureCount, List<ProfileExecutionSplit> Splits, List<(string Recipient, string Error, List<Dictionary<string, object>> Rows)> Failures)> ExportToEmailAsync(
         EmailExportConfig profile,
         Destination emailDestination,
         QueryTemplate emailTemplate,
@@ -163,7 +163,7 @@ public class EmailExportService
     {
         try
         {
-            var _emptyFailures = new List<(string Recipient, string Error)>();
+            var _emptyFailures = new List<(string Recipient, string Error, List<Dictionary<string, object>> Rows)>();
 
             if (!profile.IsEmailExport)
             {
@@ -206,7 +206,7 @@ public class EmailExportService
             var failureCount = 0;
             var errors = new List<string>();
             var splits = new List<ProfileExecutionSplit>();
-            var failures = new List<(string Recipient, string Error)>();
+            var failures = new List<(string Recipient, string Error, List<Dictionary<string, object>> Rows)>();
 
             var attachmentConfig = AttachmentConfig.Parse(profile.EmailAttachmentConfig);
 
@@ -263,7 +263,7 @@ public class EmailExportService
                         var failureRecipient = profile.UseHardcodedRecipients
                             ? (profile.EmailRecipientsHardcoded ?? "unknown")
                             : (SafeGetValue(group.First(), profile.EmailRecipientsColumn ?? "")?.ToString() ?? "unknown");
-                        failures.Add((failureRecipient, result.Error ?? "Unknown error"));
+                        failures.Add((failureRecipient, result.Error ?? "Unknown error", group.ToList()));
                     }
                 }
             }
@@ -336,7 +336,7 @@ public class EmailExportService
                             ErrorMessage = result.Error,
                             CompletedAt = DateTime.UtcNow
                         });
-                        failures.Add((recipient, result.Error ?? "Unknown error"));
+                        failures.Add((recipient, result.Error ?? "Unknown error", queryResults));
                     }
                 }
                 else
@@ -386,7 +386,7 @@ public class EmailExportService
                                 ErrorMessage = result.Error,
                                 CompletedAt = DateTime.UtcNow
                             });
-                            failures.Add((recipient, result.Error ?? "Unknown error"));
+                            failures.Add((recipient, result.Error ?? "Unknown error", [row]));
                         }
                     }
                 }
@@ -405,7 +405,7 @@ public class EmailExportService
         {
             Log.Error("Failed to export query results as email: {Error}",
                 ex.Message);
-            return (false, $"Email export failed: {ex.Message}", 0, 0, new List<ProfileExecutionSplit>(), new List<(string, string)>());
+            return (false, $"Email export failed: {ex.Message}", 0, 0, new List<ProfileExecutionSplit>(), new List<(string, string, List<Dictionary<string, object>>)>());
         }
     }
 

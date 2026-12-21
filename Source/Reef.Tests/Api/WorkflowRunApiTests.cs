@@ -650,6 +650,34 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
             Output(run, "mail")["activity"]!["count"]!.GetValue<int>().Should().Be(2);
         NodeRun(run, "mail")["errorMessage"]!.GetValue<string>().Should().Contain("user2@example.com");
     }
+
+    [Fact]
+    public async Task EmailErrorOutputMovesFailedRecipientsOutOfMain()
+    {
+        var (client, connectionId, _) = await SetupAsync();
+        var recipients = 0;
+        await using var smtp = new FakeSmtpServer(line => line.StartsWith("RCPT", StringComparison.OrdinalIgnoreCase) && Interlocked.Increment(ref recipients) == 2 ? "550 5.1.1 mailbox unavailable" : null);
+        var templateId = await EmailProfiles.IdOfAsync(await client.PostAsJsonAsync("/api/templates", new { name = $"Mail {Guid.NewGuid():N}", type = "ScribanTemplate", outputFormat = "HTML", template = "<p>{{ rows[0].Email }}</p>" }, _ct));
+        var mailServerId = await EmailProfiles.IdOfAsync(await client.PostAsJsonAsync("/api/destinations", new { name = $"Mail {Guid.NewGuid():N}", type = "Email", configurationJson = System.Text.Json.JsonSerializer.Serialize(EmailProfiles.Smtp(smtp.Port)) }, _ct));
+
+        var run = await RunAsync(client,
+            [
+                Node("start", "manual"),
+                Node("people", "query", new JsonObject { ["ConnectionId"] = connectionId, ["Query"] = EmailProfiles.Rows(3) }),
+                Node("mail", "email", new JsonObject
+                {
+                    ["DestinationId"] = mailServerId, ["TemplateId"] = templateId, ["RecipientsFrom"] = "Column", ["RecipientsColumn"] = "Email",
+                    ["Subject"] = "Hi", ["SuccessPercent"] = 50, ["OnError"] = "ErrorOutput"
+                })
+            ],
+            [Edge("start", "people"), Edge("people", "mail")]);
+
+        run["status"]!.GetValue<string>().Should().Be("Success", run.ToJsonString());
+        Output(run, "mail")["items"]!.AsArray().Select(r => r!["Email"]!.GetValue<string>()).Should().NotContain("user2@example.com").And.HaveCount(2);
+        var failed = Output(run, "mail", "error")["items"]!.AsArray().Single()!;
+        failed["Email"]!.GetValue<string>().Should().Be("user2@example.com");
+        failed["error"]!.GetValue<string>().Should().Contain("mailbox unavailable");
+    }
     [Fact]
     public async Task DestinationRemovesItsFilesWhenALaterStepFails()
     {

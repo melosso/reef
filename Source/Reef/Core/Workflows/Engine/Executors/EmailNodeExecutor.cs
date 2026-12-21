@@ -58,7 +58,7 @@ public class EmailNodeExecutor(DestinationService destinations, QueryTemplateSer
             Activity = new("sent", successCount),
             Warning = failed,
             RowsFailed = failed is not null,
-            FailedRows = [.. failures.Select(f => new FailedRow(new() { ["recipient"] = f.Recipient }, f.Error))]
+            FailedRows = [.. failures.SelectMany(f => f.Rows.Select(r => new FailedRow(input.Items[rows.IndexOf(r)], f.Error)))]
         };
     }
 
