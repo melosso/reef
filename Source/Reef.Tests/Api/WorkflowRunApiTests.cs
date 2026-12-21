@@ -70,8 +70,8 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
     private static JsonObject Output(JsonObject run, string nodeId, string port = "main") =>
         JsonNode.Parse(NodeRun(run, nodeId)["outputSampleJson"]!.GetValue<string>())![port]!.AsObject();
 
-    [Fact]
-    public async Task IfBranchWritesMatchingRowsAndSkipsEmptyBranch()
+    [Fact(DisplayName = "If branch writes matching rows and skips an empty branch")]
+    public async Task IfBranchWritesMatchingRows()
     {
         var (client, connectionId, destinationId) = await SetupAsync();
 
@@ -96,8 +96,8 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         lines.Skip(1).Where(l => l.Length > 0).Should().HaveCount(2).And.Contain(l => l.Contains("Alpha")).And.Contain(l => l.Contains("Delta"));
     }
 
-    [Fact]
-    public async Task RunKeepsStepInputAndCanBeRetriedAndDeleted()
+    [Fact(DisplayName = "Run keeps step input and can be retried and deleted")]
+    public async Task RunRetryAndDelete()
     {
         var (client, connectionId, _) = await SetupAsync();
         var id = await CreateAsync(client,
@@ -133,8 +133,8 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         (await orphan.Content.ReadAsStringAsync(_ct)).Should().Contain("no longer in the workflow");
     }
 
-    [Fact]
-    public async Task SwitchRoutesRowsAndMergeJoinsBranches()
+    [Fact(DisplayName = "Switch routes rows and Merge joins the branches")]
+    public async Task SwitchAndMergeRouteRows()
     {
         var (client, connectionId, _) = await SetupAsync();
 
@@ -189,10 +189,10 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         listener.Stop();
     }
 
-    [Theory]
+    [Theory(DisplayName = "Failed node fails the run and stops downstream nodes")]
     [InlineData("SELECT * FROM Missing", "Missing")]
     [InlineData("SELECT * FROM", "incomplete input")]
-    public async Task FailedNodeFailsRunAndStopsDownstreamNodes(string query, string error)
+    public async Task FailedNodeStopsRun(string query, string error)
     {
         var (client, connectionId, destinationId) = await SetupAsync();
 
@@ -209,8 +209,8 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         NodeRun(run, "orders")["status"]!.GetValue<string>().Should().Be("Failed");
         run["nodes"]!.AsArray().Should().NotContain(n => n!["nodeId"]!.GetValue<string>() == "file");
     }
-    [Fact]
-    public async Task TemplateNodeRendersRowsAndDestinationUploadsTheFile()
+    [Fact(DisplayName = "Template renders rows and the destination uploads the file")]
+    public async Task TemplateFileUploads()
     {
         var (client, connectionId, destinationId) = await SetupAsync();
         var template = await client.PostAsJsonAsync("/api/templates", new
@@ -244,8 +244,8 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         (await File.ReadAllTextAsync(files[0]!["path"]!.GetValue<string>(), _ct)).Should().Be("Alpha;Beta;Gamma;Delta;");
     }
 
-    [Fact]
-    public async Task TemplateLogLimitsTheFirstPreviewAcrossRowInvocations()
+    [Fact(DisplayName = "Template log limits the first preview across row invocations")]
+    public async Task TemplateLogPreviewLimited()
     {
         var (client, connectionId, _) = await SetupAsync();
         var templateId = await EmailProfiles.IdOfAsync(await client.PostAsJsonAsync("/api/templates", new
@@ -329,8 +329,8 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         north[0].Should().NotContain("Region");
         north.Skip(1).Count(l => l.Length > 0).Should().Be(2);
     }
-    [Fact]
-    public async Task SmartSyncPassesChangedRowsAndSavesStateOnlyAfterSuccess()
+    [Fact(DisplayName = "Smart Sync passes changed rows and saves state only after success")]
+    public async Task SmartSyncPassesChangedRows()
     {
         var (client, connectionId, _) = await SetupAsync();
         JsonArray Nodes(string after) =>
@@ -404,8 +404,8 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         if (duplicates == "Skip") expected["again"] = "Duplicate id";
         skipped.Should().BeEquivalentTo(expected);
     }
-    [Fact]
-    public async Task ImportNodesFetchParseMapAndWriteRows()
+    [Fact(DisplayName = "Import steps fetch, parse, map and write rows")]
+    public async Task ImportPipelineWritesRows()
     {
         var (client, connectionId, _) = await SetupAsync();
         var inbox = Directory.CreateDirectory(Path.Combine(factory.DataFolder, $"inbox-{Guid.NewGuid():N}")).FullName;
@@ -435,12 +435,12 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         cmd.CommandText = "SELECT CustomerName FROM ImportedOrders WHERE OrderId = 11";
         (await cmd.ExecuteScalarAsync(_ct)).Should().Be("Delta");
     }
-    [Theory]
+    [Theory(DisplayName = "Write reports failed rows and follows its error setting")]
     [InlineData(null, "Success", "Warning")]
     [InlineData("Fail", "Failed", "Failed")]
     [InlineData("Continue", "Success", "Warning")]
     [InlineData("ErrorOutput", "Success", "Warning")]
-    public async Task WriteReportsRowsThatFailAndFollowsItsErrorSetting(string? onError, string runStatus, string stepStatus)
+    public async Task WriteFailuresFollowErrorSetting(string? onError, string runStatus, string stepStatus)
     {
         var (client, connectionId, _) = await SetupAsync();
         var table = $"Lines{Guid.NewGuid():N}";
@@ -473,8 +473,8 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         failed["Id"]!.GetValue<int>().Should().Be(2);
         failed["error"]!.GetValue<string>().Should().Contain("positive");
     }
-    [Fact]
-    public async Task FetchReportsBackOncePerSyncedRow()
+    [Fact(DisplayName = "Per-row fetch posts once per synced row and skips on the next run")]
+    public async Task SyncedRowPostsOnce()
     {
         var (client, connectionId, _) = await SetupAsync();
         using var api = new MockHttpServer();
@@ -505,8 +505,8 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         paths.Should().HaveCount(2);
     }
 
-    [Fact]
-    public async Task SmartSyncKeepsRowsThatFailedLaterForTheNextRun()
+    [Fact(DisplayName = "Smart Sync retries rows sent to an error output")]
+    public async Task ErrorOutputRowsRetry()
     {
         var (client, connectionId, _) = await SetupAsync();
         using var api = new MockHttpServer();
@@ -537,8 +537,8 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         paths.Should().Equal("/orders/1/notes", "/orders/2/notes", "/orders/3/notes", "/orders/2/notes");
     }
 
-    [Fact]
-    public async Task SmartSyncCommitsRowsWhoseFailureALaterStepContinuesPast()
+    [Fact(DisplayName = "Smart Sync commits rows whose failure is continued")]
+    public async Task ContinuedRowsCommit()
     {
         var (client, connectionId, _) = await SetupAsync();
         using var api = new MockHttpServer();
@@ -560,8 +560,8 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         api.RequestCount.Should().Be(2);
     }
 
-    [Fact]
-    public async Task PerRowStepStopsCallingAfterFiveFailuresInARowAndKeepsEveryRow()
+    [Fact(DisplayName = "Per-row step stops calling a failing API after five failures")]
+    public async Task FailingApiTripsPerRowStep()
     {
         var (client, connectionId, _) = await SetupAsync();
         using var api = new MockHttpServer();
@@ -669,8 +669,8 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         output["files"]![0]!["name"]!.GetValue<string>().Should().Be("response.json");
     }
 
-    [Fact]
-    public async Task FetchFailsWhenJsonIsRequiredAndTheResponseIsNotJson()
+    [Fact(DisplayName = "Fetch fails when JSON is required and the response is not JSON")]
+    public async Task NonJsonResponseFailsFetch()
     {
         var client = await factory.CreateAdminClientAsync();
         using var api = new MockHttpServer();
@@ -701,10 +701,10 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         (await test.Content.ReadAsStringAsync(_ct)).Should().Contain("link-local");
     }
 
-    [Theory]
+    [Theory(DisplayName = "Email step sends one mail per row and applies the threshold")]
     [InlineData(100, "Failed")]
     [InlineData(50, "Success")]
-    public async Task EmailNodeSendsOneMailPerRowAndAppliesTheThreshold(int threshold, string status)
+    public async Task EmailSendsPerRow(int threshold, string status)
     {
         var (client, connectionId, _) = await SetupAsync();
         var recipients = 0;
@@ -731,8 +731,8 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         NodeRun(run, "mail")["errorMessage"]!.GetValue<string>().Should().Contain("user2@example.com");
     }
 
-    [Fact]
-    public async Task EmailErrorOutputMovesFailedRecipientsOutOfMain()
+    [Fact(DisplayName = "Email error output moves failed recipients out of main")]
+    public async Task EmailErrorOutputSplitsFailures()
     {
         var (client, connectionId, _) = await SetupAsync();
         var recipients = 0;
@@ -758,8 +758,8 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         failed["Email"]!.GetValue<string>().Should().Be("user2@example.com");
         failed["error"]!.GetValue<string>().Should().Contain("mailbox unavailable");
     }
-    [Fact]
-    public async Task DestinationRemovesItsFilesWhenALaterStepFails()
+    [Fact(DisplayName = "Destination removes its files when a later step fails")]
+    public async Task DestinationRollsBackFiles()
     {
         var (client, connectionId, destinationId) = await SetupAsync();
 
@@ -899,8 +899,8 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         done["files"]!.AsArray().Should().ContainSingle();
     }
 
-    [Fact]
-    public async Task StepsAfterAFilterThatPassesNoRowsSkipEvenWithAResponseFile()
+    [Fact(DisplayName = "Steps after a filter that passes no rows skip, even with a response file")]
+    public async Task EmptyFilterSkipsLaterSteps()
     {
         var (client, connectionId, _) = await SetupAsync();
         using var api = new MockHttpServer();
@@ -921,8 +921,8 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         NodeRun(run, "write")["status"]!.GetValue<string>().Should().Be("Skipped");
     }
 
-    [Fact]
-    public async Task LoopSendsRowsInBatchesAndDoneReturnsEveryRow()
+    [Fact(DisplayName = "Loop sends rows in batches and Done returns every row")]
+    public async Task LoopBatchesRows()
     {
         var (client, connectionId, _) = await SetupAsync();
 
@@ -990,8 +990,8 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         (await cmd.ExecuteScalarAsync(_ct)).Should().Be(4L);
     }
 
-    [Fact]
-    public async Task EmailNodeHoldsMailsForApprovalByTheConfiguredRole()
+    [Fact(DisplayName = "Email step holds mails for approval by the configured role")]
+    public async Task EmailHoldsForApproval()
     {
         var (client, connectionId, _) = await SetupAsync();
         await using var smtp = new FakeSmtpServer(_ => null);

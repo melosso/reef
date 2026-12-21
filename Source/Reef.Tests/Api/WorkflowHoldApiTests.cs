@@ -13,10 +13,10 @@ public class WorkflowHoldApiTests(ReefApiFactory factory)
 {
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
 
-    [Theory]
+    [Theory(DisplayName = "Approval pauses the run until someone decides")]
     [InlineData("approve", "approved")]
     [InlineData("reject", "rejected")]
-    public async Task ApprovalPausesTheRunUntilSomeoneDecides(string decision, string branch)
+    public async Task ApprovalPausesRun(string decision, string branch)
     {
         var (client, shopDb, paused) = await PauseAsync(new JsonObject());
         NodeRun(paused, "gate")!["status"]!.GetValue<string>().Should().Be("Waiting");
@@ -42,7 +42,7 @@ public class WorkflowHoldApiTests(ReefApiFactory factory)
     }
 
     [Fact]
-    public async Task ApprovalAsksWhatTheStepIsConfiguredToAsk()
+    public async Task ApprovalAsksConfiguredQuestion()
     {
         var (client, shopDb, paused) = await PauseAsync(new JsonObject
         {

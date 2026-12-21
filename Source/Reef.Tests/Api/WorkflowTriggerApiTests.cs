@@ -87,8 +87,8 @@ public class WorkflowTriggerApiTests(ReefApiFactory factory)
         (await response.Content.ReadAsStringAsync(_ct)).Should().Contain("Cron");
     }
 
-    [Fact]
-    public async Task DisabledWebhookTriggerRejectsCallsAndKeepsItsUrl()
+    [Fact(DisplayName = "Disabled webhook trigger rejects calls and keeps its URL")]
+    public async Task DisabledWebhookRejectsCalls()
     {
         var client = await factory.CreateAdminClientAsync();
         var id = await CreateAsync(client, true, [Node("hook", "webhook")]);
@@ -109,8 +109,8 @@ public class WorkflowTriggerApiTests(ReefApiFactory factory)
         (await anonymous.PostAsync(url, null, _ct)).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
-    [Fact]
-    public async Task WebhookTriggerRunsWorkflowWithTheRequestBodyAsItems()
+    [Fact(DisplayName = "Webhook trigger runs the workflow with the request body as items")]
+    public async Task WebhookBodyBecomesItems()
     {
         var client = await factory.CreateAdminClientAsync();
         var id = await CreateAsync(client, true, [Node("hook", "webhook")]);
@@ -153,8 +153,8 @@ public class WorkflowTriggerApiTests(ReefApiFactory factory)
         (await factory.CreateClient().PostAsync(url, null, _ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
-    [Fact]
-    public async Task NodeSecretsAreEncryptedMaskedAndUsedByTheRun()
+    [Fact(DisplayName = "Node secrets are encrypted, masked and used by the run")]
+    public async Task NodeSecretsStayEncrypted()
     {
         var client = await factory.CreateAdminClientAsync();
         using var api = new MockHttpServer();
@@ -207,8 +207,8 @@ public class WorkflowTriggerApiTests(ReefApiFactory factory)
         (await moved.Content.ReadAsStringAsync(_ct)).Should().Contain("Settings.authToken");
     }
 
-    [Fact]
-    public async Task RunListAndAuditLogSortByListedColumnsOnly()
+    [Fact(DisplayName = "Run list and audit log sort by listed columns only")]
+    public async Task ListsSortByListedColumns()
     {
         var client = await factory.CreateAdminClientAsync();
         var id = await CreateAsync(client, false, [Node("start", "manual")]);
@@ -226,8 +226,8 @@ public class WorkflowTriggerApiTests(ReefApiFactory factory)
         (await Column("/api/admin/audit-logs?sort=action&descending=true", "action")).Should().BeInDescendingOrder(StringComparer.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public async Task RunListPagesAllWorkflowRunsWithTheWorkflowName()
+    [Fact(DisplayName = "Run list pages all workflow runs with the workflow name")]
+    public async Task RunListPagesAllRuns()
     {
         var client = await factory.CreateAdminClientAsync();
         var id = await CreateAsync(client, false, [Node("start", "manual")]);

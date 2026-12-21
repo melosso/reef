@@ -36,10 +36,10 @@ public class WorkflowBranchingTests(ReefApiFactory factory)
         JsonNode.Parse(nodeRun["outputSampleJson"]!.GetValue<string>())!["main"]!["items"]!.AsArray();
 
     // Both if branches feed one input, every row reaches the end once
-    [Theory]
+    [Theory(DisplayName = "Branches that converge on one input deliver every row once")]
     [InlineData("SELECT 1 AS n UNION ALL SELECT 2", 1, 1)]
     [InlineData("SELECT 2 AS n", 1, 0)]
-    public async Task BranchesThatConvergeOnOneInputDeliverEveryRowOnce(string seed, int big, int small)
+    public async Task ConvergingBranchesDeliverOnce(string seed, int big, int small)
     {
         var (client, connectionId) = await SetupAsync();
 
@@ -59,8 +59,8 @@ public class WorkflowBranchingTests(ReefApiFactory factory)
     }
 
     // Append keeps input 1 rows before input 2 rows
-    [Fact]
-    public async Task IfIntoMergeAppendsTheTrueBranchBeforeTheFalseBranch()
+    [Fact(DisplayName = "Merge after an If appends the true branch before the false branch")]
+    public async Task MergeOrdersTrueBranchFirst()
     {
         var (client, connectionId) = await SetupAsync();
 
@@ -79,8 +79,8 @@ public class WorkflowBranchingTests(ReefApiFactory factory)
     }
 
     // The step fails with the reason and later steps never run
-    [Fact]
-    public async Task ExpressionThatReadsAMissingNodeFailsTheStepAndStopsTheRun()
+    [Fact(DisplayName = "Expression that reads a missing node fails the step and stops the run")]
+    public async Task MissingNodeExpressionFailsRun()
     {
         var (client, connectionId) = await SetupAsync();
 
@@ -98,8 +98,8 @@ public class WorkflowBranchingTests(ReefApiFactory factory)
     }
 
     // A later step reads an earlier branch by node id
-    [Fact]
-    public async Task StepAfterAMergeReadsAValueFromOneBranchByNodeId()
+    [Fact(DisplayName = "Step after a merge reads a value from one branch by node ID")]
+    public async Task MergedStepReadsBranchByNodeId()
     {
         var (client, connectionId) = await SetupAsync();
 

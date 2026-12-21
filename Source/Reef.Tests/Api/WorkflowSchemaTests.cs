@@ -35,8 +35,8 @@ public sealed class WorkflowSchemaTests(ReefApiFactory factory)
         saved.Should().Be((1, 2));
     }
 
-    [Fact]
-    public async Task BrokenLegacyReferencesAllowDeactivationAndPreventReactivation()
+    [Fact(DisplayName = "Broken legacy references allow deactivation and prevent reactivation")]
+    public async Task BrokenLegacyReferencesBlockReactivation()
     {
         var client = await factory.CreateAdminClientAsync();
         var id = await TestWorkflows.CreateChainAsync(client);
@@ -59,12 +59,12 @@ public sealed class WorkflowSchemaTests(ReefApiFactory factory)
         }
     }
 
-    [Theory]
+    [Theory(DisplayName = "Unsupported graphs are rejected without being overwritten or deleted")]
     [InlineData("json_set(DocumentJson, '$.schemaVersion', 2)")]
     [InlineData("json_remove(DocumentJson, '$.nodes')")]
     [InlineData("json_set(DocumentJson, '$.nodes[0]', NULL)")]
     [InlineData("json_set(DocumentJson, '$.edges', NULL)")]
-    public async Task RejectsUnsupportedGraphsWithoutOverwritingOrDeletingThem(string replacement)
+    public async Task UnsupportedGraphsRejected(string replacement)
     {
         var client = await factory.CreateAdminClientAsync();
         var id = await TestWorkflows.CreateChainAsync(client);

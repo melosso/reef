@@ -7,7 +7,7 @@ namespace Reef.Tests.Templates;
 public class LargeOutputTemplateTests
 {
     [Fact]
-    public async Task RendersEveryRowPastOneMegabyte()
+    public async Task TransformAsync_OutputOverOneMegabyte_RendersEveryRow()
     {
         var rows = Enumerable.Range(1, 100).Select(i => new Dictionary<string, object> { ["id"] = i, ["body"] = new string('x', 20_000) }).ToList();
 

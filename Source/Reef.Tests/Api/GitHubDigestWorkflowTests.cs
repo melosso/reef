@@ -12,8 +12,8 @@ public class GitHubDigestWorkflowTests(ReefApiFactory factory)
     private const string Example = "Workflow_-_GitHub_Open_Issues_Digest.Workflow.json";
     private const string Template = "Email_-_GitHub_Open_Issues_Digest.ScribanTemplate.html";
 
-    [Fact]
-    public async Task DigestPagesThroughRateLimitsAndMailsOneDigestThroughResend()
+    [Fact(DisplayName = "Digest pages through rate limits and mails one digest through Resend")]
+    public async Task DigestMailsThroughResend()
     {
         var ct = TestContext.Current.CancellationToken;
         var client = await factory.CreateAdminClientAsync();
@@ -87,7 +87,7 @@ public class GitHubDigestWorkflowTests(ReefApiFactory factory)
     }
 
     [Fact]
-    public async Task ResendDestinationRefusesAnEndpointThatIsNotAnHttpUrl()
+    public async Task ResendRefusesNonHttpEndpoint()
     {
         var ct = TestContext.Current.CancellationToken;
         var client = await factory.CreateAdminClientAsync();

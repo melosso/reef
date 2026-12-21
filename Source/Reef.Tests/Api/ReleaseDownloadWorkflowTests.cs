@@ -29,8 +29,8 @@ public class ReleaseDownloadWorkflowTests(ReefApiFactory factory)
     private static JsonArray Items(JsonObject run, string id, string port = "main") =>
         JsonNode.Parse(NodeRun(run, id)!["outputSampleJson"]!.GetValue<string>())![port]!["items"]!.AsArray();
 
-    [Fact]
-    public async Task DownloadsOneFilePerProjectAndSkipsProjectsWithoutARelease()
+    [Fact(DisplayName = "Downloads one file per project and skips projects without a release")]
+    public async Task ReleasesDownloadPerProject()
     {
         using var github = new MockHttpServer();
         var requests = new ConcurrentQueue<string>();
@@ -74,11 +74,11 @@ public class ReleaseDownloadWorkflowTests(ReefApiFactory factory)
         agents.Should().AllBe("reef-release-check");
     }
 
-    [Theory]
+    [Theory(DisplayName = "One failed row follows the error setting and keeps the others")]
     [InlineData("Fail", "Failed", 0, 0)]
     [InlineData("Continue", "Success", 3, 0)]
     [InlineData("ErrorOutput", "Success", 2, 1)]
-    public async Task OneFailedRowFollowsTheErrorSettingAndKeepsTheOthers(string onError, string status, int main, int errors)
+    public async Task FailedRowFollowsErrorSetting(string onError, string status, int main, int errors)
     {
         using var api = new MockHttpServer();
         api.Handle = (request, response) =>
@@ -117,7 +117,7 @@ public class ReleaseDownloadWorkflowTests(ReefApiFactory factory)
     }
 
     [Fact]
-    public async Task SplitOutReadsAListStoredAsTextInADatabase()
+    public async Task SplitOutReadsTextList()
     {
         var client = await factory.CreateAdminClientAsync();
         var connectionId = await EmailProfiles.IdOfAsync(await client.PostAsJsonAsync("/api/connections",
@@ -144,7 +144,7 @@ public class ReleaseDownloadWorkflowTests(ReefApiFactory factory)
     }
 
     [Fact]
-    public async Task OldContinueOnErrorFlagReadsAsTheOnErrorSetting()
+    public async Task LegacyContinueOnErrorMaps()
     {
         var client = await factory.CreateAdminClientAsync();
         var id = await CreateChainAsync(client, Fetch("call", "http://127.0.0.1:1/"));

@@ -12,8 +12,8 @@ public class SmartSyncResetApiTests(ReefApiFactory factory)
     private const string Rows = "SELECT 1 AS Id, 'a' AS Name UNION ALL SELECT 2, 'b' UNION ALL SELECT 3, 'c'";
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
 
-    [Fact]
-    public async Task ResetByIdPassesOnlyThoseRowsAgainAndLeavesOtherStepsAlone()
+    [Fact(DisplayName = "Reset by ID passes only those rows again and leaves other steps alone")]
+    public async Task ResetByIdPassesOnlyThoseRows()
     {
         var (client, id) = await SyncedAsync();
         var filter = new { scope = "ids", ids = new[] { " 2 ", "3", "99" } };

@@ -63,8 +63,8 @@ public class RunSettingsApiTests(ReefApiFactory factory)
         NodeRun(run, "next")!["status"]!.GetValue<string>().Should().Be(next, run.ToJsonString());
     }
 
-    [Fact]
-    public async Task ApprovalThatFailsGoesToTheErrorOutputAndNeverToApproved()
+    [Fact(DisplayName = "Approval that fails goes to the error output and never to approved")]
+    public async Task FailedApprovalGoesToErrorOutput()
     {
         var client = await factory.CreateAdminClientAsync();
         using var api = new MockHttpServer();
@@ -87,7 +87,7 @@ public class RunSettingsApiTests(ReefApiFactory factory)
     }
 
     [Fact]
-    public async Task EveryStepOffersRunSettingsThatAreSafeForIt()
+    public async Task StepsOfferSafeRunSettings()
     {
         var client = await factory.CreateAdminClientAsync();
 
@@ -107,8 +107,8 @@ public class RunSettingsApiTests(ReefApiFactory factory)
             Choices(branching).Should().NotContain("Continue", branching);
     }
 
-    [Fact]
-    public async Task SavedStepKeepsItsNoteAndRefusesTooManyTries()
+    [Fact(DisplayName = "Saved step keeps its note and refuses too many tries")]
+    public async Task StepNoteAndTriesLimit()
     {
         var client = await factory.CreateAdminClientAsync();
         using var api = new MockHttpServer();

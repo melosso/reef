@@ -44,8 +44,8 @@ public class WorkflowApiTests(ReefApiFactory factory)
         ["edges"] = new JsonArray(Edge("start", "orders"), Edge("orders", "big"), Edge("big", "file", fromPort: "true"))
     };
 
-    [Fact]
-    public async Task ReferencedRecordsCannotBeDeletedUntilTheWorkflowIsRemoved()
+    [Fact(DisplayName = "Records a workflow references cannot be deleted until it is removed")]
+    public async Task ReferencedRecordsBlockDelete()
     {
         var (client, connectionId, destinationId) = await SetupAsync();
         var endpoints = $"/api/destinations/{destinationId}/endpoints";
@@ -91,8 +91,8 @@ public class WorkflowApiTests(ReefApiFactory factory)
         saves.Select(r => r.StatusCode).Should().AllBeEquivalentTo(HttpStatusCode.Created);
     }
 
-    [Fact]
-    public async Task WorkflowSavesAndReadsBackWithEdgesAndPublicIds()
+    [Fact(DisplayName = "Saved workflow reads back with its edges and public IDs")]
+    public async Task WorkflowRoundTrips()
     {
         var (client, connectionId, destinationId) = await SetupAsync();
 
@@ -121,8 +121,8 @@ public class WorkflowApiTests(ReefApiFactory factory)
         (await client.GetAsync($"/api/workflows/{id}", _ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
-    [Fact]
-    public async Task InvalidWorkflowReturnsErrorsPerNodeAndField()
+    [Fact(DisplayName = "Invalid workflow returns errors per node and field")]
+    public async Task InvalidWorkflowErrorsPerField()
     {
         var (client, _, _) = await SetupAsync();
         var workflow = new JsonObject

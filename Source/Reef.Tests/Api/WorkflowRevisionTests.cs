@@ -33,8 +33,8 @@ public class WorkflowRevisionTests(ReefApiFactory factory)
         (await unchanged.Content.ReadFromJsonAsync<JsonObject>(_ct))!["version"]!.GetValue<int>().Should().Be(2);
     }
 
-    [Fact]
-    public async Task ActivationAndWebhookRotationInvalidateStaleEditsAndKeepTheStoredHashCurrent()
+    [Fact(DisplayName = "Activation and webhook rotation invalidate stale edits and keep the stored hash current")]
+    public async Task ActivationInvalidatesStaleEdits()
     {
         var client = await factory.CreateAdminClientAsync();
         var created = await client.PostAsJsonAsync("/api/workflows", new
