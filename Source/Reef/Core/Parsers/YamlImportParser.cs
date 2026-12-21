@@ -113,10 +113,7 @@ public class YamlImportParser : IImportParser
             foreach (var kvp in dict)
             {
                 var key = kvp.Key?.ToString() ?? "null";
-                // Nested objects → serialize as string for simplicity
-                result[key] = kvp.Value is IDictionary<object, object> or List<object>
-                    ? System.Text.Json.JsonSerializer.Serialize(ConvertYamlForJson(kvp.Value))
-                    : kvp.Value;
+                result[key] = ConvertYamlForJson(kvp.Value);
             }
             return result;
         }

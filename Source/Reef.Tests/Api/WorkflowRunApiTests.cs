@@ -302,19 +302,23 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         cmd.CommandText = "SELECT Entry FROM RunLog WHERE Entry LIKE 'post%'";
         (await cmd.ExecuteScalarAsync(_ct)).Should().Be("post 1");
     }
-    [Fact]
-    public async Task SplitNodeWritesOneFilePerColumnValue()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SplitNodeWritesOneFilePerColumnValue(bool perRowStepBetween)
     {
         var (client, connectionId, destinationId) = await SetupAsync();
+        var last = perRowStepBetween ? "log" : "split";
 
         var run = await RunAsync(client,
             [
                 Node("start", "manual"),
                 Node("orders", "query", new JsonObject { ["ConnectionId"] = connectionId, ["Query"] = "SELECT OrderId, Region FROM Orders" }),
                 Node("split", "split", new JsonObject { ["Column"] = "Region", ["FileName"] = "orders_{splitkey}.{format}", ["ExcludeColumn"] = true }),
+                Node("log", "command", new JsonObject { ["ConnectionId"] = connectionId, ["Runs"] = "Query", ["RunPerRow"] = true, ["Command"] = "INSERT INTO RunLog VALUES ('row')" }),
                 Node("file", "destination", new JsonObject { ["DestinationId"] = destinationId, ["Format"] = "CSV" })
             ],
-            [Edge("start", "orders"), Edge("orders", "split"), Edge("split", "file")]);
+            [Edge("start", "orders"), Edge("orders", "split"), Edge("split", "log"), Edge(last, "file")]);
 
         run["status"]!.GetValue<string>().Should().Be("Success", run.ToJsonString());
         var files = Output(run, "file")["files"]!.AsArray().Select(f => f!["path"]!.GetValue<string>()).ToList();
@@ -533,6 +537,7 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         fetched["items"]![0]!["name"]!["last"]!.GetValue<string>().Should().Be("Lovelace");
         fetched["items"]![0]!["tags"]!.AsArray().Should().HaveCount(2);
         paths.Should().Contain("/users/Ada/b");
+        Output(run, "map")["files"]!.AsArray().Should().ContainSingle();
         await using var db = new SqliteConnection($"Data Source={_shopDb}");
         await db.OpenAsync(_ct);
         await using var cmd = db.CreateCommand();
@@ -739,6 +744,51 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
 
         run["status"]!.GetValue<string>().Should().Be("Success", run.ToJsonString());
         Output(run, "customer")["items"]!.AsArray().Should().ContainSingle().Which!["Customer"]!.GetValue<string>().Should().Be("Delta");
+    }
+
+    [Theory]
+    [InlineData("JSON", "users.json", """[{"id":20,"name":{"first":"Ada","last":"Lovelace"},"tags":["a","b"]}]""")]
+    [InlineData("YAML", "users.yaml", "- id: 20\n  name:\n    first: Ada\n    last: Lovelace\n  tags: [a, b]\n")]
+    public async Task ParseKeepsNestedValuesLikeFetch(string format, string fileName, string content)
+    {
+        var (client, _, _) = await SetupAsync();
+        var inbox = Directory.CreateDirectory(Path.Combine(factory.DataFolder, $"inbox-{Guid.NewGuid():N}")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(inbox, fileName), content, _ct);
+
+        var run = await RunAsync(client,
+            [
+                Node("start", "manual"),
+                Node("fetch", "fetch", new JsonObject { ["From"] = "Local", ["Path"] = inbox, ["Pattern"] = fileName }),
+                Node("parse", "parse", new JsonObject { ["Format"] = format })
+            ],
+            [Edge("start", "fetch"), Edge("fetch", "parse")]);
+
+        run["status"]!.GetValue<string>().Should().Be("Success", run.ToJsonString());
+        var item = Output(run, "parse")["items"]![0]!;
+        item["name"]!["last"]!.GetValue<string>().Should().Be("Lovelace");
+        item["tags"]!.AsArray().Select(t => t!.GetValue<string>()).Should().Equal("a", "b");
+    }
+
+    [Fact]
+    public async Task LoopDoneKeepsTheFilesOfItsInput()
+    {
+        var (client, connectionId, _) = await SetupAsync();
+        using var api = new MockHttpServer();
+        api.Respond = _ => """[{"id":1},{"id":2}]""";
+
+        var run = await RunAsync(client,
+            [
+                Node("start", "manual"),
+                Node("api", "fetch", new JsonObject { ["From"] = "Http", ["Settings"] = new JsonObject { ["url"] = api.BaseUrl + "ids" } }),
+                Node("batch", "loop", new JsonObject { ["BatchSize"] = 1 }),
+                Node("log", "command", new JsonObject { ["ConnectionId"] = connectionId, ["Runs"] = "Query", ["Command"] = "INSERT INTO RunLog VALUES ('row')" })
+            ],
+            [Edge("start", "api"), Edge("api", "batch"), Edge("batch", "log", "loop"), Edge("log", "batch")]);
+
+        run["status"]!.GetValue<string>().Should().Be("Success", run.ToJsonString());
+        var done = JsonNode.Parse(NodeRuns(run, "batch")[^1]["outputSampleJson"]!.GetValue<string>())!["done"]!;
+        done["total"]!.GetValue<int>().Should().Be(2);
+        done["files"]!.AsArray().Should().ContainSingle();
     }
 
     [Fact]

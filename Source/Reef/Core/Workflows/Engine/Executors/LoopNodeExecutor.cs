@@ -26,7 +26,7 @@ public class LoopNodeExecutor : INodeExecutor
         if (remaining.Count == 0)
         {
             context.State.Clear();
-            return Task.FromResult(new NodeResult { Outputs = { [WorkflowNodeCatalog.LoopDone] = WorkflowItems.FromRows(processed) } });
+            return Task.FromResult(new NodeResult { Outputs = { [WorkflowNodeCatalog.LoopDone] = input.WithRows(processed, WorkflowColumn.Infer(processed)) } });
         }
 
         var size = Math.Min(int.TryParse(NodeConfig.Text(context.Config, "BatchSize"), out var batch) && batch > 0 ? batch : 1, remaining.Count);

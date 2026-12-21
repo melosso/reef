@@ -42,9 +42,10 @@ public class WorkflowItems
         {
             Columns = [.. list.SelectMany(p => p.Columns).DistinctBy(c => c.Name)],
             Items = [.. list.SelectMany(p => p.Items)],
-            Files = [.. list.SelectMany(p => p.Files)]
+            Files = [.. list.SelectMany(p => p.Files)],
+            Split = list.Select(p => p.Split).FirstOrDefault(s => s is not null)
         };
     }
 
-    public WorkflowItems WithRows(IEnumerable<Dictionary<string, object?>> rows) => new() { Columns = Columns, Items = rows.ToList(), Files = Files, Split = Split };
+    public WorkflowItems WithRows(IEnumerable<Dictionary<string, object?>> rows, List<WorkflowColumn>? columns = null) => new() { Columns = columns ?? Columns, Items = rows.ToList(), Files = Files, Split = Split };
 }

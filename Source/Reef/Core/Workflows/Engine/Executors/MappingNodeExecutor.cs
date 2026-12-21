@@ -25,7 +25,7 @@ public class MappingNodeExecutor : INodeExecutor
         var columns = mappings.Select(m => new WorkflowColumn(m.TargetColumn, string.IsNullOrWhiteSpace(m.DataType) ? "string" : m.DataType)).DistinctBy(c => c.Name).ToList();
         if (keepOthers)
             columns.AddRange(context.Input.Columns.Where(c => !mapped.Contains(c.Name)));
-        return Task.FromResult(NodeResult.Main(WorkflowItems.FromRows(rows, columns)));
+        return Task.FromResult(NodeResult.Main(context.Input.WithRows(rows, columns)));
     }
 
     // Source name.first reads a nested value

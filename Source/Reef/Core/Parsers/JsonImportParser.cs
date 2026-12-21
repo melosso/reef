@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Reef.Core.Models;
+using Reef.Core.Workflows.Engine;
 using Serilog;
 
 namespace Reef.Core.Parsers;
@@ -147,17 +148,5 @@ public class JsonImportParser : IImportParser
         return dict;
     }
 
-    private static object? ConvertValue(JsonElement element) => element.ValueKind switch
-    {
-        JsonValueKind.Null or JsonValueKind.Undefined => null,
-        JsonValueKind.True => true,
-        JsonValueKind.False => false,
-        JsonValueKind.Number => element.TryGetInt64(out long l) ? (object)l
-                                : element.TryGetDouble(out double d) ? d
-                                : element.GetDecimal(),
-        JsonValueKind.String => element.GetString(),
-        JsonValueKind.Array => element.GetRawText(),
-        JsonValueKind.Object => element.GetRawText(),
-        _ => element.GetRawText()
-    };
+    private static object? ConvertValue(JsonElement element) => JsonItems.Value(element);
 }

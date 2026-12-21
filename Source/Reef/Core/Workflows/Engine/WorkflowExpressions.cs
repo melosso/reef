@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -60,13 +59,7 @@ public static partial class WorkflowExpressions
     }
 
     // Null binds as sql null
-    private static string? Text(object? value) => value switch
-    {
-        null => null,
-        DateTime date => date.ToString("O", CultureInfo.InvariantCulture),
-        IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
-        _ => RowValues.Flat(value)?.ToString()
-    };
+    private static string? Text(object? value) => value is null ? null : RowValues.Text(value);
 
     private static T Run<T>(Template template, string label, ExpressionScope scope, Func<Template, TemplateContext, T> run)
     {

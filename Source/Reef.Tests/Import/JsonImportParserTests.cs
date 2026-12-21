@@ -168,12 +168,12 @@ public class JsonImportParserTests
     }
 
     [Fact]
-    public async Task ParseAsyncDecimalNumberParsesAsDouble()
+    public async Task ParseAsyncDecimalNumberParsesAsDecimal()
     {
         var json = """[{"price":19.99}]""";
         var rows = await CollectAsync(_parser.ParseAsync(ToStream(json), DefaultConfig(), TestContext.Current.CancellationToken));
 
         rows.Should().HaveCount(1);
-        rows[0].Columns["price"].Should().Be(19.99);
+        rows[0].Columns["price"].Should().Be(19.99m);
     }
 }

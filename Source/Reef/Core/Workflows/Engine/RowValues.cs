@@ -11,6 +11,8 @@ public static class RowValues
     {
         null or DBNull => "",
         DateTime date => date.ToString("O", CultureInfo.InvariantCulture),
+        DateTimeOffset date => date.ToString("O", CultureInfo.InvariantCulture),
+        DateOnly date => date.ToString("O", CultureInfo.InvariantCulture),
         IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
         _ => Flat(value)?.ToString() ?? ""
     };
