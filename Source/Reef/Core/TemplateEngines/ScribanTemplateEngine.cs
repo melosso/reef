@@ -146,6 +146,7 @@ public class ScribanTemplateEngine : ITemplateEngine
                 EnableRelaxedTargetAccess = true,   // Allow relaxed target access
                 LoopLimit = dynamicLoopLimit, // Dynamic limit based on data size and complexity
                 RecursiveLimit = 100, // Protect against infinite recursion
+                LimitToString = 0, // The default 1 MB cap silently cuts large exports and email batches
                 MemberRenamer = StandardMemberRenamer.Default // Convert CamelCase to snake_case for .NET objects (safe - only affects methods, not ScriptObject keys)
             };
 
