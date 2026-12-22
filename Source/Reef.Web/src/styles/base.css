@@ -462,7 +462,7 @@ table.data th {
   z-index: 1;
   white-space: nowrap;
 }
-table.data tbody tr:hover {
+table.data tbody tr:where(:not(:has(> .empty))):hover {
   background: var(--hover);
 }
 table.data tbody tr:last-child td {

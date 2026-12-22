@@ -186,7 +186,7 @@
                   <div class="empty-state">
                     <StrokeBackground subtle />
                     <h2>No secrets</h2>
-                    <p>A secret stores an API key or token that Fetch steps share.</p>
+                    <p>Save an API key or token once and use it in any Fetch step.</p>
                     <button type="button" class="btn primary" onclick={() => records.open('new')}>New secret</button>
                   </div>
                 {:else}No secret matches the search.{/if}
