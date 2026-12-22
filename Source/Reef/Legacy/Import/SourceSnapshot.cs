@@ -9,6 +9,8 @@ internal sealed class SourceSnapshot : IDisposable
     private static readonly string[] Suffixes = ["", "-wal", "-shm", "-journal"];
     private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("reef-preflight-");
 
+    public string Folder => _folder.FullName;
+
     public async Task<string> CopyAsync(ImportRequest request, CancellationToken ct)
     {
         var source = new FileInfo(request.Source);

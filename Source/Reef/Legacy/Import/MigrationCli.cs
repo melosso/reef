@@ -5,7 +5,7 @@ namespace Reef.Legacy.Import;
 
 internal static class MigrationCli
 {
-    private const string Usage = "Usage: Reef migrate --from Reef.db --to Reef.new.db --dry-run [--keys .core]";
+    private const string Usage = "Usage: Reef migrate --from Reef.db --to Reef.new.db [--keys .core] [--dry-run]";
 
     public static async Task<int> RunAsync(string[] args)
     {
@@ -38,13 +38,23 @@ internal static class MigrationCli
         try
         {
             var request = Parse(args);
-            var inventory = await ImportPreflight.CheckAsync(request, ct);
+            using var snapshot = new SourceSnapshot();
+            var connectionString = await snapshot.CopyAsync(request, ct);
+            var inventory = await ImportPreflight.CheckAsync(connectionString, request.KeyDirectory, ct);
             foreach (var (table, count) in inventory.Rows)
                 await output.WriteLineAsync($"{table} {count}");
             await output.WriteLineAsync($"Provisional IDs assigned {inventory.AssignedIds}");
             await output.WriteLineAsync($"Encrypted values verified {inventory.Credentials}");
             await output.WriteLineAsync($"Workflow previews validated {inventory.Workflows}");
-            await output.WriteLineAsync("Dry run passed. No target was created. Publication is unavailable.");
+            if (request.DryRun)
+            {
+                await output.WriteLineAsync("Dry run passed. No target was created.");
+                return 0;
+            }
+
+            var synced = await new ImportPublisher(snapshot.Folder, request).PublishAsync(connectionString, ct);
+            await output.WriteLineAsync($"Smart Sync rows kept {synced}");
+            await output.WriteLineAsync("Target created. All workflows are inactive. Check Smart Sync in each workflow before you activate it.");
             return 0;
         }
         catch (ImportCheckException ex)
@@ -53,11 +63,11 @@ internal static class MigrationCli
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            await error.WriteLineAsync("Dry run cancelled.");
+            await error.WriteLineAsync("Migration cancelled.");
         }
         catch (Exception)
         {
-            await error.WriteLineAsync("Dry run failed. Check source integrity, file access and available disk space.");
+            await error.WriteLineAsync("Migration failed. No target was created. Check source integrity, file access and available disk space.");
         }
         return 1;
     }
@@ -80,13 +90,11 @@ internal static class MigrationCli
                 throw new ImportCheckException(Usage);
         }
 
-        if (!dryRun)
-            throw new ImportCheckException("Database publication is unavailable. Use --dry-run for offline checks.");
         if (!options.TryGetValue("--from", out var from) || !options.TryGetValue("--to", out var to))
             throw new ImportCheckException(Usage);
 
         var source = Path.GetFullPath(from);
         var keys = options.GetValueOrDefault("--keys") ?? Path.Combine(Path.GetDirectoryName(source)!, ".core");
-        return new(source, Path.GetFullPath(to), Path.GetFullPath(keys));
+        return new(source, Path.GetFullPath(to), Path.GetFullPath(keys), dryRun);
     }
 }

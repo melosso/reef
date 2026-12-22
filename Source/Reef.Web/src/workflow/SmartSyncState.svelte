@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { RotateCcw } from '@lucide/svelte';
+  import { ListChecks, RotateCcw } from '@lucide/svelte';
   import { api } from '../lib/api';
   import { confirm } from '../lib/confirm.svelte';
   import { formatDateTime, formatNumber } from '../lib/format';
   import { notify } from '../lib/notify';
   import { tooltip } from '../lib/tooltip';
+  import type { SyncPreview } from '../models/SyncPreview';
   import type { SyncState } from '../models/SyncState';
   import type { SyncStateFilter } from '../models/SyncStateFilter';
 
@@ -16,6 +17,7 @@
   let from = $state('');
   let to = $state('');
   let busy = $state(false);
+  let checking = $state(false);
 
   const url = $derived(`/api/workflows/${workflowId}/nodes/${nodeId}/sync-state`);
   const plural = (n: number) => `${formatNumber(n)} ${n === 1 ? 'row' : 'rows'}`;
@@ -33,6 +35,19 @@
         if (current === url) synced = null;
       });
   });
+
+  async function preview() {
+    checking = true;
+    try {
+      const found = await api.post<SyncPreview>(`${url}/preview`, {});
+      const counts = `${formatNumber(found.new)} new, ${formatNumber(found.changed)} changed, ${formatNumber(found.unchanged)} unchanged`;
+      notify.info(counts, { key: 'sync-preview' });
+    } catch (e) {
+      notify.fail(e, 'sync-preview');
+    } finally {
+      checking = false;
+    }
+  }
 
   async function reset() {
     const target = url;
@@ -75,6 +90,16 @@
     >
       Synced rows <span class="count">{formatNumber(synced.rows)}</span>
     </span>
+    <button
+      type="button"
+      class="btn check"
+      aria-busy={checking}
+      disabled={checking}
+      onclick={preview}
+      {@attach tooltip(() => 'Counts the rows of the saved workflow. Sends and saves nothing')}
+    >
+      <ListChecks size={14} />Check rows
+    </button>
     <div class="line">
       <select aria-label="Rows to reset" bind:value={scope} disabled={!synced.rows}>
         <option value="all">All rows of this step</option>
@@ -121,5 +146,8 @@
   }
   .btn {
     flex: none;
+  }
+  .check {
+    align-self: flex-start;
   }
 </style>

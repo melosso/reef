@@ -83,6 +83,20 @@ public class SmartSyncResetApiTests(ReefApiFactory factory)
         (await RowsAsync(client, id, "match", new { scope = "all" })).Should().Be(3);
     }
 
+    [Fact(DisplayName = "Preview counts new, changed and unchanged rows without saving them")]
+    public async Task PreviewSavesNothing()
+    {
+        var (client, id) = await SyncedAsync();
+        await RowsAsync(client, id, "reset", new { scope = "ids", ids = new[] { "2" } });
+
+        for (var i = 0; i < 2; i++)
+        {
+            var response = await client.PostAsync($"/api/workflows/{id}/nodes/first/sync-state/preview", null, _ct);
+            var preview = (await response.Content.ReadFromJsonAsync<JsonObject>(_ct))!;
+            preview.ToJsonString().Should().Be("""{"new":1,"changed":0,"unchanged":2}""");
+        }
+    }
+
     [Fact]
     public async Task OnlySmartSyncStepsHaveState()
     {

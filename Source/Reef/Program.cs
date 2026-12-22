@@ -367,6 +367,7 @@ public partial class Program
         services.AddScoped<Reef.Core.Workflows.Engine.WorkflowEngine>();
         services.AddScoped<Reef.Core.Workflows.Engine.NodeInvoker>();
         services.AddScoped<Reef.Core.Workflows.Engine.NodeTester>();
+        services.AddScoped<Reef.Core.Workflows.Engine.SyncPreviewer>();
         services.AddSingleton<Reef.Core.Workflows.Triggers.WebhookUploads>();
         services.AddScoped<Reef.Core.Workflows.Triggers.WorkflowScheduler>();
         foreach (var executor in typeof(Reef.Core.Workflows.Engine.INodeExecutor).Assembly.GetTypes()

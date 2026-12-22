@@ -1,6 +1,9 @@
+using System.Text.Json.Nodes;
 using Dapper;
 using FluentAssertions;
 using Microsoft.Data.Sqlite;
+using Reef.Core.Database;
+using Reef.Core.Services;
 using Reef.Legacy.Import;
 
 namespace Reef.Tests.Database;
@@ -14,12 +17,11 @@ public sealed class MigrationCliTests : IDisposable
     private string[] Arguments => ["--from", Source, "--to", Target, "--dry-run"];
     private SqliteConnection OpenSource() => new(new SqliteConnectionStringBuilder { DataSource = Source, Pooling = false }.ToString());
 
-    private async Task CreateSourceAsync(bool withUlids = true)
+    private string[] Publish => ["--from", Source, "--to", Target];
+
+    private async Task CreateSourceAsync(LegacyLayout layout = LegacyLayout.Tagged)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Database", "Fixtures", "v0.5.2.sql");
-        var schema = await File.ReadAllTextAsync(path, _ct);
-        if (!withUlids)
-            schema = schema.ReplaceLineEndings("\n").Replace(",\n    Ulid TEXT NULL", "").Replace(",\n    KeyPrefix TEXT NULL", "");
+        var schema = await LegacyDatabase.SchemaAsync(layout, _ct);
 
         await using var db = OpenSource();
         await db.ExecuteAsync(schema);
@@ -35,7 +37,7 @@ public sealed class MigrationCliTests : IDisposable
             INSERT INTO Jobs (Name, Type, ProfileId, ScheduleType, IntervalMinutes, CreatedAt, Hash)
             VALUES ('sensitive', 1, 1, 2, 15, datetime('now'), '');
             """);
-        if (withUlids)
+        if (layout != LegacyLayout.BeforeUlids)
             await db.ExecuteAsync("UPDATE Connections SET Ulid = '01M83Z8BJ9DNZEM1YX9JQVB47W'");
     }
 
@@ -51,11 +53,12 @@ public sealed class MigrationCliTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true, 4)]
-    [InlineData(false, 5)]
-    public async Task ValidatesBothTaggedLayoutsWithoutPublishing(bool withUlids, int generated)
+    [InlineData(LegacyLayout.Tagged, 4)]
+    [InlineData(LegacyLayout.UpgradedApprovals, 4)]
+    [InlineData(LegacyLayout.BeforeUlids, 5)]
+    public async Task ValidatesKnownLayoutsWithoutPublishing(LegacyLayout layout, int generated)
     {
-        await CreateSourceAsync(withUlids);
+        await CreateSourceAsync(layout);
         var before = File.ReadAllBytes(Source);
         var report = await RunAsync(0);
 
@@ -100,11 +103,10 @@ public sealed class MigrationCliTests : IDisposable
     }
 
     [Fact]
-    public async Task RejectsMissingDryRunOverlappingPathsAndExistingTargetFiles()
+    public async Task RejectsOverlappingPathsAndExistingTargetFiles()
     {
         await CreateSourceAsync();
         var before = File.ReadAllBytes(Source);
-        (await RunAsync(1, "--from", Source, "--to", Target)).Should().Contain("publication is unavailable");
         (await RunAsync(1, "--from", Source, "--to", Source, "--dry-run")).Should().Contain("separate target");
         (await RunAsync(1, "--from", Source, "--to", Source + "-wal", "--dry-run")).Should().Contain("separate target");
         (await RunAsync(1, [.. Arguments, "--from", Target])).Should().Contain("Usage");
@@ -116,6 +118,59 @@ public sealed class MigrationCliTests : IDisposable
             File.Delete(Target + suffix);
         }
         File.ReadAllBytes(Source).Should().Equal(before);
+    }
+
+    [Theory]
+    [InlineData("Pending")]
+    [InlineData("Approved")]
+    [InlineData("Skipped")]
+    public async Task UnfinishedApprovalsBlockMigration(string status)
+    {
+        await CreateSourceAsync();
+        await using (var db = OpenSource())
+            await db.ExecuteAsync("""
+                INSERT INTO ProfileExecutions (ProfileId, StartedAt, Status) VALUES (1, datetime('now'), 'Success');
+                INSERT INTO PendingEmailApprovals (Guid, ProfileId, ProfileExecutionId, Recipients, Subject, HtmlBody, Status, CreatedAt, Hash)
+                VALUES ('a', 1, 1, 'sensitive', 'sensitive', 'sensitive', @status, datetime('now'), '');
+                """, new { status });
+
+        (await RunAsync(1, Publish)).Should().Contain("1 email approvals are unfinished");
+
+        File.Exists(Target).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(LegacyLayout.Tagged)]
+    [InlineData(LegacyLayout.UpgradedApprovals)]
+    [InlineData(LegacyLayout.BeforeUlids)]
+    public async Task PublishesInactiveWorkflowsAndLeavesTheSourceAlone(LegacyLayout layout)
+    {
+        await CreateSourceAsync(layout);
+        var encryption = new EncryptionService(_folder.FullName, exactRoot: true);
+        await using (var source = OpenSource())
+            await source.ExecuteAsync("UPDATE ImportProfiles SET SourceType = 'Http', SourceConfig = @config",
+                new { config = encryption.Encrypt("""{"url":"https://api.example.com/orders"}""") });
+        var before = File.ReadAllBytes(Source);
+
+        await RunAsync(0, Publish);
+
+        File.ReadAllBytes(Source).Should().Equal(before);
+        _folder.GetFiles().Select(f => f.FullName).Should().BeEquivalentTo(Source, Target);
+        await DatabaseStartup.EnsureSupportedAsync($"Data Source={Target};Pooling=False");
+        await using var target = new SqliteConnection($"Data Source={Target};Pooling=False");
+        var documents = (await target.QueryAsync<string>("SELECT DocumentJson FROM Workflows")).Select(d => JsonNode.Parse(d)!).ToList();
+        documents.Should().HaveCount(2).And.OnlyContain(d => !d["active"]!.GetValue<bool>());
+        documents.Should().ContainSingle(d => d.ToJsonString().Contains("https://api.example.com/orders"));
+    }
+
+    [Fact]
+    public async Task MissingKeysPublishNothing()
+    {
+        await CreateSourceAsync();
+
+        (await RunAsync(1, Publish)).Should().Contain("original .core directory");
+
+        _folder.GetFileSystemInfos().Should().ContainSingle().Which.FullName.Should().Be(Source);
     }
 
     [Fact]

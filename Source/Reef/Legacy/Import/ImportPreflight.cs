@@ -1,3 +1,4 @@
+using Dapper;
 using Microsoft.Data.Sqlite;
 using Reef.Legacy.Conversion;
 using Reef.Legacy.Import.Models;
@@ -7,10 +8,8 @@ namespace Reef.Legacy.Import;
 
 internal static class ImportPreflight
 {
-    public static async Task<ImportInventory> CheckAsync(ImportRequest request, CancellationToken ct)
+    public static async Task<ImportInventory> CheckAsync(string connectionString, string keyDirectory, CancellationToken ct)
     {
-        using var snapshot = new SourceSnapshot();
-        var connectionString = await snapshot.CopyAsync(request, ct);
         await using var db = new SqliteConnection(connectionString);
         await db.OpenAsync(ct);
         var hasUlids = await LegacySchema.HasUlidsAsync(db, ct);
@@ -22,7 +21,12 @@ internal static class ImportPreflight
                 throw new ImportCheckException($"{table} has {rows[table]} records that need manual review before conversion.");
         }
 
-        var credentials = new LegacyCredentials(request.KeyDirectory);
+        // Sync history is saved when v0.5.2 finishes these, so they would be queued again
+        const string unfinished = "SELECT count(*) FROM PendingEmailApprovals WHERE Status = 'Pending' OR (Status IN ('Approved', 'Skipped') AND SentAt IS NULL)";
+        if (await db.ExecuteScalarAsync<long>(new CommandDefinition(unfinished, cancellationToken: ct)) is > 0 and var waiting)
+            throw new ImportCheckException($"{waiting} email approvals are unfinished. Approve, skip or reject them in v0.5.2 and wait until they are sent.");
+
+        var credentials = new LegacyCredentials(keyDirectory);
         await credentials.CheckAsync(db, ct);
         var reader = new LegacyProfileReader(new DatabaseConfig { ConnectionString = connectionString });
         var workflows = await new WorkflowPreview(reader, credentials).CheckAsync(ct);

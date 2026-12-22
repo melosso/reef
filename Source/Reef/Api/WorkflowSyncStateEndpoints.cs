@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Reef.Core.Services;
 using Reef.Core.Workflows;
 using Reef.Core.Workflows.Engine;
+using Reef.Core.Workflows.Exceptions;
 using Reef.Core.Workflows.Models;
 
 namespace Reef.Api;
@@ -14,7 +15,22 @@ public static class WorkflowSyncStateEndpoints
         group.MapGet("/", (int id, string node, [FromServices] WorkflowService workflows, [FromServices] SyncStateStore states, CancellationToken ct) =>
             Match(id, node, new SyncStateFilter(SyncStateScope.All), workflows, states, ct));
         group.MapPost("/match", Match);
+        group.MapPost("/preview", Preview);
         group.MapPost("/reset", Reset);
+    }
+
+    private static async Task<IResult> Preview(int id, string node, [FromServices] WorkflowService workflows, [FromServices] SyncPreviewer previewer, CancellationToken ct)
+    {
+        if (await workflows.GetAsync(id, ct) is not { } workflow || !workflow.Nodes.Any(n => n.Id == node && n.Type == "deltasync"))
+            return Results.NotFound();
+        try
+        {
+            return Results.Ok(await previewer.PreviewAsync(workflow, node, ct));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NodeExecutionException)
+        {
+            return Results.BadRequest(new { message = ex.Message });
+        }
     }
 
     private static async Task<IResult> Match(int id, string node, SyncStateFilter filter, [FromServices] WorkflowService workflows, [FromServices] SyncStateStore states, CancellationToken ct)
