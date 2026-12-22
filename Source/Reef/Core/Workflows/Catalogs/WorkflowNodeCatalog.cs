@@ -3,7 +3,6 @@ using Reef.Core.Workflows.Engine;
 using Reef.Core.Workflows.Models;
 using Reef.Core.Nodes;
 using Reef.Core.Nodes.Models;
-using Reef.Core.Nodes.Exceptions;
 
 namespace Reef.Core.Workflows.Catalogs;
 
@@ -100,20 +99,23 @@ public static class WorkflowNodeCatalog
             ]) with { RawFields = ["Columns"] },
             Node(SmartSync, "Smart Sync", "refresh-cw", WorkflowNodeGroups.Transform, "Passes only rows that are new or changed since the last successful run",
             [
-                new() { Key = "IdColumn", Label = "Unique id column", Required = true, Format = NodeFieldFormats.Identifier,
-                    Tooltip = "Column that identifies a row across runs, so Smart Sync can tell new and changed rows apart" },
+                new() { Key = "MatchMode", Label = "Match by", Kind = NodeFieldKinds.Select, Default = "Key",
+                    Options = [new("Key", "Key"), new("EntireRow", "Entire row")],
+                    Tooltip = "Entire row adds _ReefRowHash. Edits count as a new row and a deletion. Deleted rows carry only the hash and deletion markers." },
+                new() { Key = "IdColumn", Label = "Key columns", Required = true, Format = NodeFieldFormats.Columns,
+                    Placeholder = "OrderId, LineId", Tooltip = "One or more columns separated by commas", ShowWhen = new("MatchMode", ["", "Key"]) },
                 new() { Key = "HashAlgorithm", Advanced = true, Label = "Hash algorithm", Kind = NodeFieldKinds.Select, Default = "SHA256",
                     Options = [new("SHA256", "SHA256"), new("SHA512", "SHA512"), new("MD5", "MD5")] },
                 new() { Key = "DuplicateIds", Advanced = true, Label = "Duplicate ids", Kind = NodeFieldKinds.Select, Default = "Strict",
                     Options = [new("Strict", "Fail the run"), new("CompositeHash", "Combine into one hash"), new("Skip", "Skip duplicates")] },
-                new() { Key = "EmptyIds", Advanced = true, Label = "Empty ids", Kind = NodeFieldKinds.Select, Default = "Strict",
+                new() { Key = "EmptyIds", ShowWhen = new("MatchMode", ["", "Key"]), Advanced = true, Label = "Empty ids", Kind = NodeFieldKinds.Select, Default = "Strict",
                     Options = [new("Strict", "Fail the run"), new("GenerateHash", "Generate an id"), new("Skip", "Skip the row")] },
                 new() { Key = "DecimalPlaces", Advanced = true, Label = "Decimal places compared", Kind = NodeFieldKinds.Number, Default = 6 },
                 new() { Key = "TrackDeletes", Advanced = true, Label = "Pass deleted rows", Kind = NodeFieldKinds.Bool,
                     Tooltip = "Adds a row with _ReefDeleted for every id missing since the last run" },
                 new() { Key = "RetentionDays", Advanced = true, Label = "Keep history for days", Kind = NodeFieldKinds.Number },
-                new() { Key = "ExcludeIdColumn", Advanced = true, Label = "Leave the id column out", Kind = NodeFieldKinds.Bool },
-                new() { Key = "IdNormalization", Advanced = true, Label = "Compare ids", Kind = NodeFieldKinds.Select, Default = "Trim",
+                new() { Key = "ExcludeIdColumn", ShowWhen = new("MatchMode", ["", "Key"]), Advanced = true, Label = "Leave key columns out", Kind = NodeFieldKinds.Bool },
+                new() { Key = "IdNormalization", ShowWhen = new("MatchMode", ["", "Key"]), Advanced = true, Label = "Compare ids", Kind = NodeFieldKinds.Select, Default = "Trim",
                     Options = [new("Trim", "Ignore leading and trailing spaces"), new("Trim,Lowercase", "Ignore spaces and case"), new("RemoveWhitespace", "Ignore all spaces")] },
                 new() { Key = "RemoveNonPrintable", Advanced = true, Label = "Ignore hidden characters", Kind = NodeFieldKinds.Bool }
             ]),

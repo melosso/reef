@@ -1,7 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
-using System.Globalization;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Reef.Core.Models;
@@ -12,46 +10,11 @@ namespace Reef.Core.Services;
 /// <summary>
 /// Service for managing delta sync operations; handles hash calculation, comparison, and state management
 /// </summary>
-public class DeltaSyncService
+public class DeltaSyncService(DatabaseConfig config, DeltaSyncIdentityService identities)
 {
-    private readonly string _connectionString;
+    private readonly string _connectionString = config.ConnectionString;
 
     private static int? Owner(int profileId, string? scope) => scope is null ? profileId : null;
-
-    public DeltaSyncService(DatabaseConfig config)
-    {
-        _connectionString = config.ConnectionString;
-    }
-
-    /// <summary>
-    /// Calculate hash for a single row
-    /// </summary>
-    public async Task<string> CalculateRowHashAsync(
-        Dictionary<string, object> row,
-        string reefIdColumn,
-        DeltaSyncConfig config)
-    {
-        return await Task.Run(() =>
-        {
-            // Include ReefId in hash to prevent collisions
-            var reefId = NormalizeReefId(row[reefIdColumn], config.ReefIdNormalization);
-            var sb = new StringBuilder();
-            sb.Append($"REEFID:{reefId}|");
-
-            // Sort keys for consistent ordering
-            var sortedKeys = row.Keys.OrderBy(k => k).ToList();
-
-            foreach (var key in sortedKeys)
-            {
-                var value = NormalizeValueForHash(row[key], config);
-                sb.Append($"{key}={value};");
-            }
-
-            // Calculate hash
-            var hashInput = sb.ToString();
-            return CalculateHash(hashInput, config.HashAlgorithm);
-        });
-    }
 
     /// <summary>
     /// Process query results and determine deltas
@@ -63,66 +26,38 @@ public class DeltaSyncService
         string? scope = null,
         bool legacyImportHashes = false)
     {
-        // Validate and clean rows
-        var skipped = new List<(Dictionary<string, object> Row, string Reason)>();
-        rows = await ValidateAndCleanRowsAsync(rows, config, profileId, skipped);
+        var columns = config.KeyColumns;
+        if (columns.Any(string.IsNullOrWhiteSpace) || columns.Distinct(StringComparer.OrdinalIgnoreCase).Count() != columns.Length)
+            throw new InvalidOperationException("Choose distinct nonempty key columns");
 
-        // Get previous hash state
         var previousHashes = await GetPreviousHashStateAsync(profileId, scope);
-
-        // Calculate current hashes
-        var currentHashes = new Dictionary<string, string>();
-        var result = new DeltaSyncResult
+        var result = new DeltaSyncResult();
+        foreach (var (row, reefId, hash) in identities.ResolveRows(rows, columns, config))
         {
-            NewRows = new List<Dictionary<string, object>>(),
-            ChangedRows = new List<Dictionary<string, object>>(),
-            UnchangedRows = new List<Dictionary<string, object>>(),
-            DeletedReefIds = new List<string>(),
-            SkippedRows = skipped,
-            NewHashState = new Dictionary<string, string>(),
-            TotalRowsProcessed = rows.Count
-        };
-
-        // Process each row
-        foreach (var row in rows)
-        {
-            var reefId = NormalizeReefId(row[config.ReefIdColumn], config.ReefIdNormalization);
-            var hash = await CalculateRowHashAsync(row, config.ReefIdColumn, config);
-
-            currentHashes[reefId] = hash;
-            result.NewHashState[reefId] = hash;
-
-            var foundInPrevious = previousHashes.TryGetValue(reefId, out var previousHash);
-
-            Log.Information("Delta sync row: ReefId='{ReefId}', CurrentHash='{CurrentHash}', FoundInPrevious={Found}, PreviousHash='{PreviousHash}'",
-                reefId, hash?.Substring(0, 8) + "...", foundInPrevious, previousHash?[..Math.Min(previousHash.Length, 8)] + "...");
-
-            if (!foundInPrevious)
+            if (reefId is null)
             {
-                // New row
+                result.SkippedRows.Add((row, "Empty id"));
+                continue;
+            }
+
+            if (!result.NewHashState.TryAdd(reefId, hash) && config.DuplicateStrategy != "CompositeHash")
+            {
+                if (config.DuplicateStrategy != "Skip")
+                    throw new InvalidOperationException("Delta sync failed: Duplicate row identity");
+                result.SkippedRows.Add((row, "Duplicate id"));
+                continue;
+            }
+
+            result.TotalRowsProcessed++;
+            if (!previousHashes.TryGetValue(reefId, out var previousHash))
                 result.NewRows.Add(row);
-            }
-            else if (previousHash != hash && !(legacyImportHashes && LegacyImportHash(row, config.HashAlgorithm) == previousHash))
-            {
-                // Changed row
-                result.ChangedRows.Add(row);
-            }
-            else
-            {
-                // Unchanged row
+            else if (previousHash == hash || legacyImportHashes && LegacyImportHash(row, config.HashAlgorithm) == previousHash)
                 result.UnchangedRows.Add(row);
-            }
+            else
+                result.ChangedRows.Add(row);
         }
 
-        // Find deleted rows (in previous state but not in current)
-        result.DeletedReefIds = previousHashes.Keys
-            .Except(currentHashes.Keys)
-            .ToList();
-
-        // IMPORTANT: Do NOT save hash state yet! 
-        // Hashes should only be committed AFTER successful transformation and destination write
-        // This prevents marking rows as exported when processing fails
-        // The ExecutionService will call CommitDeltaSyncAsync() after success
+        result.DeletedReefIds = previousHashes.Keys.Except(result.NewHashState.Keys).ToList();
 
         Log.Debug(
             "Delta sync for profile {ProfileId} prepared: {New} new, {Changed} changed, {Deleted} deleted, {Unchanged} unchanged (hashes NOT committed yet)",
@@ -154,17 +89,6 @@ public class DeltaSyncService
         }
 
         Log.Debug("Delta sync: State committed successfully for profile {ProfileId}", profileId);
-    }
-
-    // Rows that failed after Smart Sync keep their old state, so the next run sends them again
-    public void Retry(DeltaSyncResult result, IEnumerable<object?> ids, string normalization)
-    {
-        foreach (var id in ids.OfType<object>().Where(i => i is not DBNull))
-        {
-            var key = NormalizeReefId(id, normalization);
-            result.NewHashState.Remove(key);
-            result.DeletedReefIds.Remove(key);
-        }
     }
 
     /// <summary>
@@ -281,9 +205,6 @@ public class DeltaSyncService
     }
 
 
-
-
-
     /// <summary>
     /// Clean up old hash state based on retention policy
     /// </summary>
@@ -307,39 +228,6 @@ public class DeltaSyncService
         }
     }
 
-
-
-    /// <summary>
-    /// Normalize a row's column keys to handle case-insensitive matching; ensures the ReefId column can be found regardless of case
-    /// </summary>
-    private Dictionary<string, object> NormalizeRowColumnKeys(Dictionary<string, object> row, string reefIdColumn)
-    {
-        // Find the actual column key that matches reefIdColumn (case-insensitive)
-        var actualReefIdKey = row.Keys.FirstOrDefault(k => k.Equals(reefIdColumn, StringComparison.OrdinalIgnoreCase));
-
-        if (actualReefIdKey == null || actualReefIdKey == reefIdColumn)
-        {
-            // Column already exists with exact case or doesn't exist
-            return row;
-        }
-
-        // Create a new dictionary with the column renamed to the expected case
-        var normalizedRow = new Dictionary<string, object>();
-        foreach (var kvp in row)
-        {
-            if (kvp.Key.Equals(reefIdColumn, StringComparison.OrdinalIgnoreCase))
-            {
-                normalizedRow[reefIdColumn] = kvp.Value;
-            }
-            else
-            {
-                normalizedRow[kvp.Key] = kvp.Value;
-            }
-        }
-
-        return normalizedRow;
-    }
-
     private static string LegacyImportHash(Dictionary<string, object> row, string algorithm)
     {
         var text = new StringBuilder();
@@ -349,152 +237,5 @@ public class DeltaSyncService
         return Convert.ToHexString(algorithm.Equals("MD5", StringComparison.OrdinalIgnoreCase)
             ? MD5.HashData(bytes)
             : SHA256.HashData(bytes));
-    }
-
-    private string CalculateHash(string input, string algorithm)
-    {
-        byte[] hashBytes = algorithm.ToUpperInvariant() switch
-        {
-            "SHA256" => SHA256.HashData(Encoding.UTF8.GetBytes(input)),
-            "SHA512" => SHA512.HashData(Encoding.UTF8.GetBytes(input)),
-            "MD5" => MD5.HashData(Encoding.UTF8.GetBytes(input)),
-            _ => SHA256.HashData(Encoding.UTF8.GetBytes(input))
-        };
-
-        return BitConverter.ToString(hashBytes).Replace("-", "").ToLowerInvariant();
-    }
-
-    internal static string NormalizeReefId(object reefIdValue, string normalization)
-    {
-        if (reefIdValue == null || reefIdValue == DBNull.Value)
-            return null!;
-
-        var strValue = reefIdValue.ToString()!;
-
-        if (normalization.Contains("Trim"))
-            strValue = strValue.Trim();
-
-        if (normalization.Contains("Lowercase"))
-            strValue = strValue.ToLowerInvariant();
-
-        if (normalization.Contains("RemoveWhitespace"))
-            strValue = Regex.Replace(strValue, @"\s+", "");
-
-        return strValue;
-    }
-
-    private string NormalizeValueForHash(object value, DeltaSyncConfig config)
-    {
-        if (value == null || value == DBNull.Value)
-            return "NULL";
-
-        return value switch
-        {
-            DateTime dt => dt.ToString("O"), // ISO 8601
-            DateTimeOffset dto => dto.ToString("O"),
-            decimal d => Math.Round(d, config.NumericPrecision).ToString($"F{config.NumericPrecision}", CultureInfo.InvariantCulture),
-            double d => Math.Round(d, config.NumericPrecision).ToString($"F{config.NumericPrecision}", CultureInfo.InvariantCulture),
-            float f => Math.Round(f, config.NumericPrecision).ToString($"F{config.NumericPrecision}", CultureInfo.InvariantCulture),
-            bool b => b ? "TRUE" : "FALSE",
-            byte[] bytes => Convert.ToBase64String(bytes),
-            string s => NormalizeString(s, config.RemoveNonPrintable),
-            _ => value.ToString()!
-        };
-    }
-
-    private string NormalizeString(string input, bool removeNonPrintable)
-    {
-        if (string.IsNullOrEmpty(input))
-            return input;
-
-        // Normalize to Unicode Form C (canonical composition)
-        input = input.Normalize(NormalizationForm.FormC);
-
-        // Remove BOM if present
-        input = input.TrimStart('\uFEFF');
-
-        // Optionally remove non-printable characters
-        if (removeNonPrintable)
-        {
-            input = Regex.Replace(input, @"[\p{C}]+", "");
-        }
-
-        return input;
-    }
-
-    private Task<List<Dictionary<string, object>>> ValidateAndCleanRowsAsync(
-        List<Dictionary<string, object>> rows,
-        DeltaSyncConfig config,
-        int profileId,
-        List<(Dictionary<string, object> Row, string Reason)> skipped)
-    {
-        if (!rows.Any())
-            return Task.FromResult(rows);
-
-        // Normalize column keys to handle case-insensitivity
-        rows = rows.Select(row => NormalizeRowColumnKeys(row, config.ReefIdColumn)).ToList();
-
-        // Check for duplicate ReefIds, empty ids follow their own strategy below
-        var reefIds = rows.Select(r => NormalizeReefId(r[config.ReefIdColumn], config.ReefIdNormalization)).ToList();
-        var duplicates = reefIds.Where(id => id is not null).GroupBy(x => x).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
-
-        if (duplicates.Any())
-        {
-            if (config.DuplicateStrategy == "Strict")
-            {
-                var error = $"Delta sync failed: Duplicate ReefId values found: {string.Join(", ", duplicates.Take(5))}";
-                Log.Error("Duplicate ReefId values in profile {ProfileId}: {Duplicates}",
-                    profileId, string.Join(", ", duplicates));
-                throw new InvalidOperationException(error);
-            }
-            else if (config.DuplicateStrategy == "Skip")
-            {
-                Log.Warning("Skipping duplicate ReefId values in profile {ProfileId}", profileId);
-                // Keep only first occurrence
-                var seen = new HashSet<string>();
-                rows = rows.Where(r =>
-                {
-                    var reefId = NormalizeReefId(r[config.ReefIdColumn], config.ReefIdNormalization);
-                    if (reefId is null || seen.Add(reefId)) return true;
-                    skipped.Add((r, "Duplicate id"));
-                    return false;
-                }).ToList();
-            }
-        }
-
-        // Check for NULL ReefIds
-        var rowsWithNullReefId = rows
-            .Where(r => r[config.ReefIdColumn] == null || r[config.ReefIdColumn] == DBNull.Value)
-            .ToList();
-
-        if (rowsWithNullReefId.Any())
-        {
-            if (config.NullStrategy == "Strict")
-            {
-                var error = $"Delta sync failed: {rowsWithNullReefId.Count} rows have NULL ReefId values";
-                Log.Error("NULL ReefId values found in profile {ProfileId}, count: {Count}",
-                    profileId, rowsWithNullReefId.Count);
-                throw new InvalidOperationException(error);
-            }
-            else if (config.NullStrategy == "Skip")
-            {
-                Log.Warning("Skipping {Count} rows with NULL ReefId in profile {ProfileId}",
-                    rowsWithNullReefId.Count, profileId);
-                skipped.AddRange(rowsWithNullReefId.Select(r => (r, "Empty id")));
-                rows = rows.Where(r => r[config.ReefIdColumn] != null &&
-                                       r[config.ReefIdColumn] != DBNull.Value).ToList();
-            }
-            else if (config.NullStrategy == "Generate")
-            {
-                Log.Warning("Generating synthetic ReefIds for {Count} NULL values in profile {ProfileId}",
-                    rowsWithNullReefId.Count, profileId);
-                foreach (var row in rowsWithNullReefId)
-                {
-                    row[config.ReefIdColumn] = $"GENERATED_{Guid.NewGuid():N}";
-                }
-            }
-        }
-
-        return Task.FromResult(rows);
     }
 }

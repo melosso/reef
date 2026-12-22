@@ -4,8 +4,6 @@ using System.Text.Json;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Reef.Core.Models;
-using Reef.Core.Security;
-using Serilog;
 
 namespace Reef.Core.Services;
 

@@ -2,8 +2,6 @@
 // FTP/FTPS file upload destination
 
 using Serilog;
-using System.Net;
-using System.Text;
 using FluentFTP;
 using FluentFTP.Exceptions;
 

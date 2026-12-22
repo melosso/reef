@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.IdentityModel.Tokens;
 using Reef.Core.Services;
-using Reef.Core.Destinations;
 using Reef.Core.Security;
 using Reef.Core.Data;
 using Reef.Core.Database;
@@ -14,9 +13,7 @@ using Reef.Core.Middleware;
 using Reef.Core.PublicIds;
 using System.Text.Json.Serialization.Metadata;
 using Serilog;
-using Serilog.Sinks.EventLog;
 using System.Text;
-using System.Security.Claims;
 using System.Runtime.InteropServices;
 using Dapper;
 
@@ -66,7 +63,7 @@ public partial class Program
             return;
         }
 
-        bool useEventLog = tempConfig.GetValue<bool>("Windows:UseEventLog", false);
+        bool useEventLog = tempConfig.GetValue("Windows:UseEventLog", false);
 
         var logDirectory = Path.Combine(AppContext.BaseDirectory, "log");
         if (!Directory.Exists(logDirectory))
@@ -149,8 +146,8 @@ public partial class Program
             }
 
             // Get configured port for logging
-            var port = builder.Configuration.GetValue<int>("Reef:ListenPort", 8085);
-            var localhostOnly = builder.Configuration.GetValue<bool>("Reef:LocalhostOnly", false);
+            var port = builder.Configuration.GetValue("Reef:ListenPort", 8085);
+            var localhostOnly = builder.Configuration.GetValue("Reef:LocalhostOnly", false);
 
             if (demo is not null || !builder.Environment.IsDevelopment())
             {
@@ -295,7 +292,7 @@ public partial class Program
 
         // Singleton services (one instance for the app lifetime)
         services.AddSingleton(encryptionService);
-        services.AddSingleton<DatabaseInitializer>(sp =>
+        services.AddSingleton(sp =>
             new DatabaseInitializer(connectionString, encryptionService));
         services.AddSingleton<HashValidator>();
         services.AddSingleton(new UserPasswordHasher(EncryptionKeyLoader.Key));
@@ -325,13 +322,13 @@ public partial class Program
         services.AddSingleton<ScribanTemplateEngine>();
 
         // Document generation services
-        services.AddScoped<Reef.Core.DocumentGeneration.PdfGenerator>();
-        services.AddScoped<Reef.Core.DocumentGeneration.DocxGenerator>();
-        services.AddScoped<Reef.Core.DocumentGeneration.IDocumentGeneratorFactory, Reef.Core.DocumentGeneration.DocumentGeneratorFactory>();
-        services.AddScoped<Reef.Core.DocumentGeneration.DocumentTemplateEngine>(sp =>
-            new Reef.Core.DocumentGeneration.DocumentTemplateEngine(
+        services.AddScoped<Core.DocumentGeneration.PdfGenerator>();
+        services.AddScoped<Core.DocumentGeneration.DocxGenerator>();
+        services.AddScoped<Core.DocumentGeneration.IDocumentGeneratorFactory, Core.DocumentGeneration.DocumentGeneratorFactory>();
+        services.AddScoped(sp =>
+            new Core.DocumentGeneration.DocumentTemplateEngine(
                 sp.GetRequiredService<ScribanTemplateEngine>(),
-                sp.GetRequiredService<Reef.Core.DocumentGeneration.IDocumentGeneratorFactory>(),
+                sp.GetRequiredService<Core.DocumentGeneration.IDocumentGeneratorFactory>(),
                 configuration));
 
         // Scoped services (each request gets its own instance)
@@ -339,51 +336,52 @@ public partial class Program
         services.AddScoped<ValidationService>();
         services.AddScoped<QueryExecutor>();
         services.AddScoped<ConnectionService>();
-        services.AddScoped<Reef.Core.Secrets.SecretService>();
-        services.AddScoped<Reef.Core.Workflows.WorkflowChecker>();
+        services.AddScoped<Core.Secrets.SecretService>();
+        services.AddScoped<Core.Workflows.WorkflowChecker>();
         services.AddScoped<AttentionService>();
-        services.AddSingleton<Reef.Core.Scripting.IScriptRunner, Reef.Core.Scripting.ProcessScriptRunner>();
+        services.AddSingleton<Core.Scripting.IScriptRunner, Core.Scripting.ProcessScriptRunner>();
         services.AddScoped<WebhookService>();
         services.AddScoped<AuditService>();
         services.AddScoped<AdminService>();
         services.AddScoped<InterpreterService>();
+        services.AddScoped<DeltaSyncIdentityService>();
         services.AddScoped<DeltaSyncService>();
         services.AddScoped<EmailExportService>();
         services.AddScoped<EmailApprovalService>();
         services.AddScoped<InboxService>();
 
-        services.AddSingleton<Reef.Core.Nodes.NodeFieldIds>();
-        services.AddSingleton<Reef.Core.Workflows.WorkflowStore>();
-        services.AddSingleton(new Reef.Core.Workflows.WorkflowTool("parse", "Format", "MARKITDOWN",
+        services.AddSingleton<Core.Nodes.NodeFieldIds>();
+        services.AddSingleton<Core.Workflows.WorkflowStore>();
+        services.AddSingleton(new Core.Workflows.WorkflowTool("parse", "Format", "MARKITDOWN",
             "MarkItDown unavailable on this host.", Reef.Core.Parsers.MarkItDownImportParser.ProbeAsync));
-        services.AddSingleton<Reef.Core.Workflows.WorkflowTools>();
-        services.AddSingleton<Reef.Core.Workflows.WorkflowService>();
-        services.AddSingleton<Reef.Core.Workflows.WorkflowIds>();
-        services.AddSingleton<Reef.Core.Workflows.WorkflowSecrets>();
-        services.AddSingleton<Reef.Core.Workflows.Engine.WorkflowRunStore>();
-        services.AddSingleton<Reef.Core.Workflows.Engine.SyncStateStore>();
-        services.AddSingleton<Reef.Core.Workflows.Engine.WorkflowHoldStore>();
-        services.AddSingleton<Reef.Core.Workflows.Engine.WorkflowCheckpointCodec>();
-        services.AddScoped<Reef.Core.Workflows.Engine.WorkflowEngine>();
-        services.AddScoped<Reef.Core.Workflows.Engine.NodeInvoker>();
-        services.AddScoped<Reef.Core.Workflows.Engine.NodeTester>();
-        services.AddScoped<Reef.Core.Workflows.Engine.SyncPreviewer>();
-        services.AddSingleton<Reef.Core.Workflows.Triggers.WebhookUploads>();
-        services.AddScoped<Reef.Core.Workflows.Triggers.WorkflowScheduler>();
-        foreach (var executor in typeof(Reef.Core.Workflows.Engine.INodeExecutor).Assembly.GetTypes()
-            .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(Reef.Core.Workflows.Engine.INodeExecutor).IsAssignableFrom(t)))
-            services.AddScoped(typeof(Reef.Core.Workflows.Engine.INodeExecutor), executor);
-        services.AddScoped<Reef.Core.Targets.DatabaseImportTarget>();
-        services.AddScoped<Reef.Core.Targets.LocalFileImportTarget>();
-        services.AddScoped<Reef.Core.Sources.DestinationSourceAdapter>();
+        services.AddSingleton<Core.Workflows.WorkflowTools>();
+        services.AddSingleton<Core.Workflows.WorkflowService>();
+        services.AddSingleton<Core.Workflows.WorkflowIds>();
+        services.AddSingleton<Core.Workflows.WorkflowSecrets>();
+        services.AddSingleton<Core.Workflows.Engine.WorkflowRunStore>();
+        services.AddSingleton<Core.Workflows.Engine.SyncStateStore>();
+        services.AddSingleton<Core.Workflows.Engine.WorkflowHoldStore>();
+        services.AddSingleton<Core.Workflows.Engine.WorkflowCheckpointCodec>();
+        services.AddScoped<Core.Workflows.Engine.WorkflowEngine>();
+        services.AddScoped<Core.Workflows.Engine.NodeInvoker>();
+        services.AddScoped<Core.Workflows.Engine.NodeTester>();
+        services.AddScoped<Core.Workflows.Engine.SyncPreviewer>();
+        services.AddSingleton<Core.Workflows.Triggers.WebhookUploads>();
+        services.AddScoped<Core.Workflows.Triggers.WorkflowScheduler>();
+        foreach (var executor in typeof(Core.Workflows.Engine.INodeExecutor).Assembly.GetTypes()
+            .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(Core.Workflows.Engine.INodeExecutor).IsAssignableFrom(t)))
+            services.AddScoped(typeof(Core.Workflows.Engine.INodeExecutor), executor);
+        services.AddScoped<Core.Targets.DatabaseImportTarget>();
+        services.AddScoped<Core.Targets.LocalFileImportTarget>();
+        services.AddScoped<Core.Sources.DestinationSourceAdapter>();
 
         // Notification system
         services.AddSingleton<NotificationThrottler>();
-        services.AddScoped<NotificationTemplateService>(sp =>
+        services.AddScoped(sp =>
             new NotificationTemplateService(connectionString));
 
         // Notification service (depends on template service)
-        services.AddScoped<NotificationService>(sp =>
+        services.AddScoped(sp =>
             new NotificationService(
                 connectionString,
                 sp.GetRequiredService<EncryptionService>(),
@@ -393,28 +391,28 @@ public partial class Program
                 sp.GetRequiredService<PublicIdMap>()));
 
         // Destination services
-        services.AddScoped<DestinationService>(sp =>
+        services.AddScoped(sp =>
             new DestinationService(connectionString, sp.GetRequiredService<EncryptionService>(), sp.GetRequiredService<PrivilegedSettingsGuard>()));
 
         // Query template service
-        services.AddScoped<QueryTemplateService>(sp =>
+        services.AddScoped(sp =>
             new QueryTemplateService(
                 connectionString,
                 sp.GetRequiredService<HashValidator>(),
                 sp.GetRequiredService<ScribanTemplateEngine>()));
 
         // Jobs services - NEW SYSTEM
-        services.AddScoped<JobService>(sp =>
+        services.AddScoped(sp =>
             new JobService(sp.GetRequiredService<DatabaseConfig>(), sp.GetRequiredService<IConfiguration>()));
 
-        services.AddScoped<Reef.Api.JobExecutorService>();
+        services.AddScoped<JobExecutorService>();
 
         services.AddHostedService<HealthCheckService>();
         services.AddHostedService<DatabaseSizeMonitorService>();
         services.AddSingleton<JobScheduler>();
         if (configuration.GetValue("Reef:Scheduler:Enabled", true))
         {
-            services.AddHostedService<Reef.Core.Workflows.Triggers.WorkflowSchedulerService>();
+            services.AddHostedService<Core.Workflows.Triggers.WorkflowSchedulerService>();
             services.AddHostedService(sp => sp.GetRequiredService<JobScheduler>());
         }
 
@@ -492,7 +490,7 @@ public partial class Program
             {
                 await next();
             }
-            catch (Reef.Core.Exceptions.PrivilegedSettingsException ex)
+            catch (Core.Exceptions.PrivilegedSettingsException ex)
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 await context.Response.WriteAsJsonAsync(new { success = false, message = ex.Message });
@@ -502,7 +500,7 @@ public partial class Program
                 context.Response.StatusCode = StatusCodes.Status409Conflict;
                 await context.Response.WriteAsJsonAsync(new { message = ex.Message });
             }
-            catch (Reef.Core.Nodes.Exceptions.NodeValidationException ex)
+            catch (Core.Nodes.Exceptions.NodeValidationException ex)
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 await context.Response.WriteAsJsonAsync(new { error = ex.Message, errors = ex.Errors });
@@ -531,7 +529,7 @@ public partial class Program
         await app.UseSecurityHeadersAsync();
 
         // Localhost-only Host header validation (if enabled)
-        var localhostOnly = app.Configuration.GetValue<bool>("Reef:LocalhostOnly", false);
+        var localhostOnly = app.Configuration.GetValue("Reef:LocalhostOnly", false);
         if (localhostOnly)
         {
             var allowedHosts = app.Configuration.GetList("Reef:AllowedHosts") is { Length: > 0 } hosts

@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using Serilog;
 
 namespace Reef.Core.Scripting;
 

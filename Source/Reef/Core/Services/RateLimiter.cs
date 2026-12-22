@@ -1,5 +1,3 @@
-using Serilog;
-
 namespace Reef.Core.Services;
 
 /// <summary>

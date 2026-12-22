@@ -1,12 +1,10 @@
 using System.Data;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Reef.Core.Models;
 using FluentFTP;
-using System.IO;
 using Serilog;
 
 namespace Reef.Core.Services;

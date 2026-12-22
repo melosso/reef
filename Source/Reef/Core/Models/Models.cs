@@ -327,6 +327,8 @@ public class DeltaSyncConfig
 {
     public bool Enabled { get; set; }
     public required string ReefIdColumn { get; set; }
+    public bool MatchEntireRow { get; init; }
+    public string[] KeyColumns => MatchEntireRow ? [] : ReefIdColumn.Split(',', StringSplitOptions.TrimEntries);
     public string HashAlgorithm { get; set; } = "SHA256";
     public bool IncludeDeleted { get; set; }
     public int? RetentionDays { get; set; }

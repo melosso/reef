@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Mvc;
-using Reef.Core.Models;
 using Reef.Core.Services;
 using Serilog;
 using System.Security.Claims;

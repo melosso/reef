@@ -1,5 +1,4 @@
 using HtmlAgilityPack;
-using System.Text;
 
 namespace Reef.Core.DocumentGeneration.HtmlParsing;
 

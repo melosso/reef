@@ -5,6 +5,7 @@
   import CodeInput from '../components/CodeInput.svelte';
   import 'altcha';
   import type {} from 'altcha/types/svelte';
+  import type { AltchaWidgetElement } from 'altcha/types/generic';
   import { ApiError, request } from '../lib/api';
   import { navigate, route } from '../lib/router.svelte';
   import { restoreFromCookie, session, storeSession } from '../lib/session.svelte';
@@ -22,6 +23,7 @@
   let username = $state('');
   let usernameError = $state(false);
   let altcha = $state('');
+  let altchaWidget = $state<AltchaWidgetElement>();
   let password = $state('');
   let passwordError = $state(false);
   let code = $state('');
@@ -69,6 +71,8 @@
       usernameError = error instanceof ApiError && error.errors.some((x) => x.field === 'Username');
       passwordError = error instanceof ApiError && error.status === 401;
       notify.fail(error, 'sign-in');
+      // The server accepts each solution once
+      void altchaWidget?.verify();
     } finally {
       busy = false;
     }
@@ -151,6 +155,7 @@
         Keep me signed in
       </label>
       <altcha-widget
+        bind:this={altchaWidget}
         challenge="/api/auth/altcha"
         auto="onfocus"
         onstatechange={(e) => (altcha = e.detail.state === 'verified' ? (e.detail.payload ?? '') : '')}

@@ -1,7 +1,6 @@
 using System.Data;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Data.SqlClient;
 using Reef.Core.Models;
 using Reef.Core.Services;
 using Reef.Core.PublicIds;

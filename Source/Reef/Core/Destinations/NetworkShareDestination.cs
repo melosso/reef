@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Runtime.InteropServices;
-using Serilog;
 
 namespace Reef.Core.Destinations;
 

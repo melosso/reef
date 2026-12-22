@@ -1,7 +1,6 @@
 using Reef.Core.Database.Records;
 using System.Data;
 using System.Data.Common;
-using System.Text;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Microsoft.Data.SqlClient;

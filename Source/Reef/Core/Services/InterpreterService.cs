@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using Reef.Core.Scripting;
-using Serilog;
 
 namespace Reef.Core.Services;
 

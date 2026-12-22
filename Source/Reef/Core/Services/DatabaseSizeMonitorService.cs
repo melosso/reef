@@ -1,9 +1,6 @@
 // Source/Reef/Core/Services/DatabaseSizeMonitorService.cs
 // Background service that monitors database file size and sends notifications
 
-using Microsoft.Extensions.Hosting;
-using Serilog;
-
 namespace Reef.Core.Services;
 
 /// <summary>

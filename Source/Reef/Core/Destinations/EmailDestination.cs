@@ -1,8 +1,6 @@
 using System.Text.Json;
 using MimeKit;
-using MailKit.Net.Smtp;
 using MailKit.Security;
-using Serilog;
 
 namespace Reef.Core.Destinations;
 

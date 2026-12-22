@@ -37,12 +37,14 @@ public class SyncStateStore(DatabaseConfig config)
 
     private static object Values(int workflowId, WorkflowNode node, SyncStateFilter filter)
     {
-        var normalization = NodeConfig.Text(node.Config ?? new(), "IdNormalization") is { Length: > 0 } saved ? saved : "Trim";
-        var ids = filter.Scope == SyncStateScope.Ids ? filter.Ids!.Where(i => !string.IsNullOrWhiteSpace(i)).Select(i => DeltaSyncService.NormalizeReefId(i, normalization)) : null;
+        var settings = DeltaSyncNodeExecutor.Settings(node.Config ?? new());
+        var columns = settings.KeyColumns;
+        var ids = filter.Scope == SyncStateScope.Ids ? filter.Ids!.Where(i => !string.IsNullOrWhiteSpace(i))
+            .Select(i => columns.Length == 1 ? DeltaSyncIdentityService.NormalizeReefId(i, settings.ReefIdNormalization) : i.Trim()) : null;
         var dates = filter.Scope == SyncStateScope.Dates;
         return new
         {
-            scope = DeltaSyncNodeExecutor.Scope(workflowId, node.Id),
+            scope = DeltaSyncNodeExecutor.Scope(workflowId, node.Id, columns),
             ids = ids is null ? null : JsonSerializer.Serialize(ids),
             from = dates ? Utc(filter.From) : null,
             to = dates ? Utc(filter.To) : null

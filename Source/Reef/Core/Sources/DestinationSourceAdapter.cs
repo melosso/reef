@@ -1,7 +1,6 @@
 using Reef.Core.Models;
 using Reef.Core.Services;
 using System.Text.Json;
-using Serilog;
 
 namespace Reef.Core.Sources;
 

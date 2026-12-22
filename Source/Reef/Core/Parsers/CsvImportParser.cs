@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 using Reef.Core.Models;
-using Serilog;
 
 namespace Reef.Core.Parsers;
 

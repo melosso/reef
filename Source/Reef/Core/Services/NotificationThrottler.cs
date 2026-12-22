@@ -2,7 +2,6 @@
 // Service to prevent notification spam and mail server flooding
 // Uses rate limiting and deduplication with configurable cooldown periods
 
-using Serilog;
 using System.Collections.Concurrent;
 
 namespace Reef.Core.Services;

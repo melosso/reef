@@ -3,7 +3,6 @@ using Microsoft.Data.Sqlite;
 using Reef.Core.Models;
 using Reef.Core.Notifications;
 using Serilog;
-using System.Text.Json;
 
 namespace Reef.Core.Services;
 

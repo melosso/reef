@@ -2,7 +2,6 @@
 // Background service for system health monitoring
 
 using Microsoft.Data.Sqlite;
-using Microsoft.Extensions.Hosting;
 using Serilog;
 using System.Diagnostics;
 

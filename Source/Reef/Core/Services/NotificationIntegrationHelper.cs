@@ -2,8 +2,6 @@
 // Helper extension methods and utilities for integrating notifications throughout the codebase
 // This provides a unified API for sending notifications with best practices built-in
 
-using Reef.Core.Models;
-using Serilog;
 using Reef.Legacy.Models;
 
 namespace Reef.Core.Services;

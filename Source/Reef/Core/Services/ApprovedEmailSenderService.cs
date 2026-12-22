@@ -4,7 +4,6 @@ using Microsoft.Data.Sqlite;
 using MimeKit;
 using Reef.Core.Models;
 using Reef.Core.Destinations;
-using Serilog;
 
 namespace Reef.Core.Services;
 

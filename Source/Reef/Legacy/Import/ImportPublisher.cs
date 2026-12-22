@@ -1,7 +1,6 @@
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Reef.Core.Database;
-using Reef.Core.Models;
 using Reef.Core.Services;
 using Reef.Core.Workflows;
 using Reef.Legacy.Conversion;

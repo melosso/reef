@@ -1,13 +1,10 @@
 using System.Text.Json;
 using MimeKit;
-using MailKit;
 using MailKit.Net.Smtp;
-using MailKit.Security;
 using Reef.Core.Models;
 using Reef.Core.TemplateEngines;
 using Reef.Core.DocumentGeneration;
 using Reef.Core.Destinations;
-using Serilog;
 using Reef.Legacy.Models;
 
 namespace Reef.Core.Services;

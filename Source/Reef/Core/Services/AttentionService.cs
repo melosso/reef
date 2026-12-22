@@ -1,6 +1,5 @@
 using Dapper;
 using Microsoft.Data.Sqlite;
-using Reef.Core.Models;
 using Reef.Core.Models.Dashboard;
 
 namespace Reef.Core.Services;

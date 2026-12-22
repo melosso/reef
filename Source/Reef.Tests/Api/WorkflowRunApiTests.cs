@@ -329,6 +329,87 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         north[0].Should().NotContain("Region");
         north.Skip(1).Count(l => l.Length > 0).Should().Be(2);
     }
+    [Theory]
+    [InlineData("Key")]
+    [InlineData("EntireRow")]
+    public async Task SmartSyncTracksEditsAndDeletes(string mode)
+    {
+        var (client, connectionId, _) = await SetupAsync();
+        var config = new JsonObject { ["MatchMode"] = mode, ["TrackDeletes"] = true };
+        if (mode == "Key") config["IdColumn"] = "Batch, Line";
+        var id = await CreateAsync(client,
+            [
+                Node("start", "manual"),
+                Node("orders", "query", new JsonObject { ["ConnectionId"] = connectionId,
+                    ["Query"] = "SELECT (OrderId - 1) / 2 AS Batch, OrderId % 2 AS Line, Total FROM Orders ORDER BY OrderId" }),
+                Node("sync", "deltasync", config)
+            ],
+            [Edge("start", "orders"), Edge("orders", "sync")]);
+
+        var first = Output(await RunAgainAsync(client, id), "sync")["items"]!.AsArray();
+        first.Should().HaveCount(4);
+        NodeRun(await RunAgainAsync(client, id), "sync")["rowCount"]!.GetValue<int>().Should().Be(0);
+        await using var db = new SqliteConnection($"Data Source={_shopDb}");
+        await db.OpenAsync(_ct);
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "UPDATE Orders SET Total = 999 WHERE OrderId = 2; DELETE FROM Orders WHERE OrderId = 3";
+        await cmd.ExecuteNonQueryAsync(_ct);
+
+        var output = Output(await RunAgainAsync(client, id), "sync");
+        var groups = output["groups"]!;
+        groups["unchanged"]!["total"]!.GetValue<int>().Should().Be(2);
+        var deleted = output["items"]!.AsArray().Where(r => r!["_ReefDeleted"]?.GetValue<bool>() == true).ToArray();
+        if (mode == "Key")
+        {
+            groups["changed"]!["total"]!.GetValue<int>().Should().Be(1);
+            deleted.Should().ContainSingle();
+            deleted[0]!["Batch"]!.ToString().Should().Be("1");
+            deleted[0]!["Line"]!.ToString().Should().Be("1");
+        }
+        else
+        {
+            groups["new"]!["total"]!.GetValue<int>().Should().Be(1);
+            groups["changed"]!["total"]!.GetValue<int>().Should().Be(0);
+            deleted.Select(r => r!["_ReefRowHash"]!.GetValue<string>()).Should().BeEquivalentTo(
+                first.Skip(1).Take(2).Select(r => r!["_ReefRowHash"]!.GetValue<string>()));
+        }
+        NodeRun(await RunAgainAsync(client, id), "sync")["rowCount"]!.GetValue<int>().Should().Be(0);
+
+        var identity = mode == "Key" ? """["0","1"]""" : first[0]!["_ReefRowHash"]!.GetValue<string>();
+        var reset = await client.PostAsJsonAsync($"/api/workflows/{id}/nodes/sync/sync-state/reset", new { scope = "ids", ids = new[] { identity } }, _ct);
+        reset.EnsureSuccessStatusCode();
+        NodeRun(await RunAgainAsync(client, id), "sync")["rowCount"]!.GetValue<int>().Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("Key", "CompositeHash", 2)]
+    [InlineData("Key", "Skip", 1)]
+    [InlineData("EntireRow", "CompositeHash", 1)]
+    [InlineData("EntireRow", "Skip", 1)]
+    [InlineData("EntireRow", "Strict", 0)]
+    public async Task SmartSyncHandlesDuplicateIdentities(string mode, string strategy, int count)
+    {
+        var (client, connectionId, _) = await SetupAsync();
+        var second = mode == "Key" ? "b" : "a";
+        var id = await CreateAsync(client,
+            [
+                Node("start", "manual"),
+                Node("orders", "query", new JsonObject { ["ConnectionId"] = connectionId,
+                    ["Query"] = $"SELECT 1 AS Batch, 2 AS Line, 'a' AS Name UNION ALL SELECT 1, 2, '{second}'" }),
+                Node("sync", "deltasync", new JsonObject { ["MatchMode"] = mode, ["IdColumn"] = "Batch, Line", ["DuplicateIds"] = strategy })
+            ],
+            [Edge("start", "orders"), Edge("orders", "sync")]);
+
+        var run = await RunAgainAsync(client, id);
+        if (strategy == "Strict")
+        {
+            run["status"]!.GetValue<string>().Should().Be("Failed");
+            return;
+        }
+        NodeRun(run, "sync")["rowCount"]!.GetValue<int>().Should().Be(count);
+        NodeRun(await RunAgainAsync(client, id), "sync")["rowCount"]!.GetValue<int>().Should().Be(0);
+    }
+
     [Fact(DisplayName = "Smart Sync passes changed rows and saves state only after success")]
     public async Task SmartSyncPassesChangedRows()
     {
@@ -503,6 +584,33 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         var second = await RunAgainAsync(client, id);
         NodeRun(second, "note")["status"]!.GetValue<string>().Should().Be("Skipped");
         paths.Should().HaveCount(2);
+    }
+
+    [Theory]
+    [InlineData("Key", "OrderId, Total")]
+    [InlineData("EntireRow", "")]
+    public async Task SmartSyncRetriesFailedRows(string mode, string columns)
+    {
+        var (client, connectionId, _) = await SetupAsync();
+        await using var db = new SqliteConnection($"Data Source={_shopDb}");
+        await db.OpenAsync(_ct);
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "CREATE TABLE Accepted (Id INTEGER CHECK (Id <> 2))";
+        await cmd.ExecuteNonQueryAsync(_ct);
+        var id = await CreateAsync(client,
+            [
+                Node("start", "manual"),
+                Node("orders", "query", new JsonObject { ["ConnectionId"] = connectionId, ["Query"] = "SELECT OrderId, Total FROM Orders" }),
+                Node("sync", "deltasync", new JsonObject { ["MatchMode"] = mode, ["IdColumn"] = columns }),
+                Node("accept", "command", new JsonObject { ["ConnectionId"] = connectionId, ["Runs"] = "Query",
+                    ["Command"] = "INSERT INTO Accepted VALUES ({{ json.OrderId }})", ["RunPerRow"] = true, ["OnError"] = "ErrorOutput" })
+            ],
+            [Edge("start", "orders"), Edge("orders", "sync"), Edge("sync", "accept")]);
+
+        (await RunAgainAsync(client, id))["status"]!.GetValue<string>().Should().Be("Success");
+        var retry = Output(await RunAgainAsync(client, id), "sync")["items"]!.AsArray();
+        retry.Should().ContainSingle();
+        retry[0]!["OrderId"]!.GetValue<long>().Should().Be(2);
     }
 
     [Fact(DisplayName = "Smart Sync retries rows sent to an error output")]

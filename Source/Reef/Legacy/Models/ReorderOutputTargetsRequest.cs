@@ -1,5 +1,3 @@
-using Reef.Core.Models;
-
 namespace Reef.Legacy.Models;
 
 /// <summary>

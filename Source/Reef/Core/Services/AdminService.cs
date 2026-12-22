@@ -9,7 +9,6 @@ using Reef.Core.Models;
 using Reef.Core.Security;
 using Reef.Core.Data;
 using Serilog;
-using System.Text.Json;
 
 namespace Reef.Core.Services;
 
