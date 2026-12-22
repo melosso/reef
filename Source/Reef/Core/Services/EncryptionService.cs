@@ -234,7 +234,7 @@ public class EncryptionService
             File.WriteAllText(upgraded, EncryptPrivateKey(pem, _encryptionKey));
             // An interrupted write never damages the only key
             File.Move(upgraded, path, overwrite: true);
-            Log.Information("Upgraded the protection of {Path}. Older Reef versions cannot open it", path);
+            Log.Information("Upgraded the protection of {Path}. Downgrade not possible.", path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
