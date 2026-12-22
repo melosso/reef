@@ -7,6 +7,7 @@
   import { confirm } from '../lib/confirm.svelte';
   import { formatDateTime, formatDuration } from '../lib/format';
   import { copyText, notify } from '../lib/notify';
+  import { panelWidth } from '../lib/panelWidth';
   import { tooltip } from '../lib/tooltip';
   import FieldControl from '../editor/FieldControl.svelte';
   import PairedField from '../editor/PairedField.svelte';
@@ -65,7 +66,9 @@
   } = $props();
 
   const FULL_RUN_ONLY = ['Deliver', 'Hooks'];
+  const wideStore = panelWidth('reef.inspectorWideWidth');
   let wide = $state(false);
+  let wideWidth = $state(wideStore.load());
   let tab = $state<'settings' | 'input' | 'output'>('settings');
   let renaming = $state(false);
   let test = $state<NodeTestResult | null>(null);
@@ -120,7 +123,7 @@
   const testBlocked = $derived(
     FULL_RUN_ONLY.includes(def.group)
       ? `${def.label} sends or changes data and runs only in a full run`
-      : dirty || !workflow.id
+      : !workflow.id
         ? 'Save the workflow to test this step'
         : null,
   );
@@ -152,6 +155,11 @@
   const stale = $derived(!!run && (dirty || (workflow.version ?? 0) > run.workflowVersion));
   const warning = $derived(latest?.status === 'Warning' ? latest.errorMessage : null);
   const failure = $derived(latest?.status === 'Failed' ? (latest.errorMessage ?? 'Failed') : null);
+
+  function resizeWide(width: number | null) {
+    wideWidth = width;
+    wideStore.save(width);
+  }
 
   function rename(input: HTMLInputElement) {
     if (!renaming) return;
@@ -192,7 +200,7 @@
     testing = true;
     try {
       const rows = Object.values(input).flatMap((s) => s.items);
-      test = await api.post<NodeTestResult>(`/api/workflows/${workflow.id}/nodes/${node.id}/test`, rows);
+      test = await api.post<NodeTestResult>(`/api/workflows/${workflow.id}/nodes/${node.id}/test-draft`, { workflow, rows });
       if (test.warning) notify.warning(test.warning, { key: 'node-test' });
     } catch (e) {
       notify.fail(e, 'node-test');
@@ -224,8 +232,8 @@
   }
 </script>
 
-<aside class={['inspector', { wide }]} aria-label="{def.label} step">
-  {#if !wide}<PanelGrip {onresize} />{/if}
+<aside class={['inspector', { wide }]} style:--wide={wideWidth === null ? null : `${wideWidth}px`} aria-label="{def.label} step">
+  <PanelGrip onresize={wide ? resizeWide : onresize} />
   <div class="ihead">
     <span class="iicon"><Icon size={16} /></span>
     {#if renaming}
@@ -462,7 +470,7 @@
 
 <style>
   .inspector.wide {
-    width: min(1180px, calc(100vw - 120px));
+    width: min(max(720px, var(--wide, 1180px)), calc(100% - 48px));
   }
   .trio {
     flex: 1;

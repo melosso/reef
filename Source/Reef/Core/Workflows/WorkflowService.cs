@@ -39,6 +39,22 @@ public class WorkflowService(WorkflowStore store, WorkflowSecrets secrets)
         return await store.WriteAsync(id, document, userId, ct);
     }
 
+    // Only errors on the tested step block a draft, other steps may be unfinished
+    public WorkflowDocument PrepareDraft(WorkflowDocument document, WorkflowDocument stored, string nodeId)
+    {
+        document.Id = stored.Id;
+        StepErrors.Upgrade(document.Nodes);
+        FetchPagination.Upgrade(document.Nodes);
+        var errors = WorkflowValidator.Validate(WorkflowNodeCatalog.Catalog, document).Where(e => e.NodeId == nodeId).ToList();
+        if (errors.Count > 0)
+            throw new NodeValidationException(errors);
+        secrets.Protect(document, stored);
+        // Executors expect values parsed from JSON, as a saved workflow has
+        foreach (var node in document.Nodes)
+            node.Config = node.Config is { } config ? JsonNode.Parse(config.ToJsonString())!.AsObject() : null;
+        return document;
+    }
+
     public async Task<int?> SetActiveAsync(int id, bool active, CancellationToken ct, int? version = null)
     {
         var document = await GetAsync(id, ct);

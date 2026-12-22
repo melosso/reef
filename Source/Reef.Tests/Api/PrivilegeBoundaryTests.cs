@@ -107,6 +107,18 @@ public class PrivilegeBoundaryTests(ReefApiFactory factory)
     }
 
     [Fact]
+    public async Task UsersCannotTestDraftStepsThatReadLocalFiles()
+    {
+        var (user, _) = await CreateUserAsync();
+        var created = await user.PostAsJsonAsync("/api/workflows", Workflow("fetch", new JsonObject { ["From"] = "Http", ["Settings"] = new JsonObject { ["url"] = "http://127.0.0.1:1/" } }), _ct);
+        created.StatusCode.Should().Be(HttpStatusCode.Created, await created.Content.ReadAsStringAsync(_ct));
+        var id = (await created.Content.ReadFromJsonAsync<JsonObject>(_ct))!["id"]!.GetValue<string>();
+        var draft = Workflow("fetch", new JsonObject { ["From"] = "Local", ["Path"] = "/etc", ["Pattern"] = "hostname" });
+
+        (await user.PostAsJsonAsync($"/api/workflows/{id}/nodes/step/test-draft", new JsonObject { ["workflow"] = draft }, _ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
     public async Task DeactivatedUsersLoseApiAccessAndCannotRefresh()
     {
         var (user, id) = await CreateUserAsync();

@@ -28,6 +28,7 @@ public static class WorkflowsEndpoints
         group.MapDelete("/{id:ulid(Workflows)}", Delete);
         group.MapPost("/{id:ulid(Workflows)}/run", Run);
         group.MapPost("/{id:ulid(Workflows)}/nodes/{node}/test", Test);
+        group.MapPost("/{id:ulid(Workflows)}/nodes/{node}/test-draft", TestDraft);
         group.MapGet("/{id:ulid(Workflows)}/executions", (int id, [FromServices] WorkflowRunStore runs, CancellationToken ct) => runs.ListAsync(id, 50, ct));
         app.MapGet("/api/workflow-executions", async ([FromQuery] int? workflowId, [FromQuery] string? status, [FromServices] WorkflowRunStore runs, CancellationToken ct,
             [FromQuery] int page = 1, [FromQuery] int pageSize = 25, [FromQuery] string? sort = null, [FromQuery] bool descending = false) =>
@@ -92,11 +93,27 @@ public static class WorkflowsEndpoints
         }
     }
 
-    private static async Task<IResult> Test(int id, string node, HttpRequest request, [FromServices] NodeTester tester, CancellationToken ct)
+    private static Task<IResult> Test(int id, string node, HttpRequest request, [FromServices] NodeTester tester, CancellationToken ct) =>
+        TestResult(async () => await tester.TestAsync(id, node, await JsonItems.ReadAsync(request.Body, ct), ct));
+
+    private static Task<IResult> TestDraft(int id, string node, TestDraftRequest request, HttpContext context, [FromServices] WorkflowService service, [FromServices] NodeTester tester,
+        [FromServices] WorkflowIds ids, [FromServices] AuditService audit, [FromServices] PrivilegedSettingsGuard guard, CancellationToken ct) =>
+        TestResult(async () =>
+        {
+            if (request.Workflow is not { } document)
+                throw new InvalidOperationException("Workflow is required");
+            var stored = await service.GetAsync(id, ct) ?? throw new KeyNotFoundException("Workflow not found");
+            guard.Check(document, stored);
+            var draft = service.PrepareDraft(ids.ToInternal(document), stored, node);
+            await audit.LogAsync("Workflow", id, "Step tested", context.User.Identity?.Name ?? "Unknown", (string?)null, context);
+            return await tester.TestAsync(draft, node, request.Rows is { } rows ? JsonItems.From(rows) : new WorkflowItems(), ct);
+        });
+
+    private static async Task<IResult> TestResult(Func<Task<NodeResult>> test)
     {
         try
         {
-            var result = await tester.TestAsync(id, node, await JsonItems.ReadAsync(request.Body, ct), ct);
+            var result = await test();
             return Results.Ok(new
             {
                 outputs = result.Outputs.ToDictionary(o => o.Key, o => new { o.Value.Columns, Items = SampleRows.Take(o.Value.Items, TestRows), o.Value.Files, Total = o.Value.Items.Count, Groups = SampleRows.Groups(result, o.Key, TestRows) }),
@@ -106,6 +123,10 @@ public static class WorkflowsEndpoints
         catch (KeyNotFoundException ex)
         {
             return Results.NotFound(new { message = ex.Message });
+        }
+        catch (NodeValidationException ex)
+        {
+            return Results.BadRequest(new { error = ex.Message, errors = ex.Errors });
         }
         catch (Exception ex) when (ex is InvalidOperationException or NodeExecutionException or System.Text.Json.JsonException or HttpRequestException)
         {

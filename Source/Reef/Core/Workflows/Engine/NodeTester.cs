@@ -8,10 +8,12 @@ public class NodeTester(WorkflowService workflows, NodeInvoker invoker)
 {
     private static readonly string[] FullRunOnly = [WorkflowNodeGroups.Deliver, WorkflowNodeGroups.Hooks];
 
+    public async Task<NodeResult> TestAsync(int workflowId, string nodeId, WorkflowItems input, CancellationToken ct) =>
+        await TestAsync(await workflows.GetAsync(workflowId, ct) ?? throw new KeyNotFoundException("Workflow not found"), nodeId, input, ct);
+
     // Tests skip run commits
-    public async Task<NodeResult> TestAsync(int workflowId, string nodeId, WorkflowItems input, CancellationToken ct)
+    public async Task<NodeResult> TestAsync(WorkflowDocument workflow, string nodeId, WorkflowItems input, CancellationToken ct)
     {
-        var workflow = await workflows.GetAsync(workflowId, ct) ?? throw new KeyNotFoundException("Workflow not found");
         var node = workflow.Nodes.FirstOrDefault(n => n.Id == nodeId) ?? throw new KeyNotFoundException($"Step '{nodeId}' not found");
         var definition = WorkflowNodeCatalog.Catalog.Find(node.Type);
         if (definition is null || FullRunOnly.Contains(definition.Group))

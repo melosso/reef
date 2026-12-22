@@ -1119,4 +1119,61 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         (await client.PostAsJsonAsync($"/api/workflows/{id}/nodes/file/test", new JsonArray(), _ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await client.GetFromJsonAsync<JsonArray>($"/api/workflows/{id}/executions", _ct)).Should().BeEmpty();
     }
+
+    [Fact(DisplayName = "Draft test runs unsaved settings and leaves the saved workflow alone")]
+    public async Task DraftTestRunsUnsavedSettings()
+    {
+        var (client, connectionId, destinationId) = await SetupAsync();
+        JsonObject Query(string sql) => Node("orders", "query", new JsonObject { ["ConnectionId"] = connectionId, ["Query"] = sql });
+        var id = await CreateAsync(client, [Node("start", "manual"), Query("SELECT OrderId FROM Orders")], [Edge("start", "orders")]);
+        var workflow = (await client.GetFromJsonAsync<JsonObject>($"/api/workflows/{id}", _ct))!;
+        Task<HttpResponseMessage> TestDraft(JsonObject node)
+        {
+            var draft = workflow.DeepClone().AsObject();
+            draft["nodes"] = new JsonArray(Node("start", "manual"), node, Node("unfinished", "query"));
+            return client.PostAsJsonAsync($"/api/workflows/{id}/nodes/orders/test-draft", new JsonObject { ["workflow"] = draft, ["rows"] = new JsonArray() }, _ct);
+        }
+
+        var test = await TestDraft(Query("SELECT Customer FROM Orders WHERE Total > 100"));
+
+        test.StatusCode.Should().Be(HttpStatusCode.OK, await test.Content.ReadAsStringAsync(_ct));
+        (await test.Content.ReadFromJsonAsync<JsonObject>(_ct))!["outputs"]!["main"]!["items"]!.AsArray()
+            .Select(i => i!["Customer"]!.GetValue<string>()).Should().Equal("Beta", "Gamma");
+        var saved = (await client.GetFromJsonAsync<JsonObject>($"/api/workflows/{id}", _ct))!;
+        saved["version"]!.GetValue<int>().Should().Be(1);
+        saved["nodes"]![1]!["config"]!["Query"]!.GetValue<string>().Should().Be("SELECT OrderId FROM Orders");
+
+        var invalid = await TestDraft(Query(""));
+        invalid.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await invalid.Content.ReadFromJsonAsync<JsonObject>(_ct))!["errors"]![0]!["field"]!.GetValue<string>().Should().Be("Query");
+        (await TestDraft(Node("orders", "destination", new JsonObject { ["DestinationId"] = destinationId, ["Format"] = "CSV" })))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await client.PostAsJsonAsync($"/api/workflows/{id}/nodes/orders/test-draft", new JsonObject(), _ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact(DisplayName = "Draft test does not send a stored secret to a changed target")]
+    public async Task DraftTestKeepsStoredSecretsOnTheirTarget()
+    {
+        var client = await factory.CreateAdminClientAsync();
+        using var api = new MockHttpServer();
+        JsonObject Fetch(string url, string password) => Node("api", "fetch", new JsonObject
+        {
+            ["From"] = "Http",
+            ["Settings"] = new JsonObject { ["url"] = url, ["authType"] = "Basic", ["username"] = "reef", ["password"] = password }
+        });
+        var id = await CreateAsync(client, [Node("start", "manual"), Fetch("http://127.0.0.1:1/orders", "hunter2")], [Edge("start", "api")]);
+        var called = false;
+        api.Respond = _ =>
+        {
+            called = true;
+            return "[]";
+        };
+
+        var draft = new JsonObject { ["name"] = "Draft", ["nodes"] = new JsonArray(Node("start", "manual"), Fetch(api.BaseUrl + "orders", "[SECRET]")), ["edges"] = new JsonArray() };
+        var test = await client.PostAsJsonAsync($"/api/workflows/{id}/nodes/api/test-draft", new JsonObject { ["workflow"] = draft }, _ct);
+
+        test.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await test.Content.ReadAsStringAsync(_ct)).Should().Contain("Enter this secret again");
+        called.Should().BeFalse();
+    }
 }

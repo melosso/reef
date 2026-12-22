@@ -14,7 +14,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function open(config: Record<string, unknown>) {
+function open(config: Record<string, unknown>, step: { dirty?: boolean; inputs?: string[] } = {}) {
   const node = { id: 'hook', type: 'webhook', x: 0, y: 0, config };
   const workflow = { id: 'w1', name: 'Orders', version: 1, active: true, maxPasses: 1000, nodes: [node], edges: [] } as Workflow;
   const onversion = vi.fn();
@@ -28,14 +28,14 @@ function open(config: Record<string, unknown>) {
         icon: 'webhook',
         tooltip: '',
         group: 'Triggers',
-        inputs: [],
+        inputs: step.inputs ?? [],
         outputs: ['main'],
         fields: [],
       },
       options: {},
       errors: [],
       run: null,
-      dirty: false,
+      dirty: step.dirty ?? false,
       testRequest: null,
       renameRequest: null,
       onversion,
@@ -71,4 +71,32 @@ it('replaces a URL only after confirmation', async () => {
   await fireEvent.click(button);
   settle(true);
   await waitFor(() => expect(onversion).toHaveBeenCalledExactlyOnceWith(2, 'hook'));
+});
+
+it('resizes the expanded panel apart from the docked width', async () => {
+  open({});
+  await fireEvent.click(screen.getByRole('button', { name: 'Show input, settings and output side by side' }));
+  const grip = screen.getByRole('button', { name: 'Resize panel' });
+  const panel = grip.parentElement!;
+  vi.spyOn(panel, 'offsetWidth', 'get').mockReturnValue(1180);
+
+  await fireEvent.keyDown(grip, { key: 'ArrowLeft' });
+  expect(panel.style.getPropertyValue('--wide')).toBe('1204px');
+  expect(localStorage.getItem('reef.inspectorWideWidth')).toBe('1204');
+  expect(localStorage.getItem('reef.inspectorWidth')).toBeNull();
+
+  await fireEvent.dblClick(grip);
+  expect(panel.style.getPropertyValue('--wide')).toBe('');
+  expect(localStorage.getItem('reef.inspectorWideWidth')).toBeNull();
+});
+
+it('tests unsaved settings', async () => {
+  vi.mocked(api.post).mockResolvedValue({ outputs: {}, warning: null });
+  open({ Query: 'SELECT 2' }, { dirty: true, inputs: ['main'] });
+  await fireEvent.click(screen.getByRole('tab', { name: 'Output' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Test step' }));
+  expect(api.post).toHaveBeenCalledWith('/api/workflows/w1/nodes/hook/test-draft', {
+    workflow: expect.objectContaining({ nodes: [expect.objectContaining({ id: 'hook', config: { Query: 'SELECT 2' } })] }),
+    rows: [],
+  });
 });
