@@ -28,7 +28,8 @@ public class XmlImportParser : IImportParser
         try
         {
             doc = new XmlDocument();
-            doc.LoadXml(xml);
+            using var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse, XmlResolver = null, MaxCharactersFromEntities = 1_000_000 });
+            doc.Load(reader);
         }
         catch (Exception ex)
         {

@@ -25,7 +25,7 @@ public static class WebhooksEndpoints
 
         // Public webhook trigger (NO AUTHENTICATION REQUIRED)
         var publicGroup = app.MapGroup("/webhooks");
-        publicGroup.MapPost("/{token}", TriggerWebhook);
+        publicGroup.MapPost("/{token}", TriggerWebhook).WithMetadata(new RequestSizeLimitAttribute(1024 * 1024));
     }
 
     /// <summary>

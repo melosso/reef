@@ -57,7 +57,9 @@ public static class WorkflowNodeCatalog
         new("0 6 * * 1-5", "Weekdays at 06:00 UTC"), new("0 6 * * 1", "Mondays at 06:00 UTC"), new("0 6 1 * *", "First of the month at 06:00 UTC")
     ];
 
-    public static readonly WorkflowCatalog Catalog = new()
+    public static readonly WorkflowCatalog Catalog = Create();
+
+    internal static WorkflowCatalog Create() => new()
     {
         Nodes = new List<WorkflowNodeDefinition>
         {
@@ -415,7 +417,8 @@ public static class WorkflowNodeCatalog
     [
         new() { Key = "Format", Label = "Format", Kind = NodeFieldKinds.Select, Required = true, Default = "CSV", Options =
         [
-            new("CSV", "CSV"), new("TSV", "TSV"), new("JSON", "JSON"), new("JSONL", "JSON Lines"), new("XML", "XML"), new("YAML", "YAML"), new("XLSX", "Excel"), new("ODS", "OpenDocument Spreadsheet (.ods)")
+            new("CSV", "CSV"), new("TSV", "TSV"), new("JSON", "JSON"), new("JSONL", "JSON Lines"), new("XML", "XML"), new("YAML", "YAML"),
+            new("XLSX", "Excel"), new("ODS", "OpenDocument Spreadsheet (.ods)"), new("MARKITDOWN", "Microsoft MarkItDown")
         ] },
         new() { Key = "Options.delimiter", Label = "Delimiter", Placeholder = ",", ShowWhen = new("Format", ["CSV"]) },
         new() { Key = "Options.quoteChar", Advanced = true, Label = "Quote", Placeholder = "\"", ShowWhen = new("Format", Delimited) },

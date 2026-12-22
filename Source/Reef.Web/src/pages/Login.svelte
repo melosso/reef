@@ -40,7 +40,9 @@
   onMount(() => {
     const problem = route.query.get('sso');
     if (problem) notify.error(OIDC_PROBLEMS[problem] ?? OIDC_PROBLEMS.failed);
-    if (session.token) navigate(next(), true);
+    const sessionId = route.query.get('mfa');
+    if (sessionId) mfa = { sessionId, method: route.query.get('method') ?? '' };
+    else if (session.token) navigate(next(), true);
     else if (!problem) {
       void restoreFromCookie().then((restored) => {
         if (restored && route.path === '/login' && !busy && !mfa) navigate(next(), true);

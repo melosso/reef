@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Caching.Memory;
 // Source/Reef/Api/AdminEndpoints.cs
 // REST API endpoints for administration (Admin role only)
 
@@ -1356,11 +1357,21 @@ public static class AdminEndpoints
         }
     }
 
+    private static string ConfirmationKey(HttpContext context) => $"danger-confirmation:{context.User.Identity?.Name}";
+
+    private static bool TakeConfirmation(HttpContext context, IMemoryCache cache, DangerConfirmationRequest request)
+    {
+        var issued = cache.Get<string>(ConfirmationKey(context));
+        cache.Remove(ConfirmationKey(context));
+        return issued is not null && request.ConfirmationString == issued;
+    }
+
     /// <summary>
     /// GET /api/admin/danger/confirmation-string - Generate random confirmation string
     /// </summary>
     private static IResult GetConfirmationString(
         HttpContext context,
+        [FromServices] IMemoryCache cache,
         [FromServices] AdminService service)
     {
         try
@@ -1373,6 +1384,7 @@ public static class AdminEndpoints
             }
 
             var confirmationString = service.GenerateConfirmationString();
+            cache.Set(ConfirmationKey(context), confirmationString, TimeSpan.FromMinutes(10));
             return Results.Ok(new { confirmationString });
         }
         catch (Exception ex)
@@ -1388,6 +1400,7 @@ public static class AdminEndpoints
     private static async Task<IResult> ResetDatabase(
         HttpContext context,
         [FromBody] DangerConfirmationRequest request,
+        [FromServices] IMemoryCache cache,
         [FromServices] AdminService service,
         [FromServices] AuditService auditService)
     {
@@ -1400,13 +1413,10 @@ public static class AdminEndpoints
                 return Results.Forbid();
             }
 
-            if (string.IsNullOrWhiteSpace(request.ConfirmationString))
+            if (!TakeConfirmation(context, cache, request))
             {
-                return Results.BadRequest(new { error = "Confirmation string is required" });
+                return Results.BadRequest(new { error = "The confirmation does not match or has expired" });
             }
-
-            // Note: We can't verify the confirmation string here since it's generated client-side
-            // The client must verify it before sending the request
 
             var success = await service.ResetDatabaseAsync();
 
@@ -1523,6 +1533,7 @@ public static class AdminEndpoints
     private static async Task<IResult> ClearAllExecutions(
         HttpContext context,
         [FromBody] DangerConfirmationRequest request,
+        [FromServices] IMemoryCache cache,
         [FromServices] AdminService service,
         [FromServices] AuditService auditService)
     {
@@ -1535,9 +1546,9 @@ public static class AdminEndpoints
                 return Results.Forbid();
             }
 
-            if (string.IsNullOrWhiteSpace(request.ConfirmationString))
+            if (!TakeConfirmation(context, cache, request))
             {
-                return Results.BadRequest(new { error = "Confirmation string is required" });
+                return Results.BadRequest(new { error = "The confirmation does not match or has expired" });
             }
 
             var deletedCount = await service.ClearAllExecutionLogsAsync();

@@ -10,7 +10,6 @@ using Reef.Core.Secrets;
 using Reef.Core.Security;
 using Reef.Core.Services;
 using Reef.Core.Workflows;
-using Reef.Core.Workflows.Catalogs;
 using Reef.Core.Workflows.Engine;
 using Reef.Core.Workflows.Exceptions;
 using Reef.Core.Workflows.Models;
@@ -18,12 +17,12 @@ using Reef.Core.Workflows.Models;
 namespace Reef.Core.Mcp;
 
 public sealed class McpBuildTools(McpAccess access, PublicIdMap ids, WorkflowService workflows, WorkflowIds workflowIds, PrivilegedSettingsGuard guard,
-    NodeTester tester, ConnectionService connections, DestinationService destinations, QueryTemplateService templates, SecretService secrets)
+    NodeTester tester, ConnectionService connections, DestinationService destinations, QueryTemplateService templates, SecretService secrets, WorkflowTools tools)
 {
     private const int TestRows = 20;
 
     [McpServerTool(Name = "get_node_catalog", ReadOnly = true), Description("Get every step type with its inputs, outputs and settings. A field with showWhen only counts when the named setting has one of those values.")]
-    public static object GetNodeCatalog() => WorkflowNodeCatalog.Catalog;
+    public Task<WorkflowCatalog> GetNodeCatalog(CancellationToken ct) => tools.CatalogAsync(ct);
 
     [McpServerTool(Name = "list_resources", ReadOnly = true), Description("List the saved connections, destinations, templates and secrets that steps select by id. Returns no credentials.")]
     public async Task<object> ListResources(CancellationToken ct)
@@ -42,7 +41,7 @@ public sealed class McpBuildTools(McpAccess access, PublicIdMap ids, WorkflowSer
     public async Task<object> ValidateWorkflow(McpWorkflowDraft draft, CancellationToken ct)
     {
         await access.RequireDraftsAsync(ct);
-        var errors = WorkflowValidator.Validate(WorkflowNodeCatalog.Catalog, workflowIds.ToInternal(draft.ToDocument()));
+        var errors = await workflows.ValidateAsync(workflowIds.ToInternal(draft.ToDocument()), ct);
         return new { valid = errors.Count == 0, errors };
     }
 

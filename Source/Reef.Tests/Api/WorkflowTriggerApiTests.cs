@@ -130,6 +130,32 @@ public class WorkflowTriggerApiTests(ReefApiFactory factory)
     }
 
     [Fact]
+    public async Task FailedWebhookRunHidesTheErrorFromTheCaller()
+    {
+        var client = await factory.CreateAdminClientAsync();
+        var id = await CreateAsync(client, true, [Node("hook", "webhook"), Node("get", "fetch", new JsonObject { ["From"] = "Http", ["Settings"] = new JsonObject { ["url"] = "http://127.0.0.1:1/secret-host" } })], new JsonArray(new JsonObject { ["from"] = "hook", ["to"] = "get" }));
+        var created = await client.PostAsync($"/api/workflows/{id}/webhooks/hook/token", null, _ct);
+        var url = (await created.Content.ReadFromJsonAsync<JsonObject>(_ct))!["url"]!.GetValue<string>();
+
+        var run = (await (await factory.CreateClient().PostAsJsonAsync(url, new { id = 1 }, _ct)).Content.ReadFromJsonAsync<JsonObject>(_ct))!;
+
+        run["status"]!.GetValue<string>().Should().Be("Failed");
+        run["error"]!.GetValue<string>().Should().Be("The run failed");
+    }
+
+    [Fact]
+    public async Task OversizedWebhookBodyIsRefused()
+    {
+        var client = await factory.CreateAdminClientAsync();
+        var id = await CreateAsync(client, true, [Node("hook", "webhook")]);
+        var created = await client.PostAsync($"/api/workflows/{id}/webhooks/hook/token", null, _ct);
+        var url = (await created.Content.ReadFromJsonAsync<JsonObject>(_ct))!["url"]!.GetValue<string>();
+        var body = new StringContent('"' + new string('x', 26 * 1024 * 1024) + '"', System.Text.Encoding.UTF8, "application/json");
+
+        (await factory.CreateClient().PostAsync(url, body, _ct)).StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
+    }
+
+    [Fact]
     public async Task SavedWorkflowKeepsTheStoredWebhookTokenHash()
     {
         var client = await factory.CreateAdminClientAsync();

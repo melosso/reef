@@ -22,14 +22,17 @@ public sealed class WebhookUploads
     public static string CreateFolder() =>
         Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), TempPaths.WorkflowRoot, $"upload-{Guid.NewGuid():N}")).FullName;
 
-    public async Task<List<WorkflowFile>> SaveAsync(HttpRequest request, string folder, CancellationToken ct)
+    public static void LimitBody(HttpRequest request)
     {
         if (request.ContentLength > MaxBytes)
-            throw new BadHttpRequestException($"The upload is larger than {MaxBytes / 1024 / 1024} MB", StatusCodes.Status413PayloadTooLarge);
+            throw new BadHttpRequestException($"The request is larger than {MaxBytes / 1024 / 1024} MB", StatusCodes.Status413PayloadTooLarge);
         // Covers senders that leave the length out
         if (request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
             limit.MaxRequestBodySize = MaxBytes;
+    }
 
+    public async Task<List<WorkflowFile>> SaveAsync(HttpRequest request, string folder, CancellationToken ct)
+    {
         var files = new List<WorkflowFile>();
         if (!request.HasFormContentType)
         {

@@ -8,10 +8,15 @@ namespace Reef.Core.Security;
 /// </summary>
 public sealed class UserPasswordHasher(string encryptionKey)
 {
+    private const int MinLength = 8;
+
     private readonly byte[] _pepper = HKDF.DeriveKey(HashAlgorithmName.SHA256, Encoding.UTF8.GetBytes(encryptionKey), 32,
         info: "reef-user-password-pepper"u8.ToArray());
 
     private static readonly Lazy<string> NoAccountHash = new(() => BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString(), workFactor: 12));
+
+    public static string? Problem(string? password) =>
+        string.IsNullOrWhiteSpace(password) || password.Length < MinLength ? $"Password must be at least {MinLength} characters long." : null;
 
     public string HashPassword(string password) => BCrypt.Net.BCrypt.HashPassword(Pepper(password), workFactor: 12);
 

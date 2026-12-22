@@ -45,14 +45,18 @@ public sealed class ApiKeyValidator(DatabaseConfig config, TimeProvider time)
 
     public static bool CanWrite(string permissions) => HasPermission(permissions, "write");
 
-    public static bool IsMcpOnly(string permissions) => HasPermission(permissions, "mcp");
+    public static bool CanUseMcp(string permissions) => HasPermission(permissions, "mcp") || CanWriteMcp(permissions);
 
-    private static bool HasPermission(string permissions, string name)
+    // Grants the writing tools without the rest of the API
+    public static bool CanWriteMcp(string permissions) => HasPermission(permissions, "mcp", "write");
+
+    private static bool HasPermission(string permissions, string name, string? level = null)
     {
         try
         {
             using var json = JsonDocument.Parse(permissions);
-            return json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
+            return json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty(name, out var value)
+                && (level is null ? value.ValueKind == JsonValueKind.True : value.ValueKind == JsonValueKind.String && value.ValueEquals(level));
         }
         catch (JsonException)
         {

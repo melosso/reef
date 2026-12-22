@@ -14,6 +14,13 @@ namespace Reef.Core.Services;
 /// </summary>
 public class EmailApprovalService
 {
+    // Same rule as RoleCanApprove
+    internal const string OpenToRole = """
+        CASE WHEN TRIM(COALESCE(ApproverRoles, '')) = '' THEN 1
+             WHEN json_valid(ApproverRoles) THEN json_array_length(ApproverRoles) = 0 OR EXISTS (SELECT 1 FROM json_each(ApproverRoles) WHERE value = @role)
+             ELSE 0 END
+        """;
+
     private readonly string _connectionString;
     private readonly AuditService _auditService;
     private readonly EmailExportService _emailExportService;
@@ -353,15 +360,16 @@ public class EmailApprovalService
         int pageNumber = 1,
         int pageSize = 25,
         int? profileId = null,
-        string? status = null)
+        string? status = null,
+        string? role = null)
     {
         await using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
 
         try
         {
-            var whereClause = "WHERE Status IN ('Pending', 'Approved', 'Sent', 'Failed', 'Rejected')";
-            var parameters = new DynamicParameters();
+            var whereClause = $"WHERE Status IN ('Pending', 'Approved', 'Sent', 'Failed', 'Rejected') AND {OpenToRole}";
+            var parameters = new DynamicParameters(new { role });
 
             if (profileId.HasValue)
             {
@@ -430,7 +438,7 @@ public class EmailApprovalService
     /// <summary>
     /// Get pending approvals count (lightweight for badge display)
     /// </summary>
-    public async Task<int> GetPendingCountAsync()
+    public async Task<int> GetPendingCountAsync(string? role)
     {
         await using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
@@ -438,7 +446,7 @@ public class EmailApprovalService
         try
         {
             return await connection.ExecuteScalarAsync<int>(
-                "SELECT COUNT(*) FROM PendingEmailApprovals WHERE Status = 'Pending'");
+                $"SELECT COUNT(*) FROM PendingEmailApprovals WHERE Status = 'Pending' AND {OpenToRole}", new { role });
         }
         catch (Exception ex)
         {
@@ -589,8 +597,6 @@ public class EmailApprovalService
         var profileId = approval.ProfileId;
         try
         {
-            var roles = approval.ApproverRoles;
-
             // Get user role
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync();
@@ -603,29 +609,27 @@ public class EmailApprovalService
             if (string.IsNullOrEmpty(userRole))
                 return false;
 
-            // Parse approval roles from profile
-            var allowedRoles = new List<string>();
-            try
-            {
-                allowedRoles = JsonSerializer.Deserialize<List<string>>(string.IsNullOrWhiteSpace(roles) ? "[]" : roles) ?? new();
-            }
-            catch
-            {
-                Log.Warning("Failed to parse EmailApprovalRoles for profile {ProfileId}", profileId);
-                return false;
-            }
-
-            // If no roles specified or empty array, allow any user
-            if (allowedRoles.Count == 0)
-                return true;
-
-            Log.Debug("UserCanApproveAsync: AllowedRoles={Roles}, UserRole={Role}", string.Join(",", allowedRoles), userRole);
-            return allowedRoles.Contains(userRole);
+            return RoleCanApprove(approval, userRole);
         }
         catch (Exception ex)
         {
             Log.Error(ex, "Failed to check user approval permission for profile {ProfileId}, user {UserId}",
                 profileId, userId);
+            return false;
+        }
+    }
+
+    public static bool RoleCanApprove(PendingEmailApproval approval, string? role)
+    {
+        if (string.IsNullOrWhiteSpace(approval.ApproverRoles))
+            return true;
+        try
+        {
+            return JsonSerializer.Deserialize<List<string>>(approval.ApproverRoles) is not { Count: > 0 } roles || roles.Contains(role ?? "");
+        }
+        catch (JsonException)
+        {
+            Log.Warning("Failed to parse approver roles of approval {Guid}", approval.Guid);
             return false;
         }
     }

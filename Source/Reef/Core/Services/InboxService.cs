@@ -6,44 +6,44 @@ namespace Reef.Core.Services;
 
 public sealed class InboxService(DatabaseConfig config)
 {
-    private const string Counts = """
+    private const string Counts = $"""
         SELECT
-            (SELECT COUNT(*) FROM PendingEmailApprovals WHERE Status = 'Pending')
+            (SELECT COUNT(*) FROM PendingEmailApprovals WHERE Status = 'Pending' AND {EmailApprovalService.OpenToRole})
               + (SELECT COUNT(*) FROM WorkflowHolds WHERE Status = 'Pending') AS Pending,
-            (SELECT COUNT(*) FROM PendingEmailApprovals WHERE Status = 'Approved') AS Approved,
-            (SELECT COUNT(*) FROM PendingEmailApprovals WHERE Status IN ('Sent', 'Failed', 'Rejected', 'Skipped'))
+            (SELECT COUNT(*) FROM PendingEmailApprovals WHERE Status = 'Approved' AND {EmailApprovalService.OpenToRole}) AS Approved,
+            (SELECT COUNT(*) FROM PendingEmailApprovals WHERE Status IN ('Sent', 'Failed', 'Rejected', 'Skipped') AND {EmailApprovalService.OpenToRole})
               + (SELECT COUNT(*) FROM WorkflowHolds WHERE Status <> 'Pending') AS History
         """;
 
-    private const string Pending = """
-        SELECT Id, CreatedAt AS At, 'email' AS Kind FROM PendingEmailApprovals WHERE Status = 'Pending'
+    private const string Pending = $"""
+        SELECT Id, CreatedAt AS At, 'email' AS Kind FROM PendingEmailApprovals WHERE Status = 'Pending' AND {EmailApprovalService.OpenToRole}
         UNION ALL
         SELECT Id, CreatedAt, 'step' FROM WorkflowHolds WHERE Status = 'Pending'
         """;
 
-    private const string Approved = """
-        SELECT Id, COALESCE(ApprovedAt, CreatedAt) AS At, 'email' AS Kind FROM PendingEmailApprovals WHERE Status = 'Approved'
+    private const string Approved = $"""
+        SELECT Id, COALESCE(ApprovedAt, CreatedAt) AS At, 'email' AS Kind FROM PendingEmailApprovals WHERE Status = 'Approved' AND {EmailApprovalService.OpenToRole}
         """;
 
     // Separate status ranges let SQLite merge the existing indexes in date order
-    private const string History = """
-        SELECT Id, CreatedAt AS At, 'email' AS Kind FROM PendingEmailApprovals WHERE Status = 'Sent'
+    private const string History = $"""
+        SELECT Id, CreatedAt AS At, 'email' AS Kind FROM PendingEmailApprovals WHERE Status = 'Sent' AND {EmailApprovalService.OpenToRole}
         UNION ALL
-        SELECT Id, CreatedAt, 'email' FROM PendingEmailApprovals WHERE Status = 'Failed'
+        SELECT Id, CreatedAt, 'email' FROM PendingEmailApprovals WHERE Status = 'Failed' AND {EmailApprovalService.OpenToRole}
         UNION ALL
-        SELECT Id, CreatedAt, 'email' FROM PendingEmailApprovals WHERE Status = 'Rejected'
+        SELECT Id, CreatedAt, 'email' FROM PendingEmailApprovals WHERE Status = 'Rejected' AND {EmailApprovalService.OpenToRole}
         UNION ALL
-        SELECT Id, CreatedAt, 'email' FROM PendingEmailApprovals WHERE Status = 'Skipped'
+        SELECT Id, CreatedAt, 'email' FROM PendingEmailApprovals WHERE Status = 'Skipped' AND {EmailApprovalService.OpenToRole}
         UNION ALL
         SELECT Id, COALESCE(DecidedAt, CreatedAt), 'step' FROM WorkflowHolds WHERE Status <> 'Pending'
         """;
 
-    public async Task<InboxPage> ListAsync(string tab, int page, int pageSize, CancellationToken ct)
+    public async Task<InboxPage> ListAsync(string tab, int page, int pageSize, string? role, CancellationToken ct)
     {
         await using var db = new SqliteConnection(config.ConnectionString);
         await db.OpenAsync(ct);
         using var tx = db.BeginTransaction(deferred: true);
-        var counts = await db.QuerySingleAsync<InboxCounts>(new CommandDefinition(Counts, transaction: tx, cancellationToken: ct));
+        var counts = await db.QuerySingleAsync<InboxCounts>(new CommandDefinition(Counts, new { role }, transaction: tx, cancellationToken: ct));
         var (source, total) = tab switch
         {
             "history" => (History, counts.History),
@@ -75,7 +75,7 @@ public sealed class InboxService(DatabaseConfig config)
             LEFT JOIN Workflows w ON w.Id = e.WorkflowId
             ORDER BY p.At DESC, p.Id DESC, p.Kind
             """;
-        var data = await db.QueryAsync<InboxEntry>(new CommandDefinition(sql, new { pageSize, offset = (page - 1) * pageSize }, tx, cancellationToken: ct));
+        var data = await db.QueryAsync<InboxEntry>(new CommandDefinition(sql, new { role, pageSize, offset = (page - 1) * pageSize }, tx, cancellationToken: ct));
         tx.Commit();
         return new InboxPage(data, counts, page, pageSize, pages);
     }

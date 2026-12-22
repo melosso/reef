@@ -354,6 +354,9 @@ public partial class Program
 
         services.AddSingleton<Reef.Core.Nodes.NodeFieldIds>();
         services.AddSingleton<Reef.Core.Workflows.WorkflowStore>();
+        services.AddSingleton(new Reef.Core.Workflows.WorkflowTool("parse", "Format", "MARKITDOWN",
+            "MarkItDown unavailable on this host.", Reef.Core.Parsers.MarkItDownImportParser.ProbeAsync));
+        services.AddSingleton<Reef.Core.Workflows.WorkflowTools>();
         services.AddSingleton<Reef.Core.Workflows.WorkflowService>();
         services.AddSingleton<Reef.Core.Workflows.WorkflowIds>();
         services.AddSingleton<Reef.Core.Workflows.WorkflowSecrets>();

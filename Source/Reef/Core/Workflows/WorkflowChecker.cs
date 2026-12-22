@@ -31,7 +31,7 @@ public sealed class WorkflowChecker(DatabaseConfig config, WorkflowService workf
         foreach (var node in steps.Values)
             CheckSecrets(node, stored?.Nodes.FirstOrDefault(n => n.Id == node.Id && n.Type == node.Type));
 
-        errors.AddRange(WorkflowValidator.Validate(WorkflowNodeCatalog.Catalog, document));
+        errors.AddRange(await workflows.ValidateAsync(document, ct));
         return [.. errors.DistinctBy(e => (e.NodeId, e.Field, e.Field is null ? e.Message : null))];
 
         void Add(string nodeId, string key, string problem)

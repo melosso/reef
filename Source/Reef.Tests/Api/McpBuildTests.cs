@@ -102,17 +102,45 @@ public partial class McpBuildTests(ReefApiFactory factory)
         });
     }
 
-    private async Task WithClientAsync(HttpClient admin, Func<McpClient, Task> act)
+    [Fact]
+    public async Task ReadOnlyKeyCannotRunOrChangeWorkflows()
+    {
+        using var admin = await factory.CreateAdminClientAsync();
+        await WithClientAsync(admin, async mcp =>
+        {
+            await CallAsync(mcp, "list_workflows");
+            foreach (var tool in new[] { "run_workflow", "test_step", "update_workflow", "create_workflow_draft", "add_preference" })
+                (await ErrorAsync(mcp, tool)).Should().Contain("read-only");
+        }, """{"mcp":true}""");
+    }
+
+    [Theory]
+    [InlineData("""{"write":true,"mcp":true}""", System.Net.HttpStatusCode.OK)]
+    [InlineData(ApiKeyAuthenticationHandler.McpPermissions, System.Net.HttpStatusCode.Unauthorized)]
+    public async Task KeyReachesTheApiOnlyWithApiWriteAccess(string permissions, System.Net.HttpStatusCode api)
+    {
+        using var admin = await factory.CreateAdminClientAsync();
+        await WithClientAsync(admin, async mcp => (await ErrorAsync(mcp, "run_workflow", ("workflowId", "missing"))).Should().NotContain("read-only"), permissions, async key =>
+        {
+            using var client = factory.CreateClient();
+            client.DefaultRequestHeaders.Add(ApiKeyAuthenticationHandler.Header, key);
+            (await client.GetAsync("/api/workflows", _ct)).StatusCode.Should().Be(api);
+        });
+    }
+
+    private async Task WithClientAsync(HttpClient admin, Func<McpClient, Task> act, string permissions = ApiKeyAuthenticationHandler.McpPermissions, Func<string, Task>? withKey = null)
     {
         var initial = (await admin.GetFromJsonAsync<McpSettings>("/api/admin/mcp", _ct))!;
         (await admin.PutAsJsonAsync("/api/admin/mcp", initial with { Enabled = true, AllowDrafts = true, ShareNewWorkflows = false }, _ct)).EnsureSuccessStatusCode();
-        var key = (await (await admin.PostAsJsonAsync("/api/admin/api-keys", new { name = $"MCP {Guid.NewGuid():N}", permissions = ApiKeyAuthenticationHandler.McpPermissions }, _ct)).Content.ReadFromJsonAsync<JsonObject>(_ct))!;
+        var key = (await (await admin.PostAsJsonAsync("/api/admin/api-keys", new { name = $"MCP {Guid.NewGuid():N}", permissions }, _ct)).Content.ReadFromJsonAsync<JsonObject>(_ct))!;
         try
         {
             using var client = factory.CreateClient();
             client.DefaultRequestHeaders.Authorization = new("Bearer", key["apiKey"]!.GetValue<string>());
             await using var mcp = await McpClient.CreateAsync(new HttpClientTransport(new() { Endpoint = new Uri(client.BaseAddress!, "mcp"), TransportMode = HttpTransportMode.StreamableHttp }, client), cancellationToken: _ct);
             await act(mcp);
+            if (withKey is not null)
+                await withKey(key["apiKey"]!.GetValue<string>());
         }
         finally
         {

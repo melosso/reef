@@ -42,6 +42,7 @@ public static class WorkflowWebhooksEndpoints
         var (workflow, node, refused) = await AdmitAsync(token, services, ct);
         if (refused is not null)
             return refused;
+        WebhookUploads.LimitBody(request);
         if (services.GetRequiredService<WebhookUploads>().Accepts(request))
             return await RunUploadAsync(workflow!, node!, request, scopes, lifetime, ct);
 
@@ -78,7 +79,7 @@ public static class WorkflowWebhooksEndpoints
     {
         var run = await services.GetRequiredService<WorkflowEngine>().RunAsync(workflow.Id!.Value, node.Id, items, ct);
         Log.Information("Webhook started workflow {WorkflowId} run {RunId}", workflow.Id, run.Id);
-        return Results.Ok(new { executionId = services.GetRequiredService<PublicIdMap>().ToUlid("WorkflowExecutions", run.Id), status = run.Status, error = run.ErrorMessage });
+        return Results.Ok(new { executionId = services.GetRequiredService<PublicIdMap>().ToUlid("WorkflowExecutions", run.Id), status = run.Status, error = run.ErrorMessage is null ? null : "The run failed" });
     }
 
     private static async Task<IResult> RunUploadAsync(WorkflowDocument workflow, WorkflowNode node, HttpRequest request, IServiceScopeFactory scopes, IHostApplicationLifetime lifetime, CancellationToken ct)

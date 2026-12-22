@@ -13,6 +13,8 @@ namespace Reef.Api;
 /// </summary>
 public static class OidcEndpoints
 {
+    private const string StateCookie = "reef_oidc_state";
+
     public static void Map(WebApplication app)
     {
         var group = app.MapGroup("/api/auth/oidc");
@@ -51,6 +53,7 @@ public static class OidcEndpoints
         {
             var redirectUri = RedirectUri(context);
             var start = await OidcFlow.BeginAsync(settings, redirectUri, context.RequestAborted, rememberMe == true);
+            context.Response.Cookies.Append(StateCookie, start.State, StateCookieOptions(context));
             return Results.Redirect(start.AuthorizeUrl);
         }
         catch (Exception ex)
@@ -73,9 +76,14 @@ public static class OidcEndpoints
         [FromServices] UserPasswordHasher passwordHasher,
         [FromServices] JwtTokenService jwtService,
         [FromServices] AuditService auditService,
-        [FromServices] IHttpClientFactory httpClientFactory)
+        [FromServices] IHttpClientFactory httpClientFactory,
+        [FromServices] NotificationService notificationService,
+        [FromServices] LoginThrottle loginThrottle)
     {
-        var flow = OidcFlow.Claim(state);
+        // Another browser must not finish this sign-in
+        var ownState = context.Request.Cookies[StateCookie];
+        context.Response.Cookies.Delete(StateCookie, StateCookieOptions(context));
+        var flow = state == ownState ? OidcFlow.Claim(state) : null;
         if (flow == null) return Results.Redirect("/login?sso=" + OidcFlow.Failed);
 
         if (!string.IsNullOrEmpty(error) || string.IsNullOrEmpty(code))
@@ -110,12 +118,18 @@ public static class OidcEndpoints
         var (user, problem) = await ResolveAccountAsync(connection, passwordHasher, settings, identity);
         if (user == null) return Results.Redirect("/login?sso=" + problem);
 
+        if (user.MfaEnabled && !string.IsNullOrEmpty(user.MfaMethod))
+        {
+            var (sessionId, mfaProblem) = AuthEndpoints.StartMfa(user, context, flow.RememberMe, notificationService, loginThrottle);
+            return Results.Redirect(mfaProblem is null ? $"/login?mfa={sessionId}&method={user.MfaMethod}" : "/login?sso=" + OidcFlow.Failed);
+        }
+
         await AuthEndpoints.IssueToken(user, connection, jwtService, auditService, context, flow.RememberMe);
         return Results.Redirect("/workflows");
     }
 
     /// <summary>
-    /// Decide which Reef user an incoming SSO identity maps to: an existing link by subject,; then an auto-link by username or verified email, then optional first-time provisioning.
+    /// Decide which Reef user an incoming SSO identity maps to: an existing link by subject,; then an auto-link by verified email, then optional first-time provisioning.
     /// </summary>
     internal static async Task<(User? User, string Problem)> ResolveAccountAsync(
         SqliteConnection connection,
@@ -128,10 +142,11 @@ public static class OidcEndpoints
             new { identity.Subject });
 
         // Links by verified email. The username claim is editable at many providers.
+        // Admins assign usernames, users edit their own Email
         if (user == null && identity.EmailVerified && !string.IsNullOrEmpty(identity.Email))
         {
             user = await connection.QueryFirstOrDefaultAsync<User>(
-                "SELECT * FROM Users WHERE OidcSubject = '' AND LOWER(Email) = LOWER(@Email) AND IsDeleted = 0",
+                "SELECT * FROM Users WHERE OidcSubject = '' AND LOWER(Username) = LOWER(@Email) AND IsDeleted = 0",
                 new { identity.Email });
         }
 
@@ -194,6 +209,15 @@ public static class OidcEndpoints
 
         return candidate;
     }
+
+    private static CookieOptions StateCookieOptions(HttpContext context) => new()
+    {
+        HttpOnly = true,
+        Secure = context.Request.IsHttps,
+        SameSite = SameSiteMode.Lax,
+        MaxAge = OidcFlow.FlowLifetime,
+        Path = "/api/auth/oidc"
+    };
 
     private static string RedirectUri(HttpContext context) =>
         $"{context.Request.Scheme}://{context.Request.Host}/api/auth/oidc/callback";

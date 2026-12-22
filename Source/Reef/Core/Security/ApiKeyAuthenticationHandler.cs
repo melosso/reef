@@ -14,7 +14,7 @@ public sealed class ApiKeyAuthenticationHandler(
 {
     public const string SchemeName = "ApiKey";
     public const string Header = "X-Api-Key";
-    public const string McpPermissions = """{"mcp":true}""";
+    public const string McpPermissions = """{"mcp":"write"}""";
     private const string WriteClaim = "reef:write";
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -32,8 +32,9 @@ public sealed class ApiKeyAuthenticationHandler(
         if (key is null)
             return AuthenticateResult.Fail("Invalid API key");
 
-        var mcp = ApiKeyValidator.IsMcpOnly(key.Permissions);
-        if (mcp != mcpRequest)
+        var mcp = ApiKeyValidator.CanUseMcp(key.Permissions);
+        var write = ApiKeyValidator.CanWrite(key.Permissions);
+        if (mcpRequest ? !mcp : mcp && !write)
             return AuthenticateResult.Fail("Key scope does not match endpoint");
 
         // The User role keeps admin endpoints and privileged settings out of reach
@@ -42,13 +43,15 @@ public sealed class ApiKeyAuthenticationHandler(
             new Claim(ClaimTypes.Name, $"apikey:{key.Name}"),
             new Claim("reef:mcp", mcp ? "true" : "false"),
             new Claim(ClaimTypes.Role, "User"),
-            new Claim(WriteClaim, ApiKeyValidator.CanWrite(key.Permissions) ? "true" : "false")
+            new Claim(WriteClaim, write || mcpRequest && ApiKeyValidator.CanWriteMcp(key.Permissions) ? "true" : "false")
         ], SchemeName);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));
     }
 
+    public static bool MayWrite(ClaimsPrincipal? user) => user?.HasClaim(WriteClaim, "true") == true;
+
     public static bool MayCall(AuthorizationHandlerContext context) =>
         context.User.Identity?.AuthenticationType != SchemeName
-        || context.User.HasClaim(WriteClaim, "true")
+        || MayWrite(context.User)
         || context.Resource is HttpContext http && (HttpMethods.IsGet(http.Request.Method) || HttpMethods.IsHead(http.Request.Method));
 }

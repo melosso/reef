@@ -47,6 +47,54 @@ public class TwoFactorApiTests(ReefApiFactory factory)
         cookie.Expires.HasValue.Should().Be(rememberMe);
     }
 
+    private async Task<string> MfaSessionAsync(HttpClient browser, string username)
+    {
+        using var login = await browser.PostAsJsonAsync("/api/auth/login", new { username, password = Password }, _ct);
+        return (await login.Content.ReadFromJsonAsync<JsonObject>(_ct))!["mfaSessionId"]!.GetValue<string>();
+    }
+
+    [Fact]
+    public async Task WrongCodeKeepsTheSessionAndACodeWorksOnce()
+    {
+        var (_, username, secret) = await UserWithAuthenticatorAsync();
+        using var browser = factory.CreateClient();
+        var mfaSessionId = await MfaSessionAsync(browser, username);
+        var code = new Totp(Base32Encoding.ToBytes(secret)).ComputeTotp();
+
+        (await browser.PostAsJsonAsync("/api/auth/mfa", new { mfaSessionId, code = "WRONG1" }, _ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await browser.PostAsJsonAsync("/api/auth/mfa", new { mfaSessionId, code }, _ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await browser.PostAsJsonAsync("/api/auth/mfa", new { mfaSessionId, code }, _ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact(DisplayName = "Five wrong codes block the account even after a new password sign-in")]
+    public async Task WrongCodesAddUpAcrossSessions()
+    {
+        var (_, username, secret) = await UserWithAuthenticatorAsync();
+        using var browser = factory.CreateClient();
+        for (var i = 0; i < 5; i++)
+            (await browser.PostAsJsonAsync("/api/auth/mfa", new { mfaSessionId = await MfaSessionAsync(browser, username), code = "WRONG1" }, _ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        var code = new Totp(Base32Encoding.ToBytes(secret)).ComputeTotp();
+        (await browser.PostAsJsonAsync("/api/auth/mfa", new { mfaSessionId = await MfaSessionAsync(browser, username), code }, _ct)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+    }
+
+    [Fact]
+    public async Task EmailCodesAreLimitedPerAccount()
+    {
+        var (user, username, _) = await UserWithAuthenticatorAsync();
+        (await user.PostAsJsonAsync("/api/account/mfa/disable", new { password = Password }, _ct)).EnsureSuccessStatusCode();
+        await using (var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(factory.DataFolder, "Reef.db")}"))
+            await Dapper.SqlMapper.ExecuteAsync(db, "UPDATE Users SET MfaEnabled = 1, MfaMethod = 'email' WHERE Username = @username", new { username });
+        using var browser = factory.CreateClient();
+        var mfaSessionId = await MfaSessionAsync(browser, username);
+
+        for (var i = 0; i < 4; i++)
+            (await browser.PostAsJsonAsync("/api/auth/resend-otp", new { mfaSessionId }, _ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await browser.PostAsJsonAsync("/api/auth/resend-otp", new { mfaSessionId }, _ct)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        (await browser.PostAsJsonAsync("/api/auth/login", new { username, password = Password }, _ct)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+    }
+
     private async Task<bool> IsOnAsync(HttpClient user) =>
         (await user.GetFromJsonAsync<JsonObject>("/api/account/profile", _ct))!["mfaEnabled"]!.GetValue<bool>();
 

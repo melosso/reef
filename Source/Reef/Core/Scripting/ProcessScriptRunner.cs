@@ -202,7 +202,7 @@ public class ProcessScriptRunner : IScriptRunner
     public static bool IsReefSecret(string name) =>
         ReefSecrets.Contains(name, StringComparer.OrdinalIgnoreCase) || name.StartsWith("Reef__", StringComparison.OrdinalIgnoreCase);
 
-    private static void ApplyMinimalEnvironment(ProcessStartInfo psi, List<string>? envAllowlist)
+    internal static void ApplyMinimalEnvironment(ProcessStartInfo psi, List<string>? envAllowlist)
     {
         psi.EnvironmentVariables.Clear();
 

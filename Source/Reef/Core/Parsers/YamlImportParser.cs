@@ -52,6 +52,9 @@ public class YamlImportParser : IImportParser
         ParsedRow? structureErrorRow = null;
         try
         {
+            // Without aliases a document has fewer nodes than characters
+            var nodesLeft = yaml.Length + 1_000_000L;
+            CountNodes(parsed, ref nodesLeft);
             rows = NormaliseToRows(parsed, config.DataRootPath);
         }
         catch (Exception ex)
@@ -68,6 +71,19 @@ public class YamlImportParser : IImportParser
             lineNumber++;
             yield return new ParsedRow { LineNumber = lineNumber, Columns = row };
         }
+    }
+
+    private static void CountNodes(object? node, ref long left)
+    {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
+        if (--left < 0)
+            throw new InvalidOperationException("The aliases expand to too many values");
+        if (node is IDictionary<object, object> map)
+            foreach (var value in map.Values)
+                CountNodes(value, ref left);
+        else if (node is List<object> list)
+            foreach (var item in list)
+                CountNodes(item, ref left);
     }
 
     private static List<Dictionary<string, object?>> NormaliseToRows(object parsed, string? dataRootPath)

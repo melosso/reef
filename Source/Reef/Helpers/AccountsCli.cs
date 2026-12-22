@@ -106,14 +106,11 @@ public static class AccountsCli
         return 0;
     }
 
-    private static string? ValidatePassword(string password) =>
-        password.Length < 6 ? "Password must be at least 6 characters long." : null;
-
     private static async Task<int> SetPasswordAsync(SqliteConnection conn, string username, string password)
     {
         if (await FindAsync(conn, username) is not { } account) return 1;
 
-        if (ValidatePassword(password) is { } problem)
+        if (UserPasswordHasher.Problem(password) is { } problem)
         {
             Console.Error.WriteLine(problem);
             return 1;
@@ -139,7 +136,7 @@ public static class AccountsCli
             Console.Error.WriteLine("Username must be at least 3 characters long.");
             return 1;
         }
-        if (ValidatePassword(password) is { } problem)
+        if (UserPasswordHasher.Problem(password) is { } problem)
         {
             Console.Error.WriteLine(problem);
             return 1;

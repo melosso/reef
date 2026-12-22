@@ -197,6 +197,28 @@ public class PrivilegeBoundaryTests(ReefApiFactory factory)
         (await former.GetAsync("/api/admin/users", _ct)).IsSuccessStatusCode.Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData("/api/admin/danger/reset-database")]
+    [InlineData("/api/admin/danger/clear-all-executions")]
+    public async Task DangerousActionsNeedTheIssuedConfirmation(string path)
+    {
+        var admin = await factory.CreateAdminClientAsync();
+        (await admin.GetAsync("/api/admin/danger/confirmation-string", _ct)).EnsureSuccessStatusCode();
+
+        (await admin.PostAsJsonAsync(path, new { confirmationString = "made_up_words" }, _ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task ShortPasswordsAreRefused()
+    {
+        var admin = await factory.CreateAdminClientAsync();
+        var (user, id) = await CreateUserAsync();
+
+        (await admin.PostAsJsonAsync("/api/admin/users", new { username = $"user{Guid.NewGuid():N}"[..16], password = "Short-1", role = "User" }, _ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await admin.PutAsJsonAsync($"/api/admin/users/{id}", new { role = "User", isActive = true, password = "Short-1" }, _ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await user.PostAsJsonAsync("/api/auth/change-password", new { currentPassword = Password, newPassword = "Short-1" }, _ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
     [Fact]
     public async Task ChangingThePasswordSignsOutExistingTokens()
     {

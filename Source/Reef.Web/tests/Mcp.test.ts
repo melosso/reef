@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import McpTab from '../src/components/admin/McpTab.svelte';
 import ContextTab from '../src/components/admin/ContextTab.svelte';
+import McpClients from '../src/components/admin/McpClients.svelte';
 import McpSwitch from '../src/workflow/McpSwitch.svelte';
 import type { McpSettings } from '../src/models/McpSettings';
 
@@ -65,4 +66,25 @@ it('shares a workflow from the editor only while MCP is on', async () => {
   render(McpSwitch, { workflowId: 'orders' });
   await new Promise((r) => setTimeout(r, 20));
   expect(screen.queryByLabelText('Available in MCP')).toBeNull();
+});
+
+it.each([
+  [false, '{"mcp":true}'],
+  [true, '{"mcp":"write"}'],
+])('creates a client key with write access %s', async (write, permissions) => {
+  let sent = '';
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit = {}) => {
+    if (init.method !== 'POST') return Response.json([]);
+    sent = (JSON.parse(String(init.body)) as { permissions: string }).permissions;
+    return Response.json({ apiKey: 'rf_test' });
+  });
+  HTMLDialogElement.prototype.showModal ??= function () {
+    this.open = true;
+  };
+  render(McpClients);
+  await fireEvent.click(screen.getByRole('button', { name: 'New client' }));
+  await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Claude' } });
+  if (write) await fireEvent.click(screen.getByLabelText('Run and change workflows'));
+  await fireEvent.click(screen.getByRole('button', { name: 'Create key' }));
+  await waitFor(() => expect(sent).toBe(permissions));
 });

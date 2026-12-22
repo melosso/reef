@@ -21,7 +21,7 @@ public class OidcAccountLinkingTests : IAsyncLifetime
         await new OidcMigration(ConnectionString).ApplyAsync();
         await using var connection = new SqliteConnection(ConnectionString);
         await connection.ExecuteAsync(
-            "INSERT INTO Users (Username, PasswordHash, Role, IsActive, Email, CreatedAt, OidcSubject) VALUES ('alice', 'x', 'Admin', 1, 'alice@corp.example', @now, '')",
+            "INSERT INTO Users (Username, PasswordHash, Role, IsActive, Email, CreatedAt, OidcSubject) VALUES ('alice@corp.example', 'x', 'Admin', 1, NULL, @now, ''), ('mallory', 'x', 'User', 1, 'bob@corp.example', @now, '')",
             new { now = DateTime.UtcNow });
     }
 
@@ -41,13 +41,17 @@ public class OidcAccountLinkingTests : IAsyncLifetime
 
     [Fact]
     public async Task MatchingUsernameClaimDoesNotLinkAnAccount() =>
-        (await ResolveAsync(new OidcIdentity("subject-1", "alice", "", false))).Should().BeNull();
+        (await ResolveAsync(new OidcIdentity("subject-1", "alice@corp.example", "", false))).Should().BeNull();
 
     [Fact]
     public async Task UnverifiedEmailDoesNotLinkAnAccount() =>
         (await ResolveAsync(new OidcIdentity("subject-2", "someone", "alice@corp.example", false))).Should().BeNull();
 
     [Fact]
-    public async Task VerifiedEmailLinksTheAccount() =>
-        (await ResolveAsync(new OidcIdentity("subject-3", "someone", "alice@corp.example", true)))!.Username.Should().Be("alice");
+    public async Task VerifiedEmailLinksTheAccountWithThatUsername() =>
+        (await ResolveAsync(new OidcIdentity("subject-3", "someone", "Alice@corp.example", true)))!.Username.Should().Be("alice@corp.example");
+
+    [Fact]
+    public async Task EmailFromTheOwnProfileDoesNotLinkAnAccount() =>
+        (await ResolveAsync(new OidcIdentity("subject-4", "someone", "bob@corp.example", true))).Should().BeNull();
 }

@@ -279,6 +279,9 @@ public class AdminService
                 throw new InvalidOperationException("Role must be 'Admin' or 'User'");
             }
 
+            if (UserPasswordHasher.Problem(password) is { } problem)
+                throw new InvalidOperationException(problem);
+
             // Hash password
             var passwordHash = _userPasswordHasher.HashPassword(password);
 
@@ -354,6 +357,9 @@ public class AdminService
 
             if (!string.IsNullOrWhiteSpace(newPassword))
             {
+                if (UserPasswordHasher.Problem(newPassword) is { } problem)
+                    throw new InvalidOperationException(problem);
+
                 // Prevent reusing the same password
                 if (_userPasswordHasher.VerifyPassword(newPassword, user.PasswordHash))
                 {

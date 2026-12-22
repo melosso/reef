@@ -1,4 +1,6 @@
+using ModelContextProtocol;
 using ModelContextProtocol.AspNetCore;
+using ModelContextProtocol.Server;
 using Reef.Core.Mcp;
 using Reef.Core.Mcp.Models;
 using Reef.Core.PublicIds;
@@ -17,7 +19,11 @@ public static class McpEndpoints
         services.AddScoped<McpAccess>();
         services.AddMcpServer(McpSkillDiscovery.Configure)
             .WithHttpTransport(options => options.SessionMode = HttpServerSessionMode.Stateless)
-            .WithTools<McpWorkflowTools>().WithTools<McpBuildTools>().WithTools<McpExecutionTools>().WithTools<McpContextTools>().WithResources<McpContextTools>();
+            .WithTools<McpWorkflowTools>().WithTools<McpBuildTools>().WithTools<McpExecutionTools>().WithTools<McpContextTools>().WithResources<McpContextTools>()
+            .WithRequestFilters(filters => filters.AddCallToolFilter(next => (context, ct) =>
+                context.MatchedPrimitive is McpServerTool { ProtocolTool.Annotations.ReadOnlyHint: true } || ApiKeyAuthenticationHandler.MayWrite(context.User)
+                    ? next(context, ct)
+                    : throw new McpException("This key is read-only. Create an MCP client that can run and change workflows.")));
     }
 
     public static void Map(WebApplication app)
@@ -29,7 +35,7 @@ public static class McpEndpoints
         group.MapGet("/workflows", async (WorkflowService workflows, PublicIdMap ids, CancellationToken ct) =>
             (await workflows.ListAsync(ct)).Select(w => new { id = ids.ToUlid("Workflows", w.Id!.Value), w.Name }));
         group.MapGet("/clients", async (AdminService admin, PublicIdMap ids) => (await admin.GetApiKeysAsync())
-            .Where(k => ApiKeyValidator.IsMcpOnly(k.Permissions)).Select(k => new { id = ids.ToUlid("ApiKeys", k.Id), k.Name, k.LastUsedAt }));
+            .Where(k => ApiKeyValidator.CanUseMcp(k.Permissions)).Select(k => new { id = ids.ToUlid("ApiKeys", k.Id), k.Name, k.LastUsedAt }));
         group.MapGet("/preference-suggestions", McpPreferences.SuggestAsync);
         group.MapGet("/skill", () => Results.Text(McpSkills.BuiltIn, "text/markdown"));
         group.MapPut("/", Save);

@@ -11,6 +11,10 @@ services:
       - reef_db:/app/data
       - ./exports:/app/exports:z
     env_file: .env
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${REEF_MEMORY:-2g}
+    cpus: ${REEF_CPUS:-2}
     environment:
       - DATABASE_PATH=/app/data/Reef.db
 

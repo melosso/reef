@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Reef.Core.Formatters;
 using Reef.Core.Models;
 using Serilog;
 using Reef.Legacy.Models;
@@ -123,12 +124,12 @@ public class LocalFileImportTarget : IImportTarget
 
         // Write header row only for new files (not appending)
         if (!fileExists)
-            await writer.WriteLineAsync(string.Join(",", headers.Select(QuoteCsv)));
+            await writer.WriteLineAsync(string.Join(",", headers.Select(CsvFormatter.Text)));
 
         foreach (var row in rows)
         {
             ct.ThrowIfCancellationRequested();
-            var values = headers.Select(h => QuoteCsv(row.GetValueOrDefault(h)?.ToString() ?? ""));
+            var values = headers.Select(h => CsvFormatter.Cell(row.GetValueOrDefault(h)));
             await writer.WriteLineAsync(string.Join(",", values));
         }
 
@@ -193,13 +194,5 @@ public class LocalFileImportTarget : IImportTarget
             ".jsonl" => "JSONL",
             _ => "CSV"
         };
-    }
-
-    private static string QuoteCsv(string? value)
-    {
-        value ??= "";
-        if (value.Contains(',') || value.Contains('"') || value.Contains('\n') || value.Contains('\r'))
-            return '"' + value.Replace("\"", "\"\"") + '"';
-        return value;
     }
 }

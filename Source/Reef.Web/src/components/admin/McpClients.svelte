@@ -13,9 +13,10 @@
   let clients = $state<McpClient[]>([]);
   let dialog: HTMLDialogElement;
   let name = $state('');
+  let canWrite = $state(false);
   let created = $state('');
   let busy = $state(false);
-  const changes = unsavedChanges(() => name);
+  const changes = unsavedChanges(() => [name, canWrite]);
 
   async function load() {
     clients = await api.get<McpClient[]>('/api/admin/mcp/clients').catch((e) => {
@@ -30,6 +31,7 @@
 
   function open() {
     name = '';
+    canWrite = false;
     created = '';
     changes.markSaved();
     dialog.showModal();
@@ -43,7 +45,10 @@
     e.preventDefault();
     busy = true;
     try {
-      const key = await api.post<ApiKeyCreated>('/api/admin/api-keys', { name: name.trim(), permissions: '{"mcp":true}' });
+      const key = await api.post<ApiKeyCreated>('/api/admin/api-keys', {
+        name: name.trim(),
+        permissions: canWrite ? '{"mcp":"write"}' : '{"mcp":true}',
+      });
       created = key.apiKey;
       changes.markSaved();
       await load();
@@ -126,6 +131,7 @@
         <div class="field">
           <label for="m-name">Name</label><input id="m-name" bind:value={name} placeholder="Claude Code" autocomplete="off" />
         </div>
+        <label class="check"><input type="checkbox" role="switch" bind:checked={canWrite} />Run and change workflows</label>
       </div>
       <div class="dfoot">
         <button type="button" class="btn" onclick={cancel}>Cancel</button>

@@ -4,7 +4,6 @@ using Reef.Core.Nodes.Exceptions;
 using Reef.Core.Security;
 using Reef.Core.Services;
 using Reef.Core.Workflows;
-using Reef.Core.Workflows.Catalogs;
 using Reef.Core.Workflows.Engine;
 using Reef.Core.Workflows.Exceptions;
 using Reef.Core.Workflows.Models;
@@ -20,7 +19,7 @@ public static class WorkflowsEndpoints
         var group = app.MapGroup("/api/workflows").RequireAuthorization();
 
         group.MapGet("/", List);
-        group.MapGet("/catalog", () => Results.Ok(WorkflowNodeCatalog.Catalog));
+        group.MapGet("/catalog", async ([FromServices] WorkflowTools tools, CancellationToken ct) => Results.Ok(await tools.CatalogAsync(ct)));
         group.MapGet("/{id:ulid(Workflows)}", Get);
         group.MapPost("/", Create);
         group.MapPut("/{id:ulid(Workflows)}", Update);
@@ -106,7 +105,7 @@ public static class WorkflowsEndpoints
                 throw new InvalidOperationException("Workflow is required");
             var stored = await service.GetAsync(id, ct) ?? throw new KeyNotFoundException("Workflow not found");
             guard.Check(document, stored);
-            var draft = service.PrepareDraft(ids.ToInternal(document), stored, node);
+            var draft = await service.PrepareDraftAsync(ids.ToInternal(document), stored, node, ct);
             await audit.LogAsync("Workflow", id, "Step tested", context.User.Identity?.Name ?? "Unknown", (string?)null, context);
             return await tester.TestAsync(draft, node, request.Rows is { } rows ? JsonItems.From(rows) : new WorkflowItems(), ct);
         });

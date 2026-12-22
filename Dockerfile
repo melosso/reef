@@ -38,14 +38,23 @@ RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages \
     dotnet publish Reef.csproj -c Release -o /app/publish /p:UseAppHost=false /p:SkipWebBuild=true
 
 # Stage 2: Runtime
-FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine3.24 AS runtime
 WORKDIR /app
 
-# Install sqlite3 and curl for runtime healthchecks and basic tools
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    sqlite3 \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
+ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false
+
+# Use Alpine native libraries for Python on both image architectures
+RUN apk add --no-cache curl findutils gcompat icu-data-full icu-libs setpriv sqlite tzdata \
+        python3 py3-onnxruntime py3-pandas \
+    && apk add --no-cache --virtual .pip-tools py3-pip \
+    && python3 -m venv --system-site-packages --without-pip /opt/markitdown \
+    && /usr/bin/python3 -m pip --python /opt/markitdown install --no-cache-dir 'markitdown[all]==0.1.10' \
+    && apk del .pip-tools \
+    && ln -s /opt/markitdown/bin/markitdown /usr/local/bin/markitdown
+
+RUN printf '<!DOCTYPE html><html><body><h1>Reef</h1></body></html>' \
+    | setpriv --reuid="$APP_UID" --regid="$APP_UID" --init-groups env -i PATH="$PATH" markitdown \
+    | grep -Fx '# Reef'
 
 # Create directories used by the application
 RUN mkdir -p /app/exports /app/log /app/.core /app/data
@@ -61,7 +70,7 @@ COPY --from=build /app/publish .
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 # Ensure permissions
-RUN chmod -R 755 /app && chown -R app:app /app/exports /app/log /app/.core /app/data
+RUN chmod -R 755 /app && chmod 700 /app/.core && chown -R app:app /app/exports /app/log /app/.core /app/data
 
 # Healthcheck
 HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \

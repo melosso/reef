@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Reef.Core.Nodes;
 using Reef.Core.Nodes.Exceptions;
+using Reef.Core.Nodes.Models;
 using Reef.Core.Workflows.Catalogs;
 using Reef.Core.Workflows.Engine;
 using Reef.Core.Workflows.Exceptions;
@@ -8,7 +9,7 @@ using Reef.Core.Workflows.Models;
 
 namespace Reef.Core.Workflows;
 
-public class WorkflowService(WorkflowStore store, WorkflowSecrets secrets)
+public class WorkflowService(WorkflowStore store, WorkflowSecrets secrets, WorkflowTools tools)
 {
     public Task<List<WorkflowDocument>> ListAsync(CancellationToken ct = default) => store.ListAsync(ct);
 
@@ -16,11 +17,18 @@ public class WorkflowService(WorkflowStore store, WorkflowSecrets secrets)
 
     public Task<bool> DeleteAsync(int id, CancellationToken ct = default) => store.DeleteAsync(id, ct);
 
+    public async Task<List<NodeError>> ValidateAsync(WorkflowDocument document, CancellationToken ct)
+    {
+        var errors = WorkflowValidator.Validate(WorkflowNodeCatalog.Catalog, document);
+        errors.AddRange(await tools.CheckAsync(document, ct));
+        return errors;
+    }
+
     public async Task<WorkflowDocument> SaveAsync(int? id, WorkflowDocument document, int? userId, CancellationToken ct = default)
     {
         StepErrors.Upgrade(document.Nodes);
         FetchPagination.Upgrade(document.Nodes);
-        var errors = WorkflowValidator.Validate(WorkflowNodeCatalog.Catalog, document);
+        var errors = await ValidateAsync(document, ct);
         if (errors.Count > 0)
             throw new NodeValidationException(errors);
 
@@ -40,12 +48,12 @@ public class WorkflowService(WorkflowStore store, WorkflowSecrets secrets)
     }
 
     // Only errors on the tested step block a draft, other steps may be unfinished
-    public WorkflowDocument PrepareDraft(WorkflowDocument document, WorkflowDocument stored, string nodeId)
+    public async Task<WorkflowDocument> PrepareDraftAsync(WorkflowDocument document, WorkflowDocument stored, string nodeId, CancellationToken ct)
     {
         document.Id = stored.Id;
         StepErrors.Upgrade(document.Nodes);
         FetchPagination.Upgrade(document.Nodes);
-        var errors = WorkflowValidator.Validate(WorkflowNodeCatalog.Catalog, document).Where(e => e.NodeId == nodeId).ToList();
+        var errors = (await ValidateAsync(document, ct)).Where(e => e.NodeId == nodeId).ToList();
         if (errors.Count > 0)
             throw new NodeValidationException(errors);
         secrets.Protect(document, stored);
@@ -62,6 +70,8 @@ public class WorkflowService(WorkflowStore store, WorkflowSecrets secrets)
             return null;
         if (version.HasValue && version != document.Version)
             throw new WorkflowConflictException();
+        if (active && await tools.CheckAsync(document, ct) is { Count: > 0 } errors)
+            throw new NodeValidationException(errors);
         document.Active = active;
         return (await store.WriteAsync(id, document, null, ct, validateReferences: active)).Version;
     }

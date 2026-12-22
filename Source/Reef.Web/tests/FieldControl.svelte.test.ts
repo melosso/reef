@@ -52,3 +52,23 @@ it('adds the input columns that have no mapping yet', async () => {
   ]);
   expect(screen.queryByRole('button', { name: 'Add input columns' })).toBeNull();
 });
+
+it('keeps unavailable formats visible and lets users replace a saved selection', async () => {
+  const config = open(
+    {
+      key: 'Format',
+      label: 'Format',
+      kind: 'select',
+      options: [
+        { value: 'CSV', label: 'CSV' },
+        { value: 'MARKITDOWN', label: 'MarkItDown', disabledReason: 'MarkItDown unavailable on this host.' },
+      ],
+    },
+    { Format: 'MARKITDOWN' },
+  );
+  const format = screen.getByRole<HTMLSelectElement>('combobox');
+  expect(format.value).toBe('MARKITDOWN');
+  expect(screen.getByRole<HTMLOptionElement>('option', { name: 'MarkItDown' }).disabled).toBe(true);
+  await fireEvent.change(format, { target: { value: 'CSV' } });
+  expect(config.Format).toBe('CSV');
+});

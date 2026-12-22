@@ -13,6 +13,8 @@ public class EncryptionService
 {
     internal const string EncryptedHeader = "PWENC:";
     internal const string PrivateKeyFileName = "recovery.baklz4";
+    // Absent in files from versions without HKDF
+    private const string DerivedKeyHeader = "HKDF:";
     private const string PublicKeyFileName = "snapshot_blob.bin";
     private readonly string _certsPath;
     private string _currentPublicKeyPem = string.Empty;
@@ -39,7 +41,22 @@ public class EncryptionService
 
         _encryptionKey = EncryptionKeyLoader.Key;
 
+        LimitToOwner(_certsPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         InitializeKeyPair();
+        LimitToOwner(Path.Combine(_certsPath, PrivateKeyFileName), UnixFileMode.UserRead | UnixFileMode.UserWrite);
+    }
+
+    private static void LimitToOwner(string path, UnixFileMode mode)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        try
+        {
+            File.SetUnixFileMode(path, mode);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning("Cannot limit access to {Path}: {Error}", path, ex.Message);
+        }
     }
 
     /// <summary>
@@ -156,7 +173,7 @@ public class EncryptionService
             var publicKeyPem = ExportPublicKeyPem(rsa);
 
             // Save private key (encrypted with master encryption key)
-            File.WriteAllText(privateKeyPath, EncryptPrivateKey(privateKeyPem));
+            File.WriteAllText(privateKeyPath, EncryptPrivateKey(privateKeyPem, _encryptionKey));
             Log.Debug("Private key saved to: {PrivateKeyPath}", privateKeyPath);
 
             // Save public key
@@ -191,6 +208,8 @@ public class EncryptionService
                 rsa.ImportFromPem(privateKeyPem);
                 var derivedPublicKeyPem = ExportPublicKeyPem(rsa);
                 _currentPublicKeyPem = derivedPublicKeyPem;
+                if (!encrypted.StartsWith(DerivedKeyHeader, StringComparison.Ordinal))
+                    UpgradePrivateKey(privateKeyPath, privateKeyPem);
 
                 // Also save/update public key file
                 File.WriteAllText(publicKeyPath, derivedPublicKeyPem);
@@ -204,6 +223,22 @@ public class EncryptionService
                     "Failed to decrypt private key. If you changed REEF_ENCRYPTION_KEY, " +
                     "you must delete the .core folder to regenerate keys.", ex);
             }
+        }
+    }
+
+    private void UpgradePrivateKey(string path, string pem)
+    {
+        var upgraded = path + ".tmp";
+        try
+        {
+            File.WriteAllText(upgraded, EncryptPrivateKey(pem, _encryptionKey));
+            // An interrupted write never damages the only key
+            File.Move(upgraded, path, overwrite: true);
+            Log.Information("Upgraded the protection of {Path}. Older Reef versions cannot open it", path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning("Cannot upgrade {Path}, the older format stays in use: {Error}", path, ex.Message);
         }
     }
 
@@ -303,10 +338,10 @@ public class EncryptionService
     /// <summary>
     /// Encrypt private key using master encryption key
     /// </summary>
-    private string EncryptPrivateKey(string pem)
+    internal static string EncryptPrivateKey(string pem, string encryptionKey)
     {
         using var aes = Aes.Create();
-        aes.Key = Encoding.UTF8.GetBytes(_encryptionKey.PadRight(32).Substring(0, 32));
+        aes.Key = DeriveKey(encryptionKey);
         aes.GenerateIV();
         var iv = aes.IV;
         using var ms = new MemoryStream();
@@ -315,23 +350,27 @@ public class EncryptionService
         var bytes = Encoding.UTF8.GetBytes(pem);
         cs.Write(bytes, 0, bytes.Length);
         cs.FlushFinalBlock();
-        return Convert.ToBase64String(ms.ToArray());
+        return DerivedKeyHeader + Convert.ToBase64String(ms.ToArray());
     }
 
     /// <summary>
     /// Decrypt private key using master encryption key
     /// </summary>
-    private static string DecryptPrivateKey(string encrypted, string encryptionKey)
+    internal static string DecryptPrivateKey(string encrypted, string encryptionKey)
     {
-        var bytes = Convert.FromBase64String(encrypted);
+        var derived = encrypted.StartsWith(DerivedKeyHeader, StringComparison.Ordinal);
+        var bytes = Convert.FromBase64String(derived ? encrypted[DerivedKeyHeader.Length..] : encrypted);
         using var ms = new MemoryStream(bytes);
         var iv = new byte[16];
         ms.Read(iv, 0, 16);
         using var aes = Aes.Create();
-        aes.Key = Encoding.UTF8.GetBytes(encryptionKey.PadRight(32).Substring(0, 32));
+        aes.Key = derived ? DeriveKey(encryptionKey) : Encoding.UTF8.GetBytes(encryptionKey.PadRight(32).Substring(0, 32));
         aes.IV = iv;
         using var cs = new CryptoStream(ms, aes.CreateDecryptor(), CryptoStreamMode.Read);
         using var sr = new StreamReader(cs);
         return sr.ReadToEnd();
     }
+
+    private static byte[] DeriveKey(string encryptionKey) =>
+        HKDF.DeriveKey(HashAlgorithmName.SHA256, Encoding.UTF8.GetBytes(encryptionKey), 32, info: "reef-private-key"u8.ToArray());
 }

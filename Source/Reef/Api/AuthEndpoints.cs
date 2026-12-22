@@ -16,16 +16,12 @@ namespace Reef.Api;
 
 public static class AuthEndpoints
 {
-    private const int MaxMfaAttempts = 5;
-    private const int MfaLockoutMinutes = 15;
+    private const string MfaScope = "mfa";
+    private const string OtpScope = "otp";
     private const int OtpLength = 6;
     private const int BackupCodeLength = 8;
 
     private static readonly ConcurrentDictionary<string, MfaPendingSession> _mfaSessions = new();
-    private static readonly ConcurrentDictionary<string, MfaAttemptTracker> _mfaAttempts = new();
-
-    private static readonly TimeSpan _cleanupInterval = TimeSpan.FromMinutes(1);
-    private static long _lastCleanupTicks = DateTime.UtcNow.Ticks;
 
     private static string GetClientFingerprint(HttpContext context)
     {
@@ -96,73 +92,6 @@ public static class AuthEndpoints
         RandomNumberGenerator.Fill(bytes);
         var num = BitConverter.ToUInt32(bytes);
         return (num % 900_000 + 100_000).ToString();
-    }
-
-    private static void CleanupExpiredSessions()
-    {
-        var now = DateTime.UtcNow;
-        var lastTicks = Interlocked.Read(ref _lastCleanupTicks);
-        if (now.Ticks - lastTicks < _cleanupInterval.Ticks) return;
-
-        // Only one thread runs cleanup per interval, if CAS fails, another thread won
-        if (Interlocked.CompareExchange(ref _lastCleanupTicks, now.Ticks, lastTicks) != lastTicks) return;
-
-        var expiredSessions = _mfaSessions
-            .Where(kvp => kvp.Value.Expires < now)
-            .Select(kvp => kvp.Key)
-            .ToList();
-
-        foreach (var key in expiredSessions)
-        {
-            _mfaSessions.TryRemove(key, out _);
-            _mfaAttempts.TryRemove(key, out _);
-        }
-
-        var expiredAttempts = _mfaAttempts
-            .Where(kvp => kvp.Value.FirstAttempt.AddMinutes(MfaLockoutMinutes) < now)
-            .Select(kvp => kvp.Key)
-            .ToList();
-
-        foreach (var key in expiredAttempts)
-        {
-            _mfaAttempts.TryRemove(key, out _);
-        }
-
-        if (expiredSessions.Count > 0 || expiredAttempts.Count > 0)
-        {
-            Log.Debug("MFA cleanup: removed {SessionCount} sessions and {AttemptCount} attempt trackers",
-                expiredSessions.Count, expiredAttempts.Count);
-        }
-    }
-
-    private static bool CheckRateLimit(string sessionId, string code)
-    {
-        CleanupExpiredSessions();
-
-        var now = DateTime.UtcNow;
-
-        var result = _mfaAttempts.AddOrUpdate(
-            sessionId,
-            _ => new MfaAttemptTracker(1, now, [code]),
-            (_, existing) =>
-            {
-                // Reset tracker if the lockout window has expired
-                if (existing.FirstAttempt.AddMinutes(MfaLockoutMinutes) <= now)
-                    return new MfaAttemptTracker(1, now, [code]);
-
-                return new MfaAttemptTracker(
-                    existing.Count + 1,
-                    existing.FirstAttempt,
-                    new HashSet<string>(existing.AttemptedCodes) { code });
-            });
-
-        if (result.Count > MaxMfaAttempts)
-        {
-            Log.Warning("MFA rate limit exceeded for session {SessionId}", sessionId);
-            return false;
-        }
-
-        return true;
     }
 
     private static bool TimingSafeEquals(ReadOnlySpan<char> a, ReadOnlySpan<char> b)
@@ -259,33 +188,8 @@ public static class AuthEndpoints
             }
             if (user.MfaEnabled && !string.IsNullOrEmpty(user.MfaMethod))
             {
-                // Clean up any expired sessions for this user
-                foreach (var kvp in _mfaSessions.Where(s => s.Value.Username == user.Username || s.Value.Expires < DateTime.UtcNow).ToList())
-                    _mfaSessions.TryRemove(kvp.Key, out _);
-
-                var sessionId = Guid.NewGuid().ToString("N");
-                var expiry = DateTime.UtcNow.AddMinutes(5);
-                var fingerprint = GetClientFingerprint(httpContext);
-
-                string? emailOtp = null;
-                if (user.MfaMethod == "email")
-                {
-                    if (string.IsNullOrWhiteSpace(user.Email))
-                        return Results.Json(new { message = "Email MFA is configured but no email address is set. Contact your administrator." }, statusCode: 400);
-
-                    // Generate and send a cryptographically secure 6-digit OTP
-                    emailOtp = GenerateSecureOtp();
-                    _ = Task.Run(async () =>
-                    {
-                        try { await notificationService.SendMfaOtpEmailAsync(user.Email, emailOtp); }
-                        catch (Exception ex) { Log.Warning("Failed to send MFA OTP email to {Email}: {Error}", user.Email, ex.Message); }
-                    });
-                }
-
-                _mfaSessions[sessionId] = new MfaPendingSession(user.Username, expiry, user.MfaMethod, emailOtp, fingerprint, request.RememberMe);
-
-                Log.Information("MFA challenge issued for user {Username} (method: {Method})", user.Username, user.MfaMethod);
-                return Results.Ok(new
+                var (sessionId, problem) = StartMfa(user, httpContext, request.RememberMe, notificationService, loginThrottle);
+                return problem ?? Results.Ok(new
                 {
                     mfaRequired = true,
                     mfaMethod = user.MfaMethod,
@@ -302,6 +206,39 @@ public static class AuthEndpoints
         }
     }
 
+    internal static (string? SessionId, IResult? Problem) StartMfa(User user, HttpContext httpContext, bool rememberMe, NotificationService notificationService, LoginThrottle loginThrottle)
+    {
+        // Clean up any expired sessions for this user
+        foreach (var kvp in _mfaSessions.Where(s => s.Value.Username == user.Username || s.Value.Expires < DateTime.UtcNow).ToList())
+            _mfaSessions.TryRemove(kvp.Key, out _);
+
+        string? emailOtp = null;
+        if (user.MfaMethod == "email")
+        {
+            if (string.IsNullOrWhiteSpace(user.Email))
+                return (null, Results.Json(new { message = "Email MFA is configured but no email address is set. Contact your administrator." }, statusCode: 400));
+            if (loginThrottle.IsLocked(OtpScope, user.Username))
+                return (null, TooManyCodes());
+
+            // Generate and send a cryptographically secure 6-digit OTP
+            loginThrottle.RecordFailure(OtpScope, user.Username);
+            emailOtp = GenerateSecureOtp();
+            _ = Task.Run(async () =>
+            {
+                try { await notificationService.SendMfaOtpEmailAsync(user.Email, emailOtp); }
+                catch (Exception ex) { Log.Warning("Failed to send MFA OTP email to {Email}: {Error}", user.Email, ex.Message); }
+            });
+        }
+
+        var sessionId = Guid.NewGuid().ToString("N");
+        _mfaSessions[sessionId] = new MfaPendingSession(user.Username, DateTime.UtcNow.AddMinutes(5), user.MfaMethod!, emailOtp, GetClientFingerprint(httpContext), rememberMe);
+        Log.Information("MFA challenge issued for user {Username} (method: {Method})", user.Username, user.MfaMethod);
+        return (sessionId, null);
+    }
+
+    private static IResult TooManyCodes() =>
+        Results.Json(new { message = $"Too many codes requested. Try again in {LoginThrottle.Lockout.TotalMinutes} minutes." }, statusCode: 429);
+
     /// <summary>
     /// Second factor verification. Accepts the mfaSessionId from the login response + the OTP/TOTP code. POST /api/auth/mfa
     /// </summary>
@@ -311,6 +248,7 @@ public static class AuthEndpoints
         [FromServices] JwtTokenService jwtService,
         [FromServices] AuditService auditService,
         [FromServices] EncryptionService encryptionService,
+        [FromServices] LoginThrottle loginThrottle,
         HttpContext httpContext)
     {
         var clientFingerprint = GetClientFingerprint(httpContext);
@@ -321,7 +259,6 @@ public static class AuthEndpoints
         if (session.Expires < DateTime.UtcNow)
         {
             _mfaSessions.TryRemove(request.MfaSessionId, out _);
-            _mfaAttempts.TryRemove(request.MfaSessionId, out _);
             return Results.Json(new { message = "The code has expired. Please sign in again." }, statusCode: 401);
         }
 
@@ -330,15 +267,13 @@ public static class AuthEndpoints
             Log.Warning("MFA session fingerprint mismatch for user {Username}. Original: {OriginalIP}, Current: {CurrentIP}",
                 session.Username, session.ClientFingerprint, clientFingerprint);
             _mfaSessions.TryRemove(request.MfaSessionId, out _);
-            _mfaAttempts.TryRemove(request.MfaSessionId, out _);
             return Results.Json(new { message = "Session validation failed. Please sign in again." }, statusCode: 401);
         }
 
-        if (!CheckRateLimit(request.MfaSessionId, request.Code))
+        if (loginThrottle.IsLocked(MfaScope, session.Username))
         {
             _mfaSessions.TryRemove(request.MfaSessionId, out _);
-            _mfaAttempts.TryRemove(request.MfaSessionId, out _);
-            return Results.Json(new { message = $"Too many failed attempts. Please wait {MfaLockoutMinutes} minutes before trying again." }, statusCode: 429);
+            return Results.Json(new { message = $"Too many failed attempts. Please wait {LoginThrottle.Lockout.TotalMinutes} minutes before trying again." }, statusCode: 429);
         }
 
         // Validate code length
@@ -348,9 +283,8 @@ public static class AuthEndpoints
             return Results.Json(new { message = "Invalid code format. Please enter a 6-digit code." }, statusCode: 401);
         }
 
-        // Consume the session immediately to prevent replay attacks
-        _mfaSessions.TryRemove(request.MfaSessionId, out _);
-        _mfaAttempts.TryRemove(request.MfaSessionId, out _);
+        // Counts before the check so parallel guesses stay limited
+        loginThrottle.RecordFailure(MfaScope, session.Username);
 
         await using var connection = new SqliteConnection(dbConfig.ConnectionString);
         await connection.OpenAsync();
@@ -383,6 +317,12 @@ public static class AuthEndpoints
             return Results.Json(new { message = "Invalid code. Please try again." }, statusCode: 401);
         }
 
+        // Each session signs in once
+        if (!_mfaSessions.TryRemove(request.MfaSessionId, out _))
+            return Results.Json(new { message = "Invalid or expired session. Please sign in again." }, statusCode: 401);
+
+        loginThrottle.RecordSuccess(MfaScope, session.Username);
+        loginThrottle.RecordSuccess(OtpScope, session.Username);
         return await IssueToken(user, connection, jwtService, auditService, httpContext, session.RememberMe);
     }
 
@@ -598,9 +538,9 @@ public static class AuthEndpoints
             }
 
             // Validate new password
-            if (string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 6)
+            if (UserPasswordHasher.Problem(request.NewPassword) is { } problem)
             {
-                return Results.Json(new { success = false, message = "New password must be at least 6 characters long" }, statusCode: 400);
+                return Results.Json(new { success = false, message = problem }, statusCode: 400);
             }
 
             // Hash new password
@@ -659,6 +599,7 @@ public static class AuthEndpoints
         [FromBody] ResendOtpRequest request,
         [FromServices] DatabaseConfig dbConfig,
         [FromServices] NotificationService notificationService,
+        [FromServices] LoginThrottle loginThrottle,
         HttpContext httpContext)
     {
         var clientFingerprint = GetClientFingerprint(httpContext);
@@ -669,7 +610,6 @@ public static class AuthEndpoints
         if (session.Expires < DateTime.UtcNow)
         {
             _mfaSessions.TryRemove(request.MfaSessionId, out _);
-            _mfaAttempts.TryRemove(request.MfaSessionId, out _);
             return Results.Json(new { message = "The session has expired. Please sign in again." }, statusCode: 401);
         }
 
@@ -677,7 +617,6 @@ public static class AuthEndpoints
         {
             Log.Warning("MFA session fingerprint mismatch on resend for user {Username}", session.Username);
             _mfaSessions.TryRemove(request.MfaSessionId, out _);
-            _mfaAttempts.TryRemove(request.MfaSessionId, out _);
             return Results.Json(new { message = "Session validation failed. Please sign in again." }, statusCode: 401);
         }
 
@@ -699,6 +638,10 @@ public static class AuthEndpoints
         if (string.IsNullOrWhiteSpace(user.Email))
             return Results.Json(new { message = "No email address configured. Contact your administrator." }, statusCode: 400);
 
+        if (loginThrottle.IsLocked(OtpScope, user.Username))
+            return TooManyCodes();
+        loginThrottle.RecordFailure(OtpScope, user.Username);
+
         // Generate new OTP and update session
         var newOtp = GenerateSecureOtp();
         var newExpiry = DateTime.UtcNow.AddMinutes(5);
@@ -710,9 +653,6 @@ public static class AuthEndpoints
             Expires = newExpiry,
             ClientFingerprint = newFingerprint
         };
-
-        // Clear previous attempts on resend
-        _mfaAttempts.TryRemove(request.MfaSessionId, out _);
 
         _ = Task.Run(async () => await notificationService.SendMfaOtpEmailAsync(user.Email, newOtp));
 

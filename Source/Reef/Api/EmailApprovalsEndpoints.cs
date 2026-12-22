@@ -33,6 +33,7 @@ public static class EmailApprovalsEndpoints
     /// GET /api/email-approvals - Get paginated pending approvals
     /// </summary>
     private static async Task<IResult> GetPendingApprovals(
+        HttpContext context,
         [FromServices] EmailApprovalService service,
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 25,
@@ -44,7 +45,7 @@ public static class EmailApprovalsEndpoints
             if (pageNumber < 1) pageNumber = 1;
             if (pageSize < 1 || pageSize > 100) pageSize = 25;
 
-            var (approvals, totalCount) = await service.GetPendingApprovalsAsync(pageNumber, pageSize, profileId, status);
+            var (approvals, totalCount) = await service.GetPendingApprovalsAsync(pageNumber, pageSize, profileId, status, RoleOf(context));
 
             var totalPages = (totalCount + pageSize - 1) / pageSize;
 
@@ -71,11 +72,12 @@ public static class EmailApprovalsEndpoints
     /// GET /api/email-approvals/count - Get pending approvals count (lightweight endpoint for badges)
     /// </summary>
     private static async Task<IResult> GetPendingCount(
+        HttpContext context,
         [FromServices] EmailApprovalService service)
     {
         try
         {
-            var count = await service.GetPendingCountAsync();
+            var count = await service.GetPendingCountAsync(RoleOf(context));
             return Results.Ok(new { count });
         }
         catch (Exception ex)
@@ -90,12 +92,17 @@ public static class EmailApprovalsEndpoints
     /// </summary>
     private static async Task<IResult> GetApprovalByGuid(
         string guid,
+        HttpContext context,
         [FromServices] EmailApprovalService service)
     {
         try
         {
             var approval = await service.GetApprovalByGuidAsync(guid);
-            return approval != null ? Results.Ok(approval) : Results.NotFound(new { message = "Approval not found" });
+            if (approval == null)
+                return Results.NotFound(new { message = "Approval not found" });
+            if (!EmailApprovalService.RoleCanApprove(approval, RoleOf(context)))
+                return Results.Forbid();
+            return Results.Ok(approval);
         }
         catch (Exception ex)
         {
@@ -128,6 +135,7 @@ public static class EmailApprovalsEndpoints
     /// </summary>
     private static async Task<IResult> PreviewApprovedEmail(
         string guid,
+        HttpContext context,
         [FromServices] EmailApprovalService service)
     {
         try
@@ -135,6 +143,9 @@ public static class EmailApprovalsEndpoints
             var approval = await service.GetApprovalByGuidAsync(guid);
             if (approval == null)
                 return Results.NotFound(new { message = "Approval not found" });
+
+            if (!EmailApprovalService.RoleCanApprove(approval, RoleOf(context)))
+                return Results.Forbid();
 
             return Results.Ok(new
             {
@@ -288,6 +299,9 @@ public static class EmailApprovalsEndpoints
             if (approval == null)
                 return Results.NotFound(new { message = "Approval not found" });
 
+            if (!await service.UserCanApproveAsync(approval, userId))
+                return Results.Forbid();
+
             if (approval.Status != "Approved")
                 return Results.BadRequest(new { message = "Email must be in 'Approved' status to send" });
 
@@ -329,6 +343,9 @@ public static class EmailApprovalsEndpoints
             if (approval == null)
                 return Results.NotFound(new { message = "Approval not found" });
 
+            if (!await service.UserCanApproveAsync(approval, userId))
+                return Results.Forbid();
+
             // In a real implementation, you would implement a soft-delete method
             // For now, this is a placeholder
             // Typically would mark as archived rather than hard delete
@@ -343,6 +360,8 @@ public static class EmailApprovalsEndpoints
             return Results.Problem("Error deleting approval");
         }
     }
+
+    private static string? RoleOf(HttpContext context) => context.User.FindFirstValue(ClaimTypes.Role);
 
     /// <summary>
     /// Extract user ID from JWT token in HttpContext; returns 0 if not found or invalid

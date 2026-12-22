@@ -36,6 +36,8 @@ Set `CORS_ORIGIN` to the public URL, like `https://reef.example.com`. If the URL
 
 Expose only HTTPS at the public proxy and keep Reef’s HTTP port private. Set `KNOWN_PROXIES` or `KNOWN_NETWORKS` to trust the proxy. Have it overwrite `X-Forwarded-Proto` with the original scheme and `X-Forwarded-For` with the client address.
 
+Five failed sign-ins block an account for 15 minutes on the client address they came from. If Reef does not trust the proxy, every client shares the proxy address, and failed attempts by one visitor block that account for everyone.
+
 Reef sends a 30-day HSTS policy for the current host over HTTPS outside Development. Loopback hosts are excluded. Set `HSTS_ENABLED=false` when the proxy sends HSTS. Browsers retain an existing policy until it expires.
 
 ## Browser sessions

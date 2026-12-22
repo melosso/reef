@@ -65,6 +65,7 @@ public static class OidcFlow
         if (string.IsNullOrEmpty(document.AuthorizationEndpoint))
             throw new InvalidConfigurationException("The provider's discovery document declares no authorization endpoint.");
 
+        Prune(DateTime.UtcNow);
         var state = NewShortId(32);
         var nonce = NewShortId(32);
         var verifier = NewShortId(64);

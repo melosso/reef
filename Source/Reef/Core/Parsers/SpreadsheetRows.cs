@@ -39,7 +39,7 @@ internal sealed class SpreadsheetRows(ImportFormatConfig config)
     {
         if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
             return raw;
-        if (cell.StyleIndex is { } style && dates.Contains(style.Value) && number + offset is >= 0 and < 2958466)
+        if (isDate && number + offset is >= 0 and < 2958466)
             return number < 1 ? TimeOnly.FromTimeSpan(TimeSpan.FromDays(number)).ToString("HH:mm:ss", CultureInfo.InvariantCulture) : DateTime.FromOADate(number + offset);
         return long.TryParse(raw, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var whole) ? whole
             : decimal.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var exact) ? exact

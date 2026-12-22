@@ -23,6 +23,17 @@ public class XmlImportParserTests
     }
 
     [Fact]
+    public async Task ParseAsync_EntityExpansionBomb_ReportsAnError()
+    {
+        var xml = "<!DOCTYPE r [<!ENTITY a '" + new string('x', 1000) + "'><!ENTITY b '" + string.Concat(Enumerable.Repeat("&a;", 100)) + "'><!ENTITY c '"
+            + string.Concat(Enumerable.Repeat("&b;", 50)) + "'>]><r><i><v>&c;</v></i></r>";
+
+        var rows = await CollectAsync(_parser.ParseAsync(ToStream(xml), DefaultConfig(), TestContext.Current.CancellationToken));
+
+        rows.Should().ContainSingle().Which.ParseError.Should().NotBeNullOrEmpty();
+    }
+
+    [Fact]
     public async Task ParseAsyncSimpleXmlExtractsChildElements()
     {
         var xml = """

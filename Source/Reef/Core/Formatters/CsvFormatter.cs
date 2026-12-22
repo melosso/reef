@@ -1,4 +1,5 @@
 using Serilog;
+using System.Globalization;
 using System.Text;
 
 namespace Reef.Core.Formatters;
@@ -38,7 +39,7 @@ public class CsvFormatter : IFormatter
 
             // Write header row
             var headers = data[0].Keys.ToList();
-            var headerLine = string.Join(",", headers.Select(EscapeCsvValue));
+            var headerLine = string.Join(",", headers.Select(Text));
             await writer.WriteLineAsync(headerLine);
 
             // Write data rows
@@ -53,7 +54,7 @@ public class CsvFormatter : IFormatter
                     return string.Empty;
                 });
 
-                var line = string.Join(",", values.Select(EscapeCsvValue));
+                var line = string.Join(",", values);
                 await writer.WriteLineAsync(line);
             }
 
@@ -100,13 +101,26 @@ public class CsvFormatter : IFormatter
             return Convert.ToBase64String(bytes);
         }
 
-        return value.ToString() ?? string.Empty;
+        return Cell(value);
+    }
+
+    internal static string Cell(object? value) => value is string text ? Text(text) : Escape(value?.ToString() ?? string.Empty);
+
+    /// <summary>
+    /// Escape text and prefix cells that spreadsheets would run as a formula
+    /// </summary>
+    internal static string Text(string? value)
+    {
+        value ??= string.Empty;
+        var formula = value.Length > 1 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r'
+            && !double.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out _);
+        return Escape(formula ? "'" + value : value);
     }
 
     /// <summary>
     /// Escape CSV value by wrapping in quotes if needed; handles commas, quotes, and newlines
     /// </summary>
-    private string EscapeCsvValue(string value)
+    private static string Escape(string value)
     {
         if (string.IsNullOrEmpty(value))
         {

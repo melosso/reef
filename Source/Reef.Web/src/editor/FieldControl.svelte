@@ -24,6 +24,7 @@
   const id = $derived(`f-${field.key.replace(/\W/g, '-')}`);
   const value = $derived(getPath(config, field.key) ?? field.default);
   const choices = $derived<FieldOption[]>(field.optionsSource ? (options[field.optionsSource] ?? []) : (field.options ?? []));
+  const hint = $derived([field.tooltip, ...choices.map((o) => o.disabledReason)].filter(Boolean).join(' '));
   const suggested = $derived(suggestions(field, textOf(value), columns));
   const picked = $derived(listOf(value));
   const source = $derived(field.columns?.find((c) => c.format === 'column'));
@@ -74,7 +75,7 @@
       onchange={(e) => commit(e.currentTarget.checked, true)}
     />
     <span class={{ invalid: !!error }}>{field.label}</span>
-    {#if field.tooltip}<span class="hint" {@attach tooltip(() => ({ text: field.tooltip, placement: 'left' }))}>
+    {#if hint}<span class="hint" {@attach tooltip(() => ({ text: hint, placement: 'left' }))}>
         <Info size={13} />
       </span>{/if}
   </label>
@@ -82,7 +83,7 @@
   <div class="field">
     <label for={id} class={{ invalid: !!error }} {@attach tooltip(() => (error ? { text: error, placement: 'top-start' } : null))}>
       {field.label}{#if field.required}<span class="req" aria-hidden="true">*</span>{/if}
-      {#if field.tooltip}<span class="hint" {@attach tooltip(() => ({ text: field.tooltip, placement: 'left' }))}>
+      {#if hint}<span class="hint" {@attach tooltip(() => ({ text: hint, placement: 'left' }))}>
           <Info size={13} />
         </span>{/if}
     </label>
@@ -97,7 +98,7 @@
         }}
       >
         {#if !hasEmpty}<option value="">{emptyLabel()}</option>{/if}
-        {#each choices as option (option.value)}<option value={textOf(option.value)}>{option.label}</option>{/each}
+        {#each choices as option (option.value)}<option value={textOf(option.value)} disabled={!!option.disabledReason}>{option.label}</option>{/each}
       </select>
     {:else if field.kind === 'code'}
       <CodeEditor
@@ -217,7 +218,7 @@
                         }}
                       >
                         {#if !colChoices.some((o) => o.value === '')}<option value="">Choose</option>{/if}
-                        {#each colChoices as option (option.value)}<option value={textOf(option.value)}>{option.label}</option>{/each}
+                        {#each colChoices as option (option.value)}<option value={textOf(option.value)} disabled={!!option.disabledReason}>{option.label}</option>{/each}
                       </select>
                     {:else}
                       <input

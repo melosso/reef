@@ -71,6 +71,6 @@ public class ImportParserFactoryTests
     public void SupportedFormatsContainsAllExpectedFormats()
     {
         var formats = ImportParserFactory.SupportedFormats;
-        formats.Should().Contain(["CSV", "TSV", "JSON", "JSONL", "XML", "YAML", "XLSX", "ODS"]);
+        formats.Should().Contain(["CSV", "TSV", "JSON", "JSONL", "XML", "YAML", "XLSX", "ODS", "MARKITDOWN"]);
     }
 }
