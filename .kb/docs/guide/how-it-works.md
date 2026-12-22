@@ -39,4 +39,4 @@ The step menu is sorted by task:
 
 Most steps stop the run when they fail. Open the run under **Executions** and select the failed step to read the error. To go on after an error, change **On error** in the settings of that step.
 
-Try it yourself: [First workflow](/guide/getting-started).
+[Build your first workflow](/guide/getting-started) or [trace a failed run](/workflows/executions).

@@ -16,9 +16,9 @@ Generate the encryption key. Docker Compose passes every setting in `.env` to Re
 if [ -f .env ]; then echo ".env already exists. Aborting."; else echo "ENCRYPTION_KEY=$(openssl rand -base64 48 | tr -d '\n')" > .env && chmod 600 .env; fi
 ```
 
-Create `docker-compose.yml`:
+Save the following file in the same folder as `.env`.
 
-```yaml
+```yaml [docker-compose.yml]
 services:
   reef:
     container_name: reef
@@ -50,10 +50,16 @@ mkdir -p exports && docker compose up -d
 
 The `.deb` and `.rpm` packages on [Releases](https://github.com/melosso/reef/releases) include the .NET runtime. Install the package for your distribution and architecture:
 
-```bash
-sudo apt install ./reef_<version>_amd64.deb
-sudo dnf install ./reef-<version>-1.x86_64.rpm
+Replace the example filename with the package you downloaded.
+
+::: code-group
+```bash [Debian or Ubuntu]
+sudo apt install ./reef_VERSION_amd64.deb
 ```
+```bash [Fedora or RHEL]
+sudo dnf install ./reef-VERSION-1.x86_64.rpm
+```
+:::
 
 The first install generates `ENCRYPTION_KEY` in `/opt/reef/.env`. Back up this file. Then start the service:
 
@@ -92,4 +98,11 @@ $bytes = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Cr
 .\Reef.bat start
 ```
 
-Next: [sign in and run a workflow](/guide/getting-started).
+## After installation
+
+::: cards 2
+- [First workflow](/guide/getting-started)
+  Find the initial password and test a CSV export.
+- [Configuration](/guide/configuration)
+  Set paths, configure a proxy and plan backups.
+:::

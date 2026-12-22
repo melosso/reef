@@ -11,9 +11,19 @@ In 5 minutes you build a workflow that gets a list of tasks from a public web AP
 
 Open `http://localhost:8085`. The first start creates the account `admin-<random>@reef.local` and writes a one-time password to the log:
 
-- Docker: `docker compose logs reef`
-- Linux: `sudo journalctl -u reef`
-- Windows: the `log` folder
+::: code-group
+```sh [Docker Compose icon:docker]
+docker compose logs reef
+```
+```sh [Linux]
+sudo journalctl -u reef
+```
+```powershell [Windows icon:windows]
+Get-ChildItem .\log
+```
+:::
+
+For the [local demo](/), use the terminal running Docker. On Windows, open the latest file in the Reef `log` folder.
 
 Reef asks for a new password. Then sign in again with the new one.
 
@@ -49,7 +59,8 @@ Select **Save**, then **Run workflow**. Both steps show **200 rows**. Select a s
 
 Your file is `tasks.csv` in the `exports` folder:
 
-- Docker: next to `docker-compose.yml`
+- Docker Compose: next to `docker-compose.yml`
+- Local demo: run `docker cp reef-demo:/app/exports/tasks.csv .` in a second terminal before stopping the container
 - Linux package: `/opt/reef/exports`
 - Windows: in the Reef folder
 
@@ -66,4 +77,4 @@ Your file is `tasks.csv` in the `exports` folder:
 2. In a workflow, add a **Query** step in place of **Fetch**.
 3. Select the connection and enter your SQL.
 
-Next: [How Reef works](/guide/how-it-works).
+Continue with [How Reef works](/guide/how-it-works) or [choose the columns in your CSV](/workflows/data).

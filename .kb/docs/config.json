@@ -12,8 +12,15 @@
     "pattern": "https://github.com/melosso/reef/edit/main/.kb/docs/:path",
     "text": "Edit this page on GitHub"
   },
+  "topNav": [
+    { "text": "Get started", "link": "guide/getting-started" },
+    { "text": "Workflows", "link": "workflows" },
+    { "text": "Integrations", "link": "integrations" },
+    { "text": "API", "link": "api/workflows" },
+    { "text": "Hosting", "link": "guide/install" }
+  ],
   "sidebar": {
-    "/guide/": [
+    "": [
       {
         "title": "Get started",
         "collapsed": false,
@@ -24,7 +31,36 @@
         ]
       },
       {
-        "title": "Operate",
+        "title": "Build workflows",
+        "collapsed": false,
+        "items": [
+          { "title": "Overview", "path": "workflows" },
+          { "title": "Triggers", "path": "workflows/triggers" },
+          { "title": "Rows and expressions", "path": "workflows/data" },
+          { "title": "Branches and loops", "path": "workflows/flow" },
+          { "title": "Executions and errors", "path": "workflows/executions" }
+        ]
+      },
+      {
+        "title": "Integrations",
+        "collapsed": false,
+        "items": [
+          { "title": "Overview", "path": "integrations" },
+          { "title": "MCP clients", "path": "integrations/mcp" },
+          { "title": "HTTP APIs", "path": "integrations/http" },
+          { "title": "Databases", "path": "integrations/databases" },
+          { "title": "Files", "path": "integrations/files" }
+        ]
+      },
+      {
+        "title": "Reef API",
+        "collapsed": false,
+        "items": [
+          { "title": "List and run workflows", "path": "api/workflows" }
+        ]
+      },
+      {
+        "title": "Hosting",
         "collapsed": false,
         "items": [
           { "title": "Configuration", "path": "guide/configuration" },

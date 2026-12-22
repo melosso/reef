@@ -70,11 +70,6 @@ jobs:
           --base-url https://melosso.github.io \
           --base-path /reef > /dev/null
 
-    # The site has no index.md, Bark would publish its setup page as the root
-    - name: Redirect the root to the install page
-      run: |
-        echo '<!doctype html><title>Reef</title><meta http-equiv="refresh" content="0; url=/reef/guide/install/"><a href="/reef/guide/install/">Install Reef</a>' > ${{ github.workspace }}/site/index.html
-
     - name: Upload artifact
       uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
       with:

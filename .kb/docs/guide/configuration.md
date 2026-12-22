@@ -14,7 +14,7 @@ Settings are read from environment variables and from the `Reef` section in `app
 | `EXPORTS_PATH` | Folder for local output | `exports` |
 | `LISTEN_PORT` | HTTP port | `8085` |
 | `LOCALHOST_ONLY` | Accepts local requests only | `false` |
-| `CORS_ORIGIN` | An alias for `ALLOWED_ORIGINS`, comma seperated | `http://localhost:8085`, `http://localhost:3000` |
+| `CORS_ORIGIN` | An alias for `ALLOWED_ORIGINS`, comma separated | `http://localhost:8085`, `http://localhost:3000` |
 | `REMEMBER_ME_DAYS` | Maximum lifetime in days for Keep me signed in | `7` |
 | `HSTS_ENABLED` | Send HSTS over HTTPS outside Development | `true` |
 | `KNOWN_PROXIES` | Addresses of trusted reverse proxies | None |
