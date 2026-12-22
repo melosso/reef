@@ -20,7 +20,7 @@ description: Read CSV files, deliver rows and split exports by a column.
 4. Open **Output** on **Parse** and check the column names before [mapping fields](/workflows/data).
 
 ::: details Reef cannot find a local file
-Check the path from the machine or container running Reef. For the [Docker Compose installation](/guide/install#docker), a file saved as `./exports/tasks.csv` on the host appears as `/app/exports/tasks.csv` inside the container.
+Check the path from the machine or container running Reef. For the [Docker Compose installation](/guide/install/docker), a file saved as `./exports/tasks.csv` on the host appears as `/app/exports/tasks.csv` inside the container.
 :::
 
 ## Write rows or forward a file

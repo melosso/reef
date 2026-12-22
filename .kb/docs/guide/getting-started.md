@@ -15,7 +15,7 @@ Open `http://localhost:8085`. The first start creates the account `admin-<random
 ```sh [Docker Compose icon:docker]
 docker compose logs reef
 ```
-```sh [Linux]
+```sh [Linux package]
 sudo journalctl -u reef
 ```
 ```powershell [Windows icon:windows]
@@ -23,7 +23,7 @@ Get-ChildItem .\log
 ```
 :::
 
-For the [local demo](/), use the terminal running Docker. On Windows, open the latest file in the Reef `log` folder.
+For the [local demo](/) or a standalone archive, use the terminal where you started Reef. On Windows, open the latest file in the Reef `log` folder.
 
 Reef asks for a new password. Then sign in again with the new one.
 
@@ -62,7 +62,7 @@ Your file is `tasks.csv` in the `exports` folder:
 - Docker Compose: next to `docker-compose.yml`
 - Local demo: run `docker cp reef-demo:/app/exports/tasks.csv .` in a second terminal before stopping the container
 - Linux package: `/opt/reef/exports`
-- Windows: in the Reef folder
+- Windows and standalone archives: in the Reef folder
 
 ## Run it every morning
 

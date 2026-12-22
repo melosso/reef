@@ -16,8 +16,7 @@
     { "text": "Get started", "link": "guide/getting-started" },
     { "text": "Workflows", "link": "workflows" },
     { "text": "Integrations", "link": "integrations" },
-    { "text": "API", "link": "api/workflows" },
-    { "text": "Hosting", "link": "guide/install" }
+    { "text": "API", "link": "api/workflows" }
   ],
   "sidebar": {
     "": [
@@ -64,7 +63,7 @@
         "collapsed": false,
         "items": [
           { "title": "Configuration", "path": "guide/configuration" },
-          { "title": "IIS reverse proxy", "path": "guide/iis" },
+          { "title": "Reverse proxies", "path": "guide/reverse-proxy" },
           { "title": "Migrations", "path": "guide/migrations" }
         ]
       }

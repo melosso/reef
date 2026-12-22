@@ -15,14 +15,14 @@ docker run --rm --name reef-demo -p 127.0.0.1:8085:8085 -e DATABASE_PATH=/app/da
 
 Run in a Linux, macOS or WSL shell with Docker and OpenSSL. Open `http://localhost:8085` and sign in with the credentials printed in the terminal.
 
-Stopping the demo removes its data. For persistent storage, use the [Docker Compose setup](/guide/install#docker).
+Stopping the demo removes its data. For persistent storage, use the [Docker Compose setup](/guide/install/docker).
 :::
 
 ## Get started
 
 ::: cards 2
 - [Install Reef](/guide/install)
-  Set up Docker Compose, Linux or Windows Server.
+  Set up Docker Compose, Linux, Windows Server or macOS.
 - [Build your first workflow](/guide/getting-started)
   Fetch 200 tasks, inspect the rows and save a CSV.
 - [How Reef works](/guide/how-it-works)
@@ -46,4 +46,4 @@ Stopping the demo removes its data. For persistent storage, use the [Docker Comp
 
 ## Host Reef
 
-Review [configuration and backups](/guide/configuration), set up an [IIS reverse proxy](/guide/iis) or check [migration support](/guide/migrations) before upgrading.
+Review [configuration and backups](/guide/configuration), set up a [reverse proxy](/guide/reverse-proxy) or check [migration support](/guide/migrations) before upgrading.
