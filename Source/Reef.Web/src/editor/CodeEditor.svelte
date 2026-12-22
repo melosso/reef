@@ -77,6 +77,7 @@
 
 <style>
   .code {
+    display: flex;
     border: 1px solid var(--line-strong);
     border-radius: var(--radius);
     overflow: hidden;
@@ -91,6 +92,7 @@
     outline-offset: 1px;
   }
   .code :global(.cm-editor) {
-    height: 100%;
+    flex: 1;
+    min-width: 0;
   }
 </style>

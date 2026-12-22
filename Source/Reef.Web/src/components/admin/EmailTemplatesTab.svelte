@@ -159,7 +159,6 @@
     color: inherit;
   }
   .source :global(.code) {
-    display: block;
     width: 100%;
     height: clamp(320px, 100dvh - 420px, 640px);
     border: 0;
