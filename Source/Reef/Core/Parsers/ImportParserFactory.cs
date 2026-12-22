@@ -14,11 +14,12 @@ public static class ImportParserFactory
         "XML" => new XmlImportParser(),
         "YAML" or "YML" => new YamlImportParser(),
         "XLSX" => new ExcelImportParser(),
-        _ => throw new NotSupportedException($"Import format '{format}' is not supported. Supported: CSV, TSV, JSON, JSONL, XML, YAML, XLSX")
+        "ODS" => new OdsImportParser(),
+        _ => throw new NotSupportedException($"Import format '{format}' is not supported. Supported: CSV, TSV, JSON, JSONL, XML, YAML, XLSX, ODS")
     };
 
     public static string[] SupportedFormats => new[]
     {
-        "CSV", "TSV", "JSON", "JSONL", "XML", "YAML", "XLSX"
+        "CSV", "TSV", "JSON", "JSONL", "XML", "YAML", "XLSX", "ODS"
     };
 }

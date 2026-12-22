@@ -27,7 +27,7 @@ public partial class ExcelImportParser : IImportParser
         var shared = SharedStrings(workbook);
         var dates = DateStyles(workbook);
         var offset = workbook.Workbook!.WorkbookProperties?.Date1904?.Value == true ? Days1904 : 0;
-        List<string>? headers = null;
+        var rows = new SpreadsheetRows(config);
         var line = 0;
         using var reader = OpenXmlReader.Create(part);
         while (reader.Read())
@@ -43,27 +43,11 @@ public partial class ExcelImportParser : IImportParser
             var values = new SortedDictionary<int, object?>();
             foreach (var cell in row.Elements<Cell>())
             {
-                var value = Value(cell, shared, dates, offset);
-                if (value is string text)
-                    value = config.TrimWhitespace ? text.Trim() : text;
                 var column = cell.CellReference?.Value is { } reference ? Column(reference) : values.Count == 0 ? 0 : values.Keys.Last() + 1;
-                values[column] = value is "" || value is string known && known == config.NullValue ? null : value;
+                values[column] = rows.Normalize(Value(cell, shared, dates, offset));
             }
-            if (values.Values.All(v => v is null))
-                continue;
-
-            if (headers is null)
-            {
-                headers = [.. Enumerable.Range(0, values.Keys.Last() + 1).Select(i => config.HasHeader && values.GetValueOrDefault(i) is { } name
-                    ? Convert.ToString(name, CultureInfo.InvariantCulture)!
-                    : $"Col{i + 1}")];
-                if (config.HasHeader)
-                    continue;
-            }
-            var parsed = new ParsedRow { LineNumber = line };
-            for (var i = 0; i < headers.Count; i++)
-                parsed.Columns[headers[i]] = values.GetValueOrDefault(i);
-            yield return parsed;
+            if (rows.Parse(values, line) is { } parsed)
+                yield return parsed;
         }
     }
 
@@ -122,13 +106,7 @@ public partial class ExcelImportParser : IImportParser
             return raw == "1";
         if (type != CellValues.Number)
             return raw;
-        if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
-            return raw;
-        if (cell.StyleIndex is { } style && dates.Contains(style.Value) && number + offset is >= 0 and < 2958466)
-            return number < 1 ? TimeOnly.FromTimeSpan(TimeSpan.FromDays(number)).ToString("HH:mm:ss", CultureInfo.InvariantCulture) : DateTime.FromOADate(number + offset);
-        return long.TryParse(raw, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var whole) ? whole
-            : decimal.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var exact) ? exact
-            : number;
+        return SpreadsheetRows.Number(raw, cell.StyleIndex is { } style && dates.Contains(style), offset);
     }
 
     // Letters of a reference such as AB12 count in base 26

@@ -43,7 +43,7 @@ public static class WorkflowNodeCatalog
     private static readonly string[] Share = ["NetworkShare"];
     private static readonly string[] Files = ["Local", "Sftp", "S3", "AzureBlob", "NetworkShare"];
     private static readonly string[] Delimited = ["CSV", "TSV"];
-    private static readonly string[] Tabular = ["CSV", "TSV", "XLSX"];
+    private static readonly string[] Tabular = ["CSV", "TSV", "XLSX", "ODS"];
     private static readonly string[] JsonFormats = ["JSON", "JSONL"];
     private static readonly string[] Database = ["Database"];
     private static readonly string[] LocalFile = ["LocalFile"];
@@ -415,7 +415,7 @@ public static class WorkflowNodeCatalog
     [
         new() { Key = "Format", Label = "Format", Kind = NodeFieldKinds.Select, Required = true, Default = "CSV", Options =
         [
-            new("CSV", "CSV"), new("TSV", "TSV"), new("JSON", "JSON"), new("JSONL", "JSON Lines"), new("XML", "XML"), new("YAML", "YAML"), new("XLSX", "Excel")
+            new("CSV", "CSV"), new("TSV", "TSV"), new("JSON", "JSON"), new("JSONL", "JSON Lines"), new("XML", "XML"), new("YAML", "YAML"), new("XLSX", "Excel"), new("ODS", "OpenDocument Spreadsheet (.ods)")
         ] },
         new() { Key = "Options.delimiter", Label = "Delimiter", Placeholder = ",", ShowWhen = new("Format", ["CSV"]) },
         new() { Key = "Options.quoteChar", Advanced = true, Label = "Quote", Placeholder = "\"", ShowWhen = new("Format", Delimited) },
