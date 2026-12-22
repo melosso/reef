@@ -1,6 +1,7 @@
 import { api } from '../lib/api';
 import type { OptionRecord } from '../models/OptionRecord';
 import { usesRecords } from '../models/Connection';
+import { hostName } from '../models/Secret';
 import type { Options } from './types';
 
 const SOURCES: Record<
@@ -17,6 +18,7 @@ const SOURCES: Record<
     map: (d) => ({ value: d.id, label: `${d.name} (${d.type})` }),
   },
   'email-destinations': { url: '/api/destinations', filter: (d) => d.type === 'Email', map: (d) => ({ value: d.id, label: d.name }) },
+  secrets: { url: '/api/secrets', map: (s) => ({ value: s.id, label: `${s.name} (${hostName(s.host ?? '')})` }) },
   templates: { url: '/api/templates', map: (t) => ({ value: t.id, label: t.outputFormat ? `${t.name} (${t.outputFormat})` : t.name }) },
 };
 

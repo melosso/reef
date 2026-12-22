@@ -21,6 +21,7 @@ public static class WorkflowNodeCatalog
     public const string Approved = "approved";
     public const string Rejected = "rejected";
     public const string ApproveOnly = "approve";
+    public const string SavedSecret = "Secret";
 
     private static readonly string[] Selected = ["Selected"];
     private static readonly string[] True = ["true"];
@@ -42,6 +43,7 @@ public static class WorkflowNodeCatalog
     private static readonly string[] Share = ["NetworkShare"];
     private static readonly string[] Files = ["Local", "Sftp", "S3", "AzureBlob", "NetworkShare"];
     private static readonly string[] Delimited = ["CSV", "TSV"];
+    private static readonly string[] Tabular = ["CSV", "TSV", "XLSX"];
     private static readonly string[] JsonFormats = ["JSON", "JSONL"];
     private static readonly string[] Database = ["Database"];
     private static readonly string[] LocalFile = ["LocalFile"];
@@ -67,7 +69,7 @@ public static class WorkflowNodeCatalog
                 new() { Key = "Cron", Label = "Cron expression", Required = true, Placeholder = "0 6 * * *", Options = Crons, ShowWhen = new("Repeat", Cron) },
                 new() { Key = "EveryMinutes", Label = "Interval in minutes", Kind = NodeFieldKinds.Number, Required = true, ShowWhen = new("Repeat", Interval) }
             ]),
-            Trigger(Webhook, "Webhook", "webhook", "Starts the workflow when a request reaches its webhook URL. The JSON body becomes the rows", []),
+            Trigger(Webhook, "Webhook", "webhook", "Starts the workflow when a request reaches its webhook URL. The JSON body becomes the rows, an uploaded file goes to the next step", []),
 
             Node("query", "Query", "database", WorkflowNodeGroups.Sources, "Reads rows from a database connection",
             [
@@ -79,7 +81,7 @@ public static class WorkflowNodeCatalog
             ]) with { SqlFields = ["Query"] },
             Node("fetch", "Fetch", "download", WorkflowNodeGroups.Sources, "Downloads files or an API response for the next step to read", FetchFields()),
 
-            Node("parse", "Parse", "file-text", WorkflowNodeGroups.Transform, "Reads rows out of the fetched files", ParseFields()),
+            Node("parse", "Parse", "file-text", WorkflowNodeGroups.Transform, "Reads rows out of CSV, Excel, JSON, XML and other files", ParseFields()),
             Node("mapping", "Map columns", "arrow-right-left", WorkflowNodeGroups.Transform, "Renames, converts and picks the columns that move on",
             [
                 new() { Key = "AutoMap", Label = "Keep columns without a mapping", Kind = NodeFieldKinds.Bool },
@@ -335,16 +337,18 @@ public static class WorkflowNodeCatalog
         new() { Key = "Settings.username", Label = "User", ShowWhen = new("From", Sftp) },
         new() { Key = "Settings.authType", Label = "Sign in with", Kind = NodeFieldKinds.Select, ShowWhen = new("From", Sftp),
             Options = [new("password", "Password"), new("privatekey", "Private key")] },
-        new() { Key = "Settings.password", Label = "Password", Kind = NodeFieldKinds.Password, ShowWhen = new("Settings.authType", ["password"]) },
-        new() { Key = "Settings.privateKey", Label = "Private key", Kind = NodeFieldKinds.Textarea, Secret = true, ShowWhen = new("Settings.authType", ["privatekey"]) },
+        new() { Key = "Settings.password", Expected = true, Label = "Password", Kind = NodeFieldKinds.Password, ShowWhen = new("Settings.authType", ["password"]) },
+        new() { Key = "Settings.privateKey", Expected = true, Label = "Private key", Kind = NodeFieldKinds.Textarea, Secret = true, ShowWhen = new("Settings.authType", ["privatekey"]) },
         new() { Key = "Settings.privateKeyPassphrase", Label = "Key passphrase", Kind = NodeFieldKinds.Password, ShowWhen = new("Settings.authType", ["privatekey"]) },
         new() { Key = "Settings.path", Label = "Remote folder", ShowWhen = new("From", Sftp) },
         new() { Key = "Settings.url", Label = "URL", Required = true, ShowWhen = new("From", Http) },
         new() { Key = "Method", Label = "Method", Kind = NodeFieldKinds.Select, Default = "GET", ShowWhen = new("From", Http),
             Options = [new("GET", "GET"), new("POST", "POST"), new("PUT", "PUT"), new("PATCH", "PATCH"), new("DELETE", "DELETE"), new("HEAD", "HEAD")] },
         new() { Key = "Settings.authType", Label = "Authentication", Kind = NodeFieldKinds.Select, ShowWhen = new("From", Http),
-            Options = [new("", "None"), new("Bearer", "Bearer token"), new("Basic", "Basic"), new("ApiKey", "API key in a header"), new("ApiKeyQuery", "API key in the URL")] },
-        new() { Key = "Settings.authToken", Label = "Token or credentials", Kind = NodeFieldKinds.Password, ShowWhen = new("Settings.authType", ["Bearer", "Basic", "ApiKey", "ApiKeyQuery"]),
+            Options = [new("", "None"), new(SavedSecret, "Saved secret"), new("Bearer", "Bearer token"), new("Basic", "Basic"), new("ApiKey", "API key in a header"), new("ApiKeyQuery", "API key in the URL")] },
+        new() { Key = "SecretId", Label = "Secret", Kind = NodeFieldKinds.Select, OptionsSource = "secrets", Required = true, ShowWhen = new("Settings.authType", [SavedSecret]),
+            Tooltip = "Sent only to the host set on the secret" },
+        new() { Key = "Settings.authToken", Expected = true, Label = "Token or credentials", Kind = NodeFieldKinds.Password, ShowWhen = new("Settings.authType", ["Bearer", "Basic", "ApiKey", "ApiKeyQuery"]),
             Tooltip = "For Basic, enter user:password" },
         new() { Key = "Settings.apiKeyHeader", Label = "API key header", Placeholder = "X-Api-Key", ShowWhen = new("Settings.authType", ["ApiKey"]) },
         new() { Key = "Settings.apiKeyParam", Label = "API key parameter", Required = true, Placeholder = "api_key", ShowWhen = new("Settings.authType", ["ApiKeyQuery"]) },
@@ -389,7 +393,7 @@ public static class WorkflowNodeCatalog
         new() { Key = "Settings.accessKey", Label = "Access key", ShowWhen = new("From", S3) },
         new() { Key = "Settings.secretKey", Label = "Secret key", Kind = NodeFieldKinds.Password, ShowWhen = new("From", S3) },
         new() { Key = "Settings.container", Label = "Container", Required = true, ShowWhen = new("From", Azure) },
-        new() { Key = "Settings.connectionString", Label = "Connection string", Kind = NodeFieldKinds.Password, ShowWhen = new("From", Azure) },
+        new() { Key = "Settings.connectionString", Expected = true, Label = "Connection string", Kind = NodeFieldKinds.Password, ShowWhen = new("From", Azure) },
         new() { Key = "Settings.uncPath", Label = "UNC path", Required = true, Placeholder = @"\\server\share", ShowWhen = new("From", Share) },
         new() { Key = "Settings.subFolder", Label = "Sub folder", ShowWhen = new("From", Share) },
         new() { Key = "Settings.domain", Advanced = true, Label = "Domain", ShowWhen = new("From", Share) },
@@ -411,16 +415,16 @@ public static class WorkflowNodeCatalog
     [
         new() { Key = "Format", Label = "Format", Kind = NodeFieldKinds.Select, Required = true, Default = "CSV", Options =
         [
-            new("CSV", "CSV"), new("TSV", "TSV"), new("JSON", "JSON"), new("JSONL", "JSON Lines"), new("XML", "XML"), new("YAML", "YAML")
+            new("CSV", "CSV"), new("TSV", "TSV"), new("JSON", "JSON"), new("JSONL", "JSON Lines"), new("XML", "XML"), new("YAML", "YAML"), new("XLSX", "Excel")
         ] },
         new() { Key = "Options.delimiter", Label = "Delimiter", Placeholder = ",", ShowWhen = new("Format", ["CSV"]) },
         new() { Key = "Options.quoteChar", Advanced = true, Label = "Quote", Placeholder = "\"", ShowWhen = new("Format", Delimited) },
         new() { Key = "Options.encoding", Advanced = true, Label = "Encoding", Kind = NodeFieldKinds.Select, Default = "UTF-8", ShowWhen = new("Format", Delimited),
             Options = [new("UTF-8", "UTF-8"), new("UTF-8-BOM", "UTF-8 with BOM"), new("Latin1", "Latin-1"), new("Windows1252", "Windows-1252")] },
-        new() { Key = "Options.hasHeader", Advanced = true, Label = "First row is a header", Kind = NodeFieldKinds.Bool, Default = true, ShowWhen = new("Format", Delimited) },
-        new() { Key = "Options.trimWhitespace", Advanced = true, Label = "Trim whitespace", Kind = NodeFieldKinds.Bool, ShowWhen = new("Format", Delimited) },
-        new() { Key = "Options.skipRows", Advanced = true, Label = "Skip leading rows", Kind = NodeFieldKinds.Number, ShowWhen = new("Format", Delimited) },
-        new() { Key = "Options.nullValue", Advanced = true, Label = "Treat as empty", Placeholder = "NULL", ShowWhen = new("Format", Delimited) },
+        new() { Key = "Options.hasHeader", Advanced = true, Label = "First row is a header", Kind = NodeFieldKinds.Bool, Default = true, ShowWhen = new("Format", Tabular) },
+        new() { Key = "Options.trimWhitespace", Advanced = true, Label = "Trim whitespace", Kind = NodeFieldKinds.Bool, ShowWhen = new("Format", Tabular) },
+        new() { Key = "Options.skipRows", Advanced = true, Label = "Skip leading rows", Kind = NodeFieldKinds.Number, ShowWhen = new("Format", Tabular) },
+        new() { Key = "Options.nullValue", Advanced = true, Label = "Treat as empty", Placeholder = "NULL", ShowWhen = new("Format", Tabular) },
         new() { Key = "Options.dataRootPath", Label = "Records at path", Placeholder = "data.items", ShowWhen = new("Format", JsonFormats) },
         new() { Key = "Options.recordElement", Label = "Record element", Required = true, Placeholder = "Order", ShowWhen = new("Format", ["XML"]) },
         OnRowError("What to do when a row or the whole file cannot be read")

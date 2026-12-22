@@ -1,5 +1,6 @@
 using Reef.Core.Security;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Reef.Core.Models;
 using Reef.Core.Services;
 using Reef.Core.PublicIds;
@@ -290,15 +291,18 @@ public static class DestinationsEndpoints
         // POST: Test destination connection
         group.MapPost("/{id:ulid(Destinations)}/test", async (
             int id,
-            [FromBody] DestinationTestRequest? request,
+            [FromQuery] string? expectedUrl,
+            [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] DestinationTestRequest? request,
             [FromServices] DestinationService service) =>
         {
             try
             {
+                var destinationId = request?.DestinationId is > 0 ? request.DestinationId : id;
                 var result = await service.TestConnectionAsync(
-                    request?.DestinationId ?? id,
+                    destinationId,
                     request?.TestFileName,
-                    request?.TestContent);
+                    request?.TestContent,
+                    expectedUrl);
 
                 return result.Success
                     ? Results.Ok(result)

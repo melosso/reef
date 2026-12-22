@@ -27,6 +27,8 @@ public static class WorkflowsEndpoints
         group.MapPut("/{id:ulid(Workflows)}/active", SetActive);
         group.MapDelete("/{id:ulid(Workflows)}", Delete);
         group.MapPost("/{id:ulid(Workflows)}/run", Run);
+        group.MapPost("/check", (WorkflowDocument document, [FromServices] WorkflowIds ids, [FromServices] WorkflowChecker checker, CancellationToken ct) => Check(null, document, ids, checker, ct));
+        group.MapPost("/{id:ulid(Workflows)}/check", (int id, WorkflowDocument document, [FromServices] WorkflowIds ids, [FromServices] WorkflowChecker checker, CancellationToken ct) => Check(id, document, ids, checker, ct));
         group.MapPost("/{id:ulid(Workflows)}/nodes/{node}/test", Test);
         group.MapPost("/{id:ulid(Workflows)}/nodes/{node}/test-draft", TestDraft);
         group.MapGet("/{id:ulid(Workflows)}/executions", (int id, [FromServices] WorkflowRunStore runs, CancellationToken ct) => runs.ListAsync(id, 50, ct));
@@ -108,6 +110,18 @@ public static class WorkflowsEndpoints
             await audit.LogAsync("Workflow", id, "Step tested", context.User.Identity?.Name ?? "Unknown", (string?)null, context);
             return await tester.TestAsync(draft, node, request.Rows is { } rows ? JsonItems.From(rows) : new WorkflowItems(), ct);
         });
+
+    private static async Task<IResult> Check(int? id, WorkflowDocument document, WorkflowIds ids, WorkflowChecker checker, CancellationToken ct)
+    {
+        try
+        {
+            return Results.Ok(await checker.CheckAsync(id, ids.ToInternal(document), ct));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return Results.NotFound(new { message = ex.Message });
+        }
+    }
 
     private static async Task<IResult> TestResult(Func<Task<NodeResult>> test)
     {

@@ -34,6 +34,7 @@
   import type { WorkflowEdge } from '../models/WorkflowEdge';
   import type { WorkflowNode } from '../models/WorkflowNode';
   import type { StepLink } from '../models/StepLink';
+  import type { SetupStep } from '../models/SetupStep';
   import type { WorkflowNodeDefinition } from '../models/WorkflowNodeDefinition';
   import ContextMenu from '../components/ContextMenu.svelte';
   import type { MenuItem } from '../models/MenuItem';
@@ -42,6 +43,7 @@
   import { rightClick } from '../workflow/rightClick';
   import ActiveSwitch from '../workflow/ActiveSwitch.svelte';
   import NodeInspector from '../workflow/NodeInspector.svelte';
+  import SetupPanel from '../workflow/SetupPanel.svelte';
   import { fitInspector, loadInspectorWidth, saveInspectorWidth } from '../workflow/inspectorWidth';
   import McpSwitch from '../workflow/McpSwitch.svelte';
   import { isAdmin } from '../lib/session.svelte';
@@ -82,13 +84,14 @@
   let run = $state<WorkflowExecution | null>(null);
   let selected = $state<string | null>(null);
   let selectedEdge = $state<string | null>(null);
-  let panel = $state<'closed' | 'node'>('closed');
+  let panel = $state<'closed' | 'node' | 'setup'>('closed');
   let settings = $state<HTMLElement>();
   let dirty = $state(false);
   let saving = $state(false);
   let switching = $state(false);
   let running = $state(false);
   let errors = $state<FieldError[]>([]);
+  let issues = $state<FieldError[] | null>(null);
   let zoom = $state(1);
   let insertAt = $state<string | null>(null);
   let pickNext: string[] = [];
@@ -109,7 +112,7 @@
   const inspectorWidth = $derived(chosenWidth === null ? null : fitInspector(chosenWidth, editorWidth));
   let runsReload = $state(0);
   $effect(() => {
-    if (readonly) untrack(() => panel === 'node' && (panel = 'closed'));
+    if (readonly) untrack(() => panel !== 'closed' && (panel = 'closed'));
   });
   // the canvas shrinks with the logs and run list, keep the run in view
   $effect(() => {
@@ -141,6 +144,17 @@
         connected: doc!.edges.some((e) => e.from === from.node && e.fromPort === from.port && e.to === n.id),
       }));
   });
+  const setupSteps = $derived(
+    (doc?.nodes ?? [])
+      .filter((n) => !n.disabled)
+      .map((n) => ({
+        id: n.id,
+        name: titleOf(n),
+        icon: definition(n.type)?.icon ?? '',
+        issues: (issues ?? []).filter((e) => e.nodeId === n.id),
+      })),
+  );
+  const generalIssues = $derived((issues ?? []).filter((e) => !setupSteps.some((s) => s.id === e.nodeId)));
   const selectedDef = $derived(selectedNode ? definition(selectedNode.type) : undefined);
   const name = $derived(doc?.name || 'Untitled workflow');
   const edgeId = (e: { from: string; fromPort: string; to: string; toPort: string }) => `${e.from}:${e.fromPort}>${e.to}:${e.toPort}`;
@@ -459,6 +473,48 @@
     baseline = JSON.stringify(doc);
     dirty = true;
     revision++;
+    recheck();
+  }
+
+  const CHECK_MS = 400;
+  let checkTimer: ReturnType<typeof setTimeout>;
+  let checkCount = 0;
+
+  async function check() {
+    clearTimeout(checkTimer);
+    if (!doc) return;
+    const current = ++checkCount;
+    try {
+      const found = await api.post<FieldError[]>(doc.id ? `/api/workflows/${doc.id}/check` : '/api/workflows/check', doc);
+      if (current === checkCount) issues = found;
+    } catch (e) {
+      notify.fail(e, 'workflow-check');
+    }
+  }
+
+  // Keeps the panel and the count on the button current once a check ran
+  function recheck() {
+    clearTimeout(checkTimer);
+    if (panel === 'setup' || issues?.length) checkTimer = setTimeout(check, CHECK_MS);
+  }
+
+  function resizePanel(width: number | null) {
+    chosenWidth = width === null ? null : fitInspector(width, editorWidth);
+    saveInspectorWidth(chosenWidth);
+  }
+
+  function toggleSetup() {
+    if (panel === 'setup') return close();
+    close();
+    panel = 'setup';
+    revision++;
+    check();
+  }
+
+  function openIssue(step: SetupStep) {
+    errors = [...errors.filter((e) => e.nodeId !== step.id), ...step.issues];
+    select(step.id);
+    revision++;
   }
 
   function restore(snapshot: string | null) {
@@ -468,6 +524,7 @@
     dirty = baseline !== savedJson;
     if (selected && !doc.nodes.some((n) => n.id === selected)) close();
     revision++;
+    recheck();
   }
 
   const undo = () => doc && restore(history.undo(JSON.stringify(doc)));
@@ -696,6 +753,7 @@
       baseline = JSON.stringify(doc);
       savedJson = baseline;
       revision++;
+      recheck();
       return true;
     } catch (e) {
       errors = e instanceof ApiError ? e.errors : [];
@@ -912,6 +970,7 @@
     nodes = nodes.map((n) => (n.selected ? { ...n, selected: false } : n));
     pickNext = [...pasted.nodes, ...pasted.notes].map((n) => n.id);
     changed();
+    if (pasted.nodes.length) check();
   }
 
   function tidyUp() {
@@ -1242,6 +1301,9 @@
             canUndo={revision >= 0 && history.canUndo}
             canRedo={revision >= 0 && history.canRedo}
             {links}
+            setupOpen={panel === 'setup'}
+            issueCount={issues?.length ?? 0}
+            onsetup={toggleSetup}
             onlink={toggleLink}
             onadd={addNode}
             onundo={undo}
@@ -1302,6 +1364,7 @@
           onchange={(key) => onfieldchange(selectedNode!.id, key)}
           onversion={(version, webhookId) => {
             recordRevision(version, undefined, webhookId);
+            recheck();
             revision++;
           }}
           onrename={(value) => {
@@ -1310,10 +1373,7 @@
           }}
           onremove={() => removeNode(selectedNode!.id)}
           onclose={close}
-          onresize={(width) => {
-            chosenWidth = width === null ? null : fitInspector(width, editorWidth);
-            saveInspectorWidth(chosenWidth);
-          }}
+          onresize={resizePanel}
           labelOf={(id) => {
             const n = doc!.nodes.find((x) => x.id === id);
             return n ? titleOf(n) : id;
@@ -1322,6 +1382,15 @@
             Object.assign(selectedNode!, patch);
             changed(`${selectedNode!.id}:note`);
           }}
+        />
+      {:else if panel === 'setup'}
+        <SetupPanel
+          steps={setupSteps}
+          general={generalIssues}
+          checked={issues !== null}
+          onopen={openIssue}
+          onclose={close}
+          onresize={resizePanel}
         />
       {/if}
     {/if}

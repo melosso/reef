@@ -1,6 +1,7 @@
 using Reef.Core.Database.Records;
 using Microsoft.AspNetCore.Mvc;
 using Reef.Core.Models;
+using Reef.Core.Security;
 using Reef.Core.Services;
 using Serilog;
 using Reef.Core.PublicIds;
@@ -57,11 +58,13 @@ public static class ConnectionsEndpoints
         [FromServices] ConnectionService service,
         [FromServices] AuditService auditService,
         [FromServices] PublicIdMap ids,
+        [FromServices] PrivilegedSettingsGuard guard,
         HttpContext context)
     {
         if (RequiredName.Check(connection.Name) is { } blank) return blank;
         if (string.IsNullOrWhiteSpace(connection.ConnectionString))
             return Results.BadRequest(new { message = "Enter a connection string", errors = new[] { new { field = "ConnectionString", message = "Enter a connection string" } } });
+        guard.Check(connection, null);
         try
         {
             var username = context.User.Identity?.Name ?? "Unknown";
@@ -92,20 +95,26 @@ public static class ConnectionsEndpoints
         [FromBody] Connection connection,
         [FromServices] ConnectionService service,
         [FromServices] AuditService auditService,
+        [FromServices] PrivilegedSettingsGuard guard,
         HttpContext context)
     {
         if (RequiredName.Check(connection.Name) is { } blank) return blank;
+        connection.Id = id;
+        var stored = await service.GetByIdAsync(id);
+        if (stored is null) return Results.NotFound();
+        if (string.IsNullOrEmpty(connection.ConnectionString))
+        {
+            if (connection.Type != stored.Type && (RecordConnection.Supports(connection.Type) || RecordConnection.Supports(stored.Type)))
+                return InvalidConnectionString("Enter a new connection string when changing the type.");
+            connection.ConnectionString = stored.ConnectionString;
+        }
+        else if (ValidateRecordConnection(connection) is { } invalid)
+        {
+            return invalid;
+        }
+        guard.Check(connection, stored);
         try
         {
-            connection.Id = id;
-            if (string.IsNullOrEmpty(connection.ConnectionString))
-            {
-                if (await service.GetByIdAsync(id) is not { } stored) return Results.NotFound();
-                if (connection.Type != stored.Type && (RecordConnection.Supports(connection.Type) || RecordConnection.Supports(stored.Type)))
-                    return InvalidConnectionString("Enter a new connection string when changing the type.");
-                connection.ConnectionString = stored.ConnectionString;
-            }
-            else if (ValidateRecordConnection(connection) is { } invalid) return invalid;
             var success = await service.UpdateAsync(connection);
 
             if (success)

@@ -14,6 +14,9 @@ public sealed class PrivilegedSettingsGuard(IHttpContextAccessor accessor)
 {
     private static readonly string[] FileSystemDestinations = ["Local", "NetworkShare"];
 
+    // A SQLite connection points at a file, so it reaches the disk the same way a script does
+    private static readonly string[] FileSystemConnections = ["Sqlite"];
+
     public void Check(Profile profile, Profile? stored) =>
         Require("Script steps", Scripts(profile.PreProcessType, profile.PreProcessConfig, profile.PostProcessType, profile.PostProcessConfig),
             stored is null ? null : Scripts(stored.PreProcessType, stored.PreProcessConfig, stored.PostProcessType, stored.PostProcessConfig));
@@ -30,6 +33,9 @@ public sealed class PrivilegedSettingsGuard(IHttpContextAccessor accessor)
 
     public void Check(WorkflowDocument workflow, WorkflowDocument? stored) =>
         Require("Scripts and local file paths", Privileged(workflow), stored is null ? null : Privileged(stored));
+
+    public void Check(Connection connection, Connection? stored) =>
+        Require("SQLite connections", Connection(connection), stored is null ? null : Connection(stored));
 
     public void RequireAdministrator(string what) => Require(what, what, null);
 
@@ -76,6 +82,11 @@ public sealed class PrivilegedSettingsGuard(IHttpContextAccessor accessor)
 
     private static string? FileSystem(string type, string? configurationJson) =>
         FileSystemDestinations.Contains(type, StringComparer.OrdinalIgnoreCase) ? $"{type}|{Normalize(configurationJson)}" : null;
+
+    private static string? Connection(Connection connection) =>
+        FileSystemConnections.Contains(connection.Type, StringComparer.OrdinalIgnoreCase)
+            ? $"{connection.Type.ToLowerInvariant()}|{connection.ConnectionString?.Trim()}"
+            : null;
 
     private static string Normalize(string? json)
     {

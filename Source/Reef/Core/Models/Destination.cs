@@ -118,6 +118,8 @@ public class DestinationTestResult
     public long? BytesWritten { get; set; }
     public TimeSpan Duration { get; set; }
     public int? ResponseTimeMs { get; set; }
+    // Where the stored secret was sent, so the caller can confirm a destination that was repointed
+    public string? TargetUrl { get; set; }
 }
 
 public class DestinationEndpoint

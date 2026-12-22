@@ -1,5 +1,6 @@
 using Reef.Core.Models;
 using Reef.Core.Models.Dashboard;
+using Reef.Core.Secrets.Models;
 using Reef.Core.Services;
 using Reef.Core.Workflows.Models;
 using Reef.Legacy.Models;
@@ -18,7 +19,7 @@ public static class PublicIdTables
     {
         "ApiKeys", "AuditLog", "Connections", "DestinationEndpoints", "Destinations",
         "JobDependencies", "JobExecutions", "Jobs",
-        "NotificationEmailTemplate", "NotificationSettings", "OidcSettings", "PendingEmailApprovals", "QueryTemplates", "UsernameHistory", "Users", "WebhookTriggers", "Workflows", "WorkflowExecutions", "NodeRuns"
+        "NotificationEmailTemplate", "NotificationSettings", "OidcSettings", "PendingEmailApprovals", "QueryTemplates", "Secrets", "UsernameHistory", "Users", "WebhookTriggers", "Workflows", "WorkflowExecutions", "NodeRuns"
     };
 
     private static readonly Dictionary<string, string> ByName = new(StringComparer.OrdinalIgnoreCase)
@@ -38,6 +39,7 @@ public static class PublicIdTables
         ["JobId"] = "Jobs",
         ["DependsOnJobId"] = "Jobs",
         ["ImportProfileId"] = ImportProfiles,
+        ["SecretId"] = "Secrets",
         ["TemplateId"] = "QueryTemplates",
         ["EmailTemplateId"] = "QueryTemplates",
         ["PendingEmailApprovalId"] = "PendingEmailApprovals",
@@ -58,6 +60,7 @@ public static class PublicIdTables
         [typeof(ApiKey)] = "ApiKeys",
         [typeof(ProfileGroup)] = "ProfileGroups",
         [typeof(Connection)] = "Connections",
+        [typeof(Secret)] = "Secrets",
         [typeof(Profile)] = Profiles,
         [typeof(EmailExportConfig)] = Profiles,
         [typeof(ProfileExecution)] = ProfileExecutions,
@@ -97,6 +100,7 @@ public static class PublicIdTables
         ["PendingEmailApproval"] = "PendingEmailApprovals",
         ["ProfileGroup"] = "ProfileGroups",
         ["Connection"] = "Connections",
+        ["Secret"] = "Secrets",
         ["ProfileExecutions"] = ProfileExecutions,
         ["ApiKey"] = "ApiKeys",
         ["OidcSettings"] = "OidcSettings",

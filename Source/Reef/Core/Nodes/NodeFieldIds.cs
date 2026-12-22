@@ -17,7 +17,8 @@ public sealed class NodeFieldIds(PublicIdMap ids)
         ["email-destinations"] = "Destinations",
         ["destination-endpoints"] = "DestinationEndpoints",
         ["groups"] = "ProfileGroups",
-        ["templates"] = "QueryTemplates"
+        ["templates"] = "QueryTemplates",
+        ["secrets"] = "Secrets"
     };
 
     public void Rewrite(IEnumerable<NodeField> fields, JsonObject config, bool toPublic)

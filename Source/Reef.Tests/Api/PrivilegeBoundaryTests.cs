@@ -40,6 +40,54 @@ public class PrivilegeBoundaryTests(ReefApiFactory factory)
         (await admin.PostAsJsonAsync("/api/destinations", Destination(), _ct)).IsSuccessStatusCode.Should().BeTrue();
     }
 
+    [Fact]
+    public async Task UsersCannotCreateOrRepointSqliteConnections()
+    {
+        var (user, _) = await CreateUserAsync();
+        var admin = await factory.CreateAdminClientAsync();
+        var database = Path.Combine(factory.DataFolder, $"boundary-{Guid.NewGuid():N}.db");
+        object Connection(string source) => new { name = $"Boundary {Guid.NewGuid():N}", type = "Sqlite", connectionString = $"Data Source={source}", isActive = true, hash = "" };
+
+        (await user.PostAsJsonAsync("/api/connections", Connection(database), _ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var created = await admin.PostAsJsonAsync("/api/connections", Connection(database), _ct);
+        created.EnsureSuccessStatusCode();
+        var id = (await created.Content.ReadFromJsonAsync<JsonObject>(_ct))!["id"]!.GetValue<string>();
+
+        // renaming keeps the string, so the same connection stays editable
+        (await user.PutAsJsonAsync($"/api/connections/{id}", new { id, name = $"Boundary {Guid.NewGuid():N}", type = "Sqlite", connectionString = "", isActive = true, hash = "" }, _ct))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await user.PutAsJsonAsync($"/api/connections/{id}", new { id, name = "Repointed", type = "Sqlite", connectionString = "Data Source=/etc/reef.db", isActive = true, hash = "" }, _ct))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task TemplatePreviewsRunThroughTheQueryValidation()
+    {
+        var admin = await factory.CreateAdminClientAsync();
+        var database = Path.Combine(factory.DataFolder, $"templates-{Guid.NewGuid():N}.db");
+        var connectionId = await EmailProfiles.IdOfAsync(await admin.PostAsJsonAsync("/api/connections",
+            new { name = $"Templates {Guid.NewGuid():N}", type = "Sqlite", connectionString = $"Data Source={database}", isActive = true, hash = "" }, _ct));
+
+        await using (var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={database};Pooling=False"))
+        {
+            await db.OpenAsync(_ct);
+            await using var command = db.CreateCommand();
+            command.CommandText = "CREATE TABLE Things (Id INTEGER)";
+            await command.ExecuteNonQueryAsync(_ct);
+        }
+
+        async Task<HttpResponseMessage> Preview(string query) =>
+            await admin.PostAsJsonAsync("/api/templates/test",
+                new { connectionId, query, type = "ScribanTemplate", inlineTemplate = "ok" }, _ct);
+
+        (await Preview("SELECT 1 AS One")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Preview("SELECT 1 AS One; UPDATE Things SET Id = 1")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Preview("INSERT INTO Things (Id) VALUES (2)")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await Preview("DROP TABLE Things")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
     [Theory]
     [InlineData("orders/{workflow}_{guid}.{format}", "Success")]
     [InlineData("../escape-{guid}.csv", "Failed")]

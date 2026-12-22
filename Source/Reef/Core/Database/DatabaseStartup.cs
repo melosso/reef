@@ -16,6 +16,8 @@ internal static class DatabaseStartup
 
     private static readonly string[] WorkflowTables = [.. BaseTables, "Workflows", "WorkflowExecutions", "NodeRuns", "WorkflowHolds"];
 
+    private static readonly string[] CurrentTables = [.. WorkflowTables, "Secrets"];
+
     public static async Task EnsureSupportedAsync(string connectionString)
     {
         var options = new SqliteConnectionStringBuilder(connectionString);
@@ -54,7 +56,8 @@ internal static class DatabaseStartup
         if (tables.Count == 0)
             return true;
 
-        var workflows = tables.SetEquals(WorkflowTables);
+        // Databases from before saved secrets get the table on this start
+        var workflows = tables.SetEquals(CurrentTables) || tables.SetEquals(WorkflowTables);
         if (!workflows && !tables.SetEquals(BaseTables))
             return false;
 

@@ -128,12 +128,12 @@ public class HttpFetchApiTests(ReefApiFactory factory)
             ["url"] = api.BaseUrl + "orders?a=1", ["authType"] = "Basic", ["authToken"] = "user:pass", ["contentType"] = "application/x-www-form-urlencoded",
             ["query"] = new JsonArray(new JsonObject { ["name"] = "customer", ["value"] = "{{ json.name }}" }, new JsonObject { ["name"] = "limit", ["value"] = 5 }),
             ["headerList"] = new JsonArray(new JsonObject { ["name"] = "X-Tenant", ["value"] = "{{ json.tenant }}" })
-        }, new() { ["Method"] = "PUT", ["Body"] = "state=open" }, new JsonObject { ["name"] = "A & B", ["tenant"] = "north" });
+        }, new() { ["Method"] = "POST", ["Body"] = "state=open" }, new JsonObject { ["name"] = "A & B", ["tenant"] = "north" });
 
         Ids(test).Should().Equal(1);
         query.Should().Be("?a=1&customer=A%20%26%20B&limit=5");
         header.Should().Be("north");
-        api.LastMethod.Should().Be("PUT");
+        api.LastMethod.Should().Be("POST");
         api.LastRequestBody.Should().Be("state=open");
         api.LastContentTypeHeader.Should().StartWith("application/x-www-form-urlencoded");
         api.LastAuthorizationHeader.Should().Be("Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("user:pass")));
@@ -145,11 +145,11 @@ public class HttpFetchApiTests(ReefApiFactory factory)
         using var api = new MockHttpServer();
         api.SetResponse(422, """{"error":"customer is unknown"}""");
 
-        var test = await TestAsync(new() { ["url"] = api.BaseUrl }, new() { ["Method"] = "DELETE" });
+        var test = await TestAsync(new() { ["url"] = api.BaseUrl }, new() { ["Method"] = "POST" });
 
         test.Status.Should().Be(HttpStatusCode.BadRequest);
         test.Body["message"]!.GetValue<string>().Should().Contain("422").And.Contain("customer is unknown");
-        api.LastMethod.Should().Be("DELETE");
+        api.LastMethod.Should().Be("POST");
     }
 
     [Fact]

@@ -13,11 +13,12 @@ public static class ImportParserFactory
         "JSONL" => new JsonImportParser(), // JSONL handled via FormatConfig.IsJsonLines = true
         "XML" => new XmlImportParser(),
         "YAML" or "YML" => new YamlImportParser(),
-        _ => throw new NotSupportedException($"Import format '{format}' is not supported. Supported: CSV, TSV, JSON, JSONL, XML, YAML")
+        "XLSX" => new ExcelImportParser(),
+        _ => throw new NotSupportedException($"Import format '{format}' is not supported. Supported: CSV, TSV, JSON, JSONL, XML, YAML, XLSX")
     };
 
     public static string[] SupportedFormats => new[]
     {
-        "CSV", "TSV", "JSON", "JSONL", "XML", "YAML"
+        "CSV", "TSV", "JSON", "JSONL", "XML", "YAML", "XLSX"
     };
 }

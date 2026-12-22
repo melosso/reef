@@ -3,4 +3,5 @@ export interface OptionRecord {
   name: string;
   type?: string;
   outputFormat?: string;
+  host?: string;
 }

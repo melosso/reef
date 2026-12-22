@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace Reef.Core.Nodes.Models;
 
@@ -10,6 +11,9 @@ public class NodeField
     public string? Tooltip { get; init; }
     public string? Placeholder { get; init; }
     public bool Required { get; init; }
+    // Saves empty, but the step cannot work without it
+    [JsonIgnore]
+    public bool Expected { get; init; }
     public bool Hidden { get; init; }
     public bool Advanced { get; init; }
     public bool RunSetting { get; init; }

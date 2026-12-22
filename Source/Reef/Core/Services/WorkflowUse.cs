@@ -12,30 +12,48 @@ internal static class WorkflowUse
         END
         """;
 
+    private const string References = $"""
+        WITH refs AS (
+            SELECT node.value ->> '$.id' AS NodeId,
+                   node.value ->> '$.config.ConnectionId' AS ConnectionId,
+                   node.value ->> '$.config.DestinationId' AS DestinationId,
+                   node.value ->> '$.config.EndpointId' AS EndpointId,
+                   node.value ->> '$.config.TemplateId' AS TemplateId,
+                   node.value ->> '$.config.SecretId' AS SecretId,
+                   {AttachmentId} AS AttachmentId
+            FROM json_each(@json, '$.nodes') node
+        )
+        """;
+
     public static async Task ValidateAsync(SqliteConnection db, SqliteTransaction tx, string json, CancellationToken ct)
     {
-        const string sql = $"""
-            WITH refs AS (
-                SELECT node.value ->> '$.id' AS NodeId,
-                       node.value ->> '$.config.ConnectionId' AS ConnectionId,
-                       node.value ->> '$.config.DestinationId' AS DestinationId,
-                       node.value ->> '$.config.EndpointId' AS EndpointId,
-                       node.value ->> '$.config.TemplateId' AS TemplateId,
-                       {AttachmentId} AS AttachmentId
-                FROM json_each(@json, '$.nodes') node
-            )
-            SELECT NodeId, CASE
-                WHEN ConnectionId > 0 AND NOT EXISTS (SELECT 1 FROM Connections WHERE Id = r.ConnectionId) THEN 'ConnectionId'
-                WHEN DestinationId > 0 AND NOT EXISTS (SELECT 1 FROM Destinations WHERE Id = r.DestinationId) THEN 'DestinationId'
-                WHEN EndpointId > 0 AND NOT EXISTS (SELECT 1 FROM DestinationEndpoints e WHERE e.Id = r.EndpointId AND e.DestinationId = r.DestinationId) THEN 'EndpointId'
-                WHEN TemplateId > 0 AND NOT EXISTS (SELECT 1 FROM QueryTemplates WHERE Id = r.TemplateId) THEN 'TemplateId'
-                WHEN typeof(AttachmentId) = 'integer' AND NOT EXISTS (SELECT 1 FROM QueryTemplates WHERE Id = r.AttachmentId) THEN 'EmailAttachmentConfig'
-            END AS Field
-            FROM refs r WHERE Field IS NOT NULL LIMIT 1
-            """;
-        var missing = await db.QuerySingleOrDefaultAsync<(string NodeId, string Field)>(new CommandDefinition(sql, new { json }, tx, cancellationToken: ct));
-        if (missing.Field is not null)
+        if ((await MissingAsync(db, tx, json, ct)).FirstOrDefault() is { Field: not null } missing)
             throw new NodeValidationException([new("Select an existing record for this step.", missing.NodeId, missing.Field)]);
+    }
+
+    public static async Task<List<(string NodeId, string Field)>> MissingAsync(SqliteConnection db, SqliteTransaction? tx, string json, CancellationToken ct)
+    {
+        const string sql = $"""
+            {References}
+            SELECT NodeId, 'ConnectionId' AS Field FROM refs r WHERE ConnectionId > 0 AND NOT EXISTS (SELECT 1 FROM Connections WHERE Id = r.ConnectionId)
+            UNION ALL SELECT NodeId, 'DestinationId' FROM refs r WHERE DestinationId > 0 AND NOT EXISTS (SELECT 1 FROM Destinations WHERE Id = r.DestinationId)
+            UNION ALL SELECT NodeId, 'EndpointId' FROM refs r WHERE EndpointId > 0 AND NOT EXISTS (SELECT 1 FROM DestinationEndpoints e WHERE e.Id = r.EndpointId AND e.DestinationId = r.DestinationId)
+            UNION ALL SELECT NodeId, 'TemplateId' FROM refs r WHERE TemplateId > 0 AND NOT EXISTS (SELECT 1 FROM QueryTemplates WHERE Id = r.TemplateId)
+            UNION ALL SELECT NodeId, 'SecretId' FROM refs r WHERE SecretId > 0 AND NOT EXISTS (SELECT 1 FROM Secrets WHERE Id = r.SecretId)
+            UNION ALL SELECT NodeId, 'EmailAttachmentConfig' FROM refs r WHERE typeof(AttachmentId) = 'integer' AND NOT EXISTS (SELECT 1 FROM QueryTemplates WHERE Id = r.AttachmentId)
+            """;
+        return [.. await db.QueryAsync<(string NodeId, string Field)>(new CommandDefinition(sql, new { json }, tx, cancellationToken: ct))];
+    }
+
+    public static async Task<List<(string NodeId, string Field)>> TurnedOffAsync(SqliteConnection db, string json, CancellationToken ct)
+    {
+        const string sql = $"""
+            {References}
+            SELECT NodeId, 'ConnectionId' AS Field FROM refs r JOIN Connections c ON c.Id = r.ConnectionId WHERE c.IsActive = 0
+            UNION ALL SELECT NodeId, 'DestinationId' FROM refs r JOIN Destinations d ON d.Id = r.DestinationId WHERE d.IsActive = 0
+            UNION ALL SELECT NodeId, 'TemplateId' FROM refs r JOIN QueryTemplates t ON t.Id = r.TemplateId WHERE t.IsActive = 0
+            """;
+        return [.. await db.QueryAsync<(string NodeId, string Field)>(new CommandDefinition(sql, new { json }, cancellationToken: ct))];
     }
 
     public static async Task<bool> DeleteAsync(string connectionString, string table, int id, CancellationToken ct = default)
@@ -46,6 +64,7 @@ internal static class WorkflowUse
             "Destinations" => ("DestinationId", "destination"),
             "DestinationEndpoints" => ("EndpointId", "endpoint"),
             "QueryTemplates" => ("TemplateId", "template"),
+            "Secrets" => ("SecretId", "secret"),
             _ => throw new ArgumentOutOfRangeException(nameof(table))
         };
         const string usage = $"""

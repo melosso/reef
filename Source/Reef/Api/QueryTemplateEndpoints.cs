@@ -129,7 +129,8 @@ public static class QueryTemplatesEndpoints
         group.MapPost("/test", async (
             [FromBody] TestTransformationRequest request,
             [FromServices] QueryTemplateService service,
-            [FromServices] ConnectionService connectionService) =>
+            [FromServices] ConnectionService connectionService,
+            [FromServices] ValidationService validationService) =>
         {
             try
             {
@@ -138,6 +139,16 @@ public static class QueryTemplatesEndpoints
                 if (connection == null)
                 {
                     return Results.NotFound(new { message = "Connection not found" });
+                }
+
+                var validationResult = await validationService.ValidateQueryAsync(request.Query, connection.Type);
+                if (!validationResult.IsValid)
+                {
+                    return Results.BadRequest(new TransformationResult
+                    {
+                        Success = false,
+                        ErrorMessage = validationResult.ErrorMessage
+                    });
                 }
 
                 // Create database connection using ConnectionService (handles ApplicationName properly)

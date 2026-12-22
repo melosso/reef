@@ -12,6 +12,7 @@ namespace Reef.Core.Sources;
 public class HttpApiSource : IImportSource
 {
     private static readonly HttpClient _http = new(Security.LinkLocalGuard.Handler()) { Timeout = Timeout.InfiniteTimeSpan };
+    private static readonly HttpClient _direct = new(DirectHandler()) { Timeout = Timeout.InfiniteTimeSpan };
     private static readonly HttpRequestOptionsKey<long> Duration = new("Reef.DurationMs");
     private static readonly JsonSerializerOptions ReadOptions = new() { PropertyNameCaseInsensitive = true, NumberHandling = JsonNumberHandling.AllowReadingFromString };
 
@@ -67,14 +68,14 @@ public class HttpApiSource : IImportSource
         {
             using var request = HttpRequestFactory.Create(config, HttpRequestFactory.WithQuery(config.Url!, config.Query), null);
             request.Method = HttpMethod.Head; // try HEAD first to avoid downloading data
-            using var response = await _http.SendAsync(request, ct);
+            using var response = await Client(config).SendAsync(request, ct);
 
             if (response.IsSuccessStatusCode)
                 return (true, $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}");
 
             // Fall back to GET for APIs that don't support HEAD
             using var getRequest = HttpRequestFactory.Create(config, HttpRequestFactory.WithQuery(config.Url!, config.Query), null);
-            using var getResponse = await _http.SendAsync(getRequest, HttpCompletionOption.ResponseHeadersRead, ct);
+            using var getResponse = await Client(config).SendAsync(getRequest, HttpCompletionOption.ResponseHeadersRead, ct);
             return (getResponse.IsSuccessStatusCode,
                 $"HTTP {(int)getResponse.StatusCode} {getResponse.ReasonPhrase}");
         }
@@ -152,10 +153,20 @@ public class HttpApiSource : IImportSource
             {
                 var request = HttpRequestFactory.Create(config, url, body);
                 var started = Stopwatch.GetTimestamp();
-                var response = await _http.SendAsync(request, token);
+                var response = await Client(config).SendAsync(request, token);
                 request.Options.Set(Duration, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
                 return response;
             }, ct).AsTask();
+
+    // A redirect would carry a key header of a saved secret to another host
+    private static HttpClient Client(HttpSourceConfig config) => config.AllowedHost is null ? _http : _direct;
+
+    private static SocketsHttpHandler DirectHandler()
+    {
+        var handler = Security.LinkLocalGuard.Handler();
+        handler.AllowAutoRedirect = false;
+        return handler;
+    }
 
     private static HttpSourceConfig ParseConfig(ImportSourceOptions options)
     {
@@ -171,6 +182,6 @@ public class HttpApiSource : IImportSource
         // Profile-level overrides
         if (!string.IsNullOrWhiteSpace(options.HttpMethod)) config.Method = options.HttpMethod;
         if (!string.IsNullOrWhiteSpace(options.HttpBodyTemplate)) config.Body = options.HttpBodyTemplate;
-        return config;
+        return options.HttpSecret is { } secret ? config.WithSecret(secret) : config;
     }
 }

@@ -1,9 +1,10 @@
-import { Activity, CalendarClock, Database, FileCode, LayoutGrid, Inbox, Send, Workflow } from '@lucide/svelte';
+import { Activity, CalendarClock, Database, FileCode, KeyRound, LayoutGrid, Inbox, Send, Workflow } from '@lucide/svelte';
 
 export const overviewTabs = [
   { href: '/workflows', label: 'Workflows', icon: Workflow },
   { href: '/executions', label: 'Executions', icon: Activity },
   { href: '/connections', label: 'Connections', icon: Database },
+  { href: '/secrets', label: 'Secrets', icon: KeyRound },
   { href: '/destinations', label: 'Destinations', icon: Send },
   { href: '/templates', label: 'Templates', icon: FileCode },
 ];

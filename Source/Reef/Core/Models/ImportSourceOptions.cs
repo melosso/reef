@@ -1,3 +1,4 @@
+using Reef.Core.Secrets.Models;
 using Reef.Legacy.Models;
 
 namespace Reef.Core.Models;
@@ -20,6 +21,7 @@ public record ImportSourceOptions
     public string? HttpDataRootPath { get; init; }
     public string? FormatConfig { get; init; }
     public bool HttpNeverError { get; init; }
+    public HttpSecret? HttpSecret { get; init; }
 
     public static ImportSourceOptions From(ImportProfile profile) => new()
     {

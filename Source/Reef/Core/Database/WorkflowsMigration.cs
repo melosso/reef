@@ -11,6 +11,17 @@ public class WorkflowsMigration(string connectionString)
         using var conn = new SqliteConnection(connectionString);
         await conn.OpenAsync();
         await conn.ExecuteAsync("""
+            CREATE TABLE IF NOT EXISTS Secrets (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                Name TEXT NOT NULL COLLATE NOCASE,
+                Type TEXT NOT NULL,
+                Value TEXT NOT NULL,
+                Host TEXT NOT NULL,
+                KeyName TEXT NULL,
+                CreatedAt TEXT NOT NULL,
+                UpdatedAt TEXT NOT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS IX_Secrets_Name ON Secrets (Name);
             CREATE TABLE IF NOT EXISTS Workflows (
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
                 Name TEXT NOT NULL COLLATE NOCASE,

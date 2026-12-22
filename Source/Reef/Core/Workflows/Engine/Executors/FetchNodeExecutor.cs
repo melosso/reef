@@ -1,17 +1,23 @@
 using Reef.Core.Models;
+using Reef.Core.Secrets;
 using Reef.Core.Sources;
+using Reef.Core.Workflows.Catalogs;
+using Reef.Core.Workflows.Exceptions;
 using Reef.Core.Workflows.Models;
 using Reef.Helpers;
 
 namespace Reef.Core.Workflows.Engine.Executors;
 
-public class FetchNodeExecutor(DestinationSourceAdapter sourceAdapter) : INodeExecutor
+public class FetchNodeExecutor(DestinationSourceAdapter sourceAdapter, SecretService secrets) : INodeExecutor
 {
     public IReadOnlyCollection<string> Types { get; } = ["fetch"];
 
     public async Task<NodeResult> ExecuteAsync(NodeContext context, CancellationToken ct)
     {
         var config = context.Config;
+        var secret = NodeConfig.Text(config, "From") == "Http" && NodeConfig.Text(config, "Settings.authType") == WorkflowNodeCatalog.SavedSecret
+            ? await secrets.RevealAsync(NodeConfig.Id(config, "SecretId"), ct) ?? throw new NodeExecutionException("Secret not found")
+            : null;
         var profile = await sourceAdapter.ResolveSourceConfigAsync(new ImportSourceOptions
         {
             Name = context.Workflow.Name,
@@ -27,7 +33,8 @@ public class FetchNodeExecutor(DestinationSourceAdapter sourceAdapter) : INodeEx
             HttpPaginationEnabled = NodeConfig.Text(config, "Pagination.Type").Length > 0,
             HttpPaginationConfig = NodeConfig.Text(config, "Pagination") is { Length: > 0 } pagination ? pagination : null,
             HttpDataRootPath = NodeConfig.Text(config, "RecordsPath"),
-            HttpNeverError = NodeConfig.Flag(config, "NeverError")
+            HttpNeverError = NodeConfig.Flag(config, "NeverError"),
+            HttpSecret = secret
         }, ct);
         var source = ImportSourceFactory.Create(profile.SourceType);
 

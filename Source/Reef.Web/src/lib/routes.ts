@@ -1,4 +1,4 @@
-const DETAIL_COLLECTIONS = ['/connections', '/destinations', '/templates', '/jobs'];
+const DETAIL_COLLECTIONS = ['/connections', '/secrets', '/destinations', '/templates', '/jobs'];
 const ADMIN_TABS: Record<string, string> = { apikeys: 'api-keys' };
 const ACCOUNT_TABS: Record<string, string> = { mfa: 'security' };
 

@@ -7,6 +7,8 @@ namespace Reef.Core.Workflows.Engine;
 public class NodeTester(WorkflowService workflows, NodeInvoker invoker)
 {
     private static readonly string[] FullRunOnly = [WorkflowNodeGroups.Deliver, WorkflowNodeGroups.Hooks];
+    // POST stays allowed, many APIs search with it
+    private static readonly string[] ChangingMethods = ["PUT", "PATCH", "DELETE"];
 
     public async Task<NodeResult> TestAsync(int workflowId, string nodeId, WorkflowItems input, CancellationToken ct) =>
         await TestAsync(await workflows.GetAsync(workflowId, ct) ?? throw new KeyNotFoundException("Workflow not found"), nodeId, input, ct);
@@ -18,6 +20,8 @@ public class NodeTester(WorkflowService workflows, NodeInvoker invoker)
         var definition = WorkflowNodeCatalog.Catalog.Find(node.Type);
         if (definition is null || FullRunOnly.Contains(definition.Group))
             throw new InvalidOperationException($"{definition?.Label ?? node.Type} sends or changes data and runs only in a full run");
+        if (node.Type == "fetch" && node.Config is { } config && NodeConfig.Text(config, "From") == "Http" && ChangingMethods.Contains(NodeConfig.Text(config, "Method")))
+            throw new InvalidOperationException($"A {NodeConfig.Text(config, "Method")} request changes data and runs only in a full run");
 
         var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Reef.Helpers.TempPaths.WorkflowRoot, $"test-{Guid.NewGuid():N}")).FullName;
         try

@@ -22,6 +22,7 @@
 
   const login = () => import('./pages/Login.svelte');
   const connections = () => import('./pages/Connections.svelte');
+  const secrets = () => import('./pages/Secrets.svelte');
   const destinations = () => import('./pages/Destinations.svelte');
   const templates = () => import('./pages/Templates.svelte');
   const jobs = () => import('./pages/Jobs.svelte');
@@ -42,6 +43,8 @@
     { pattern: '/workflows/:id', load: () => import('./pages/WorkflowEditor.svelte') },
     { pattern: '/connections', load: connections, key: 'connections' },
     { pattern: '/connections/:id', load: connections, key: 'connections' },
+    { pattern: '/secrets', load: secrets, key: 'secrets' },
+    { pattern: '/secrets/:id', load: secrets, key: 'secrets' },
     { pattern: '/destinations', load: destinations, key: 'destinations' },
     { pattern: '/destinations/:id', load: destinations, key: 'destinations' },
     { pattern: '/templates', load: templates, key: 'templates' },

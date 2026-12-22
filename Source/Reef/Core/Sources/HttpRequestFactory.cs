@@ -31,6 +31,8 @@ public static class HttpRequestFactory
         var method = string.IsNullOrWhiteSpace(config.Method) ? HttpMethod.Get : new HttpMethod(config.Method.Trim().ToUpperInvariant());
         var token = string.IsNullOrWhiteSpace(config.AuthToken) ? null : config.AuthToken;
         var auth = token is null ? "" : config.AuthType?.ToUpperInvariant() ?? "";
+        if (auth.Length > 0 && config.AllowedHost is { } host && (!Uri.TryCreate(url, UriKind.Absolute, out var target) || target.GetLeftPart(UriPartial.Authority) != host))
+            throw new InvalidOperationException($"The secret of this step may only be sent to {host}");
         if (auth == "APIKEYQUERY" && !string.IsNullOrWhiteSpace(config.ApiKeyParam))
             url = SetQuery(url, [(config.ApiKeyParam, token!)]);
 

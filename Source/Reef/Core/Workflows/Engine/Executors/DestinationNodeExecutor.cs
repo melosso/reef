@@ -22,7 +22,7 @@ public class DestinationNodeExecutor(DestinationService destinations) : INodeExe
         var settings = destination.ConfigurationJson;
         if (NodeConfig.Text(context.Config, "EndpointId") is { Length: > 0 })
         {
-            var endpoint = await destinations.GetEndpointByIdAsync(NodeConfig.Id(context.Config, "EndpointId"), ct)
+            var endpoint = await destinations.GetEndpointForExecutionAsync(NodeConfig.Id(context.Config, "EndpointId"), ct)
                 ?? throw new NodeExecutionException("Endpoint not found");
             if (endpoint.DestinationId != destination.Id)
                 throw new NodeExecutionException($"Endpoint {endpoint.Name} belongs to another destination");

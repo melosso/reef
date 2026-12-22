@@ -701,7 +701,8 @@ public class DestinationService
     public Task<bool> DeleteAsync(int id, CancellationToken ct = default) =>
         WorkflowUse.DeleteAsync(_connectionString, "Destinations", id, ct);
 
-    public async Task<DestinationTestResult> TestConnectionAsync(int destinationId, string? testFileName = null, string? testContent = null, CancellationToken ct = default)
+    public async Task<DestinationTestResult> TestConnectionAsync(int destinationId, string? testFileName = null, string? testContent = null,
+        string? expectedUrl = null, CancellationToken ct = default)
     {
         var destination = await GetByIdForExecutionAsync(destinationId, ct);
         if (destination == null)
@@ -724,6 +725,17 @@ public class DestinationService
                 {
                     Success = false,
                     Message = "Invalid configuration"
+                };
+            }
+
+            // A repointed destination otherwise forwards the stored secret without anyone noticing
+            if (!string.IsNullOrWhiteSpace(expectedUrl) && !string.Equals(config.Url, expectedUrl, StringComparison.Ordinal))
+            {
+                return new DestinationTestResult
+                {
+                    Success = false,
+                    TargetUrl = config.Url,
+                    Message = $"The destination points at {config.Url}. Send the request again to confirm the stored secret goes there."
                 };
             }
 
@@ -775,7 +787,8 @@ public class DestinationService
                 Message = "Connection test successful",
                 FilePath = filePath,
                 BytesWritten = testBytes.Length,
-                Duration = duration
+                Duration = duration,
+                TargetUrl = config.Url
             };
         }
         catch (Exception ex)
@@ -1352,22 +1365,35 @@ public class DestinationService
 
     //  Endpoint CRUD
 
-    public async Task<List<DestinationEndpoint>> GetEndpointsByDestinationIdAsync(int destinationId, CancellationToken ct = default)
+    public async Task<List<DestinationEndpoint>> GetEndpointsByDestinationIdAsync(int destinationId, bool maskHeaders = true, CancellationToken ct = default)
     {
         using var conn = new SqliteConnection(_connectionString);
         await conn.OpenAsync(ct);
         var rows = await conn.QueryAsync<DestinationEndpoint>(
             new CommandDefinition("SELECT * FROM DestinationEndpoints WHERE DestinationId = @Id ORDER BY SortOrder, Id",
                 new { Id = destinationId }, cancellationToken: ct));
-        return rows.ToList();
+        return rows.Select(e => ApplyHeaders(e, maskHeaders)).ToList();
     }
 
-    public async Task<DestinationEndpoint?> GetEndpointByIdAsync(int id, CancellationToken ct = default)
+    public Task<DestinationEndpoint?> GetEndpointByIdAsync(int id, CancellationToken ct = default) => ReadEndpointAsync(id, maskHeaders: true, ct);
+
+    public Task<DestinationEndpoint?> GetEndpointForExecutionAsync(int id, CancellationToken ct = default) => ReadEndpointAsync(id, maskHeaders: false, ct);
+
+    private async Task<DestinationEndpoint?> ReadEndpointAsync(int id, bool maskHeaders, CancellationToken ct)
     {
         using var conn = new SqliteConnection(_connectionString);
         await conn.OpenAsync(ct);
-        return await conn.QuerySingleOrDefaultAsync<DestinationEndpoint>(
+        var endpoint = await conn.QuerySingleOrDefaultAsync<DestinationEndpoint>(
             new CommandDefinition("SELECT * FROM DestinationEndpoints WHERE Id = @Id", new { Id = id }, cancellationToken: ct));
+        return endpoint is null ? null : ApplyHeaders(endpoint, maskHeaders);
+    }
+
+    private DestinationEndpoint ApplyHeaders(DestinationEndpoint endpoint, bool maskHeaders)
+    {
+        endpoint.ExtraHeaders = _configEncryption.RevealHeaders(endpoint.ExtraHeaders);
+        if (maskHeaders)
+            endpoint.ExtraHeaders = _configEncryption.MaskHeaders(endpoint.ExtraHeaders);
+        return endpoint;
     }
 
     public async Task<DestinationEndpoint> CreateEndpointAsync(DestinationEndpoint endpoint, CancellationToken ct = default)
@@ -1381,7 +1407,9 @@ public class DestinationService
             VALUES
                 (@DestinationId, @Name, @PathSuffix, @Method, @UploadFormat, @ExtraHeaders, @RemotePath, @KeyPrefix, @SortOrder, @CreatedAt);
             SELECT last_insert_rowid();";
+        endpoint.ExtraHeaders = _configEncryption.ProtectHeaders(endpoint.ExtraHeaders);
         endpoint.Id = await conn.ExecuteScalarAsync<int>(new CommandDefinition(sql, endpoint, cancellationToken: ct));
+        endpoint.ExtraHeaders = _configEncryption.MaskHeaders(endpoint.ExtraHeaders);
         return endpoint;
     }
 
@@ -1390,6 +1418,11 @@ public class DestinationService
         endpoint.ModifiedAt = DateTime.UtcNow;
         using var conn = new SqliteConnection(_connectionString);
         await conn.OpenAsync(ct);
+        var stored = await conn.QuerySingleOrDefaultAsync<DestinationEndpoint>(
+            new CommandDefinition("SELECT * FROM DestinationEndpoints WHERE Id = @Id",
+                new { Id = endpoint.Id }, cancellationToken: ct));
+        endpoint.ExtraHeaders = _configEncryption.ProtectHeaders(
+            _configEncryption.MergeHeaders(endpoint.ExtraHeaders, _configEncryption.RevealHeaders(stored?.ExtraHeaders)));
         await conn.ExecuteAsync(new CommandDefinition(@"
             UPDATE DestinationEndpoints SET
                 Name        = @Name,
@@ -1437,7 +1470,7 @@ public class DestinationService
                     if (!string.IsNullOrWhiteSpace(ep.ExtraHeaders))
                     {
                         var extra = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(
-                            ep.ExtraHeaders, opts);
+                            _configEncryption.RevealHeaders(ep.ExtraHeaders)!, opts);
                         if (extra != null)
                         {
                             cfg.Headers = cfg.Headers == null

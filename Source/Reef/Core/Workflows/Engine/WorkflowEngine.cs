@@ -19,6 +19,13 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
 
     public async Task<WorkflowExecution> RunAsync(int workflowId, string? triggerNodeId, WorkflowItems? triggerItems = null, CancellationToken ct = default)
     {
+        var (_, finish) = await StartAsync(workflowId, triggerNodeId, triggerItems, ct);
+        return await finish(ct);
+    }
+
+    // Records the run first, so a caller can answer with its id and finish in the background
+    public async Task<(WorkflowExecution Run, Func<CancellationToken, Task<WorkflowExecution>> Finish)> StartAsync(int workflowId, string? triggerNodeId, WorkflowItems? triggerItems = null, CancellationToken ct = default)
+    {
         var workflow = await workflows.GetAsync(workflowId, ct) ?? throw new KeyNotFoundException("Workflow not found");
         // Without a manual trigger a run by hand starts at the schedule, a webhook needs its request
         var trigger = (triggerNodeId is null
@@ -35,7 +42,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
 
         var state = new WorkflowRunState { Workflow = workflow, Run = run, Graph = new WorkflowGraph(workflow, trigger.Id), TriggerNodeId = trigger.Id };
         state.Pending.AddFirst(new PendingNode(trigger, new() { [WorkflowPorts.Main] = triggerItems ?? new WorkflowItems() }));
-        return await ContinueAsync(state, ct);
+        return (run, token => ContinueAsync(state, token));
     }
 
     // Approved rows leave on approved, rejected rows on rejected, then the run goes on where it paused

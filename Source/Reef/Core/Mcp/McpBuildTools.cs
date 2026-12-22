@@ -6,6 +6,7 @@ using Reef.Core.Exceptions;
 using Reef.Core.Mcp.Models;
 using Reef.Core.Nodes.Exceptions;
 using Reef.Core.PublicIds;
+using Reef.Core.Secrets;
 using Reef.Core.Security;
 using Reef.Core.Services;
 using Reef.Core.Workflows;
@@ -17,14 +18,14 @@ using Reef.Core.Workflows.Models;
 namespace Reef.Core.Mcp;
 
 public sealed class McpBuildTools(McpAccess access, PublicIdMap ids, WorkflowService workflows, WorkflowIds workflowIds, PrivilegedSettingsGuard guard,
-    NodeTester tester, ConnectionService connections, DestinationService destinations, QueryTemplateService templates)
+    NodeTester tester, ConnectionService connections, DestinationService destinations, QueryTemplateService templates, SecretService secrets)
 {
     private const int TestRows = 20;
 
     [McpServerTool(Name = "get_node_catalog", ReadOnly = true), Description("Get every step type with its inputs, outputs and settings. A field with showWhen only counts when the named setting has one of those values.")]
     public static object GetNodeCatalog() => WorkflowNodeCatalog.Catalog;
 
-    [McpServerTool(Name = "list_resources", ReadOnly = true), Description("List the saved connections, destinations and templates that steps select by id. Returns no credentials.")]
+    [McpServerTool(Name = "list_resources", ReadOnly = true), Description("List the saved connections, destinations, templates and secrets that steps select by id. Returns no credentials.")]
     public async Task<object> ListResources(CancellationToken ct)
     {
         await access.RequireDraftsAsync(ct);
@@ -32,6 +33,7 @@ public sealed class McpBuildTools(McpAccess access, PublicIdMap ids, WorkflowSer
         {
             connections = (await connections.GetAllAsync(ct)).Select(c => new { id = ids.ToUlid("Connections", c.Id), c.Name, c.Type, c.IsActive }),
             destinations = (await destinations.GetAllAsync(ct: ct)).Select(d => new { id = ids.ToUlid("Destinations", d.Id), d.Name, type = d.Type.ToString(), d.IsActive }),
+            secrets = (await secrets.ListAsync(ct)).Select(s => new { id = ids.ToUlid("Secrets", s.Id), s.Name, s.Type, s.Host }),
             templates = (await templates.GetAllAsync()).Select(t => new { id = ids.ToUlid("QueryTemplates", t.Id), t.Name, type = t.Type.ToString(), t.OutputFormat, t.IsActive })
         };
     }

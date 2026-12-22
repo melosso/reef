@@ -87,6 +87,9 @@ public sealed class DatabaseStartupTests : IDisposable
         await new UlidMigration(ConnectionString).ApplyAsync();
         await DatabaseStartup.EnsureSupportedAsync(ConnectionString);
         await using (var db = new SqliteConnection(ConnectionString))
+            await db.ExecuteAsync("DROP TABLE Secrets");
+        await DatabaseStartup.EnsureSupportedAsync(ConnectionString);
+        await using (var db = new SqliteConnection(ConnectionString))
             await db.ExecuteAsync($"PRAGMA application_id = {DevelopmentDemo.ApplicationId}");
         await DatabaseStartup.EnsureSupportedAsync(ConnectionString);
     }

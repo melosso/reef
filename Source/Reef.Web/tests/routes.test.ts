@@ -8,6 +8,7 @@ describe('canonicalUrl', () => {
     ['/index', '?sso=denied', '/login?sso=denied'],
     ['/logoff', '', '/logout'],
     ['/connections', '?id=5', '/connections/5'],
+    ['/secrets', '?id=5', '/secrets/5'],
     ['/destinations', '?id=3', '/destinations/3'],
     ['/templates', '?id=7', '/templates/7'],
     ['/jobs', '?id=2', '/jobs/2'],

@@ -339,6 +339,8 @@ public partial class Program
         services.AddScoped<ValidationService>();
         services.AddScoped<QueryExecutor>();
         services.AddScoped<ConnectionService>();
+        services.AddScoped<Reef.Core.Secrets.SecretService>();
+        services.AddScoped<Reef.Core.Workflows.WorkflowChecker>();
         services.AddScoped<AttentionService>();
         services.AddSingleton<Reef.Core.Scripting.IScriptRunner, Reef.Core.Scripting.ProcessScriptRunner>();
         services.AddScoped<WebhookService>();
@@ -362,6 +364,7 @@ public partial class Program
         services.AddScoped<Reef.Core.Workflows.Engine.WorkflowEngine>();
         services.AddScoped<Reef.Core.Workflows.Engine.NodeInvoker>();
         services.AddScoped<Reef.Core.Workflows.Engine.NodeTester>();
+        services.AddSingleton<Reef.Core.Workflows.Triggers.WebhookUploads>();
         services.AddScoped<Reef.Core.Workflows.Triggers.WorkflowScheduler>();
         foreach (var executor in typeof(Reef.Core.Workflows.Engine.INodeExecutor).Assembly.GetTypes()
             .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(Reef.Core.Workflows.Engine.INodeExecutor).IsAssignableFrom(t)))
@@ -595,6 +598,7 @@ public partial class Program
         OidcEndpoints.Map(app);
         AccountEndpoints.Map(app);
         ConnectionsEndpoints.Map(app);
+        SecretsEndpoints.Map(app);
         EmailApprovalsEndpoints.Map(app);
         InboxEndpoints.Map(app);
         WorkflowHoldsEndpoints.Map(app);

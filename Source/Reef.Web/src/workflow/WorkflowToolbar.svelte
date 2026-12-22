@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { MiniMap, Panel, useNodesInitialized, useSvelteFlow, type XYPosition } from '@xyflow/svelte';
-  import { BroomSparkles, Check, LoaderCircle, Maximize, Play, Plus, Redo2, StickyNote, Undo2, ZoomIn, ZoomOut } from '@lucide/svelte';
+  import { BroomSparkles, ListChecks, LoaderCircle, Maximize, Play, Plus, Redo2, StickyNote, Undo2, ZoomIn, ZoomOut } from '@lucide/svelte';
   import { tooltip } from '../lib/tooltip';
-  import { stepIcon } from '../editor/icons';
   import type { WorkflowNodeDefinition } from '../models/WorkflowNodeDefinition';
   import type { StepLink } from '../models/StepLink';
-  import { GROUPS, PALETTE_ID } from './graph';
+  import { PALETTE_ID } from './graph';
+  import StepPicker from './StepPicker.svelte';
 
   let {
     catalog,
@@ -18,6 +18,9 @@
     live,
     runHint,
     links,
+    setupOpen,
+    issueCount,
+    onsetup,
     onlink,
     onadd,
     onnote,
@@ -37,6 +40,9 @@
     live: boolean;
     runHint: string;
     links: StepLink[];
+    setupOpen: boolean;
+    issueCount: number;
+    onsetup: () => void;
     onlink: (id: string) => void;
     onadd: (type: string) => void;
     onnote: () => void;
@@ -50,39 +56,6 @@
 
   const flow = useSvelteFlow();
   const fitPadding = $derived(readonly ? '48px' : ({ x: '48px', y: '48px', left: '80px' } as const));
-  let menu = $state<HTMLElement>();
-  let filter = $state('');
-  let active = $state(0);
-  let search = $state<HTMLInputElement>();
-  const matches = (d: WorkflowNodeDefinition) => `${d.label} ${d.group} ${d.tooltip}`.toLowerCase().includes(filter.trim().toLowerCase());
-  const groups = $derived(
-    GROUPS.map((g) => ({ name: g, nodes: catalog.filter((d) => d.group === g && matches(d)) })).filter((g) => g.nodes.length),
-  );
-  const targets = $derived(links.filter((l) => l.name.toLowerCase().includes(filter.trim().toLowerCase())));
-  const flat = $derived([
-    ...targets.map((l) => ({ key: `link:${l.id}`, run: () => onlink(l.id) })),
-    ...groups.flatMap((g) => g.nodes.map((n) => ({ key: n.type, run: () => onadd(n.type) }))),
-  ]);
-  const hover = (key: string) => (active = flat.findIndex((f) => f.key === key));
-
-  function pick(key: string) {
-    flat.find((f) => f.key === key)?.run();
-    menu?.hidePopover();
-  }
-
-  function onsearchkey(e: KeyboardEvent) {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      active = Math.min(flat.length - 1, active + 1);
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      active = Math.max(0, active - 1);
-    } else if (e.key === 'Enter' && flat[active]) {
-      e.preventDefault();
-      pick(flat[active].key);
-    }
-  }
-
   // Keep the selected step clear of the panel
   function reveal(id: string, panel: number) {
     const node = flow.getNode(id);
@@ -179,12 +152,22 @@
   </div>
 </Panel>
 {#if !readonly}<Panel position="bottom-center">
-    <div class="bar" role="toolbar" aria-label="Canvas">
+    <div class="bar canvas-bar" role="toolbar" aria-label="Canvas">
       <button type="button" class="add" popovertarget={PALETTE_ID} {@attach tooltip(() => 'Add step (/)')}>
         <Plus size={14} />Add step
       </button>
       <button type="button" class="tb note" aria-label="Add note" {@attach tooltip(() => 'Add note (Shift S)')} onclick={onnote}>
-        <StickyNote size={15} />Add note
+        <StickyNote size={15} /><span class="label">Add note</span>
+      </button>
+      <button
+        type="button"
+        class="tb note"
+        aria-pressed={setupOpen}
+        aria-label={issueCount ? `Setup, ${issueCount} open` : 'Setup'}
+        {@attach tooltip(() => 'Check what this workflow still needs')}
+        onclick={onsetup}
+      >
+        <ListChecks size={15} /><span class="label">Setup</span>{#if issueCount}<span class="open">{issueCount}</span>{/if}
       </button>
       <span class="sep" aria-hidden="true"></span>
       <button type="button" class="tb icon" aria-label="Undo" disabled={!canUndo} {@attach tooltip(() => 'Undo (Ctrl Z)')} onclick={onundo}>
@@ -201,75 +184,19 @@
         <Redo2 size={15} />
       </button>
       <span class="sep" aria-hidden="true"></span>
-      <button type="button" class="tb run" aria-busy={live} disabled={running || live} {@attach tooltip(() => runHint)} onclick={onrun}>
-        {#if live}<LoaderCircle size={14} />{:else}<Play size={14} />{/if}Run workflow
+      <button
+        type="button"
+        class="tb run"
+        aria-label="Run workflow"
+        aria-busy={live}
+        disabled={running || live}
+        {@attach tooltip(() => runHint)}
+        onclick={onrun}
+      >
+        {#if live}<LoaderCircle size={14} />{:else}<Play size={14} />{/if}<span class="label">Run workflow</span>
       </button>
     </div>
-    <div
-      id={PALETTE_ID}
-      popover
-      bind:this={menu}
-      class="menu"
-      aria-label="Steps"
-      ontoggle={(e) => {
-        if ((e as ToggleEvent).newState === 'closed') onclose();
-        else {
-          filter = '';
-          active = 0;
-          search?.focus();
-        }
-      }}
-    >
-      <input
-        bind:this={search}
-        bind:value={filter}
-        type="search"
-        class="filter"
-        placeholder="Find a step"
-        aria-label="Find a step"
-        oninput={() => (active = 0)}
-        onkeydown={onsearchkey}
-      />
-      {#if !flat.length}<p class="none">No match</p>{/if}
-      {#if targets.length}
-        <h2>On the canvas</h2>
-        {#each targets as link (link.id)}
-          {const Icon = $derived(stepIcon(link.icon))}
-          {const key = $derived(`link:${link.id}`)}
-          <button
-            type="button"
-            class={['target', { active: flat[active]?.key === key }]}
-            aria-pressed={link.connected}
-            onmouseenter={() => hover(key)}
-            {@attach tooltip(() => ({ text: link.connected ? 'Disconnect' : 'Connect', placement: 'right' }))}
-            onclick={() => pick(key)}
-          >
-            <Icon size={15} /><span>{link.name}</span>{#if link.connected}<Check size={14} />{/if}
-          </button>
-        {/each}
-      {/if}
-      {#each groups as group (group.name)}
-        <h2>{group.name}</h2>
-        {#each group.nodes as def (def.type)}
-          {const Icon = $derived(stepIcon(def.icon))}
-          <button
-            type="button"
-            draggable="true"
-            class={{ active: flat[active]?.key === def.type }}
-            onmouseenter={() => hover(def.type)}
-            {@attach tooltip(() => ({ text: def.tooltip, placement: 'right' }))}
-            ondragstart={(e) => {
-              e.dataTransfer?.setData('application/x-reef-node', def.type);
-              if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy';
-              menu?.hidePopover();
-            }}
-            onclick={() => pick(def.type)}
-          >
-            <Icon size={15} />{def.label}
-          </button>
-        {/each}
-      {/each}
-    </div>
+    <StepPicker {catalog} {links} {onlink} {onadd} {onclose} />
   </Panel>{/if}
 
 <style>
@@ -283,13 +210,20 @@
     border-radius: var(--radius);
     box-shadow: 0 2px 8px var(--shadow);
   }
-  @container canvas (max-width: 820px) {
+  .canvas-bar {
+    anchor-name: --workflow-bar;
+  }
+  @container canvas (max-width: 1000px) {
     .zoom {
       margin-bottom: 52px;
     }
   }
+  @container canvas (max-width: 560px) {
+    .label {
+      display: none;
+    }
+  }
   .add {
-    anchor-name: --workflow-add;
     white-space: nowrap;
     display: flex;
     align-items: center;
@@ -322,6 +256,15 @@
   }
   .tb.note {
     gap: 6px;
+  }
+  .open {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--err);
+  }
+  .tb[aria-pressed='true'] {
+    background: var(--hover);
+    color: var(--ink);
   }
   .tb.run {
     gap: 6px;
@@ -361,75 +304,5 @@
     height: 20px;
     background: var(--line-strong);
     margin: 0 2px;
-  }
-  .menu {
-    position: fixed;
-    inset: auto auto 76px 50%;
-    transform: translateX(-50%);
-    margin: 0;
-  }
-  @supports (position-anchor: --a) {
-    .menu {
-      position-anchor: --workflow-add;
-      inset: auto auto anchor(top) anchor(left);
-      transform: none;
-      margin-bottom: 10px;
-    }
-  }
-  .menu {
-    width: 280px;
-    max-height: 64vh;
-    overflow: auto;
-    padding: 6px;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius);
-    background: var(--surface);
-    color: var(--ink);
-    box-shadow: 0 8px 24px var(--shadow);
-  }
-  h2 {
-    margin: 10px 10px 4px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--muted);
-  }
-  h2:first-child {
-    margin-top: 4px;
-  }
-  .menu button {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    padding: 7px 10px;
-    border: 0;
-    border-radius: var(--radius);
-    background: none;
-    font: inherit;
-    font-size: 14px;
-    color: var(--ink);
-    text-align: left;
-    cursor: grab;
-  }
-  .menu .target {
-    cursor: pointer;
-  }
-  .target span {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .menu button.active {
-    background: var(--hover);
-  }
-  .filter {
-    width: 100%;
-    margin-bottom: 4px;
-  }
-  .none {
-    padding: 8px 10px;
-    color: var(--muted);
   }
 </style>
