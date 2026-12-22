@@ -58,6 +58,22 @@ public class BrowserSessionTests(ReefApiFactory factory)
         (await other.GetAsync("/api/workflows", _ct)).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
+    [Fact(DisplayName = "A reload keeps the session behind a proxy with basic authentication")]
+    public async Task RefreshBehindBasicAuthentication()
+    {
+        var (username, _) = await factory.SeededAdminAsync();
+        using var client = Browser();
+        using var login = await client.PostAsJsonAsync("/api/auth/login", new { username, password = ReefApiFactory.AdminPassword }, _ct);
+        login.EnsureSuccessStatusCode();
+        var cookie = SetCookieHeaderValue.Parse(login.Headers.GetValues("Set-Cookie").Single());
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", "cHJveHk6cHJveHk=");
+        (await client.PostAsync("/api/auth/refresh", null, _ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        client.DefaultRequestHeaders.Add("Cookie", $"{cookie.Name}={cookie.Value}");
+        (await client.PostAsync("/api/auth/refresh", null, _ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
     private async Task<string> Token(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonObject>(_ct))!["token"]!.GetValue<string>();
 }

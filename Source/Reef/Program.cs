@@ -458,7 +458,7 @@ public partial class Program
                 },
                 OnMessageReceived = async context =>
                 {
-                    if (context.Request.Headers.ContainsKey("Authorization")
+                    if (context.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
                         || !context.Request.Path.Equals("/api/auth/refresh", StringComparison.OrdinalIgnoreCase)) return;
 
                     var services = context.HttpContext.RequestServices;
