@@ -13,7 +13,7 @@ Reef connects databases, files and APIs on a workflow canvas. Start with a publi
 docker run --rm --name reef-demo -p 127.0.0.1:8085:8085 -e DATABASE_PATH=/app/data/Reef.db -e ENCRYPTION_KEY="$(openssl rand -hex 32)" ghcr.io/melosso/reef:latest
 ```
 
-Run in a Linux, macOS or WSL shell with Docker and OpenSSL. Open `http://localhost:8085` and sign in with the credentials printed in the terminal.
+Run in a Linux, macOS or WSL shell with Docker and OpenSSL. In a second terminal, run `docker exec reef-demo cat /app/data/Reef.db.bootstrap` to read the credentials. Sign in at `http://localhost:8085`.
 
 Stopping the demo removes its data. For persistent storage, use the [Docker Compose setup](/guide/install/docker).
 :::

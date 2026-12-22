@@ -307,7 +307,7 @@ public class TestConnectionRequest
 {
     public required string Type { get; set; }
     public required string ConnectionString { get; set; }
-    public int? ConnectionId { get; set; } // Optional: if set, update LastTestedAt
+    public int? ConnectionId { get; set; } // Optional: the result is stored when the saved connection string was tested
 }
 
 /// <summary>

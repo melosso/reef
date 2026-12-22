@@ -1,13 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Reef.Core.Services;
 using Reef.Core.Workflows.Catalogs;
 using Reef.Core.Workflows.Models;
-using Serilog;
 
 namespace Reef.Core.Workflows.Engine;
 
-public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, NodeInvoker invoker, Reef.Core.Services.NotificationService notifications,
-    WorkflowHoldStore holds, WorkflowCheckpointCodec checkpoints, DatabaseConfig database)
+public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, NodeInvoker invoker, NotificationService notifications,
+    WorkflowHoldStore holds, WorkflowCheckpointCodec checkpoints, DatabaseConfig database, ExecutionLogContext logs)
 {
     // Run ids restart per database, so two Reef instances on one host would share and delete each other's folders
     private readonly string _folderKey = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(database.ConnectionString)))[..8];
@@ -47,6 +47,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
     public async Task<WorkflowExecution> ResumeAsync(WorkflowHold hold, bool approved, CancellationToken ct = default)
     {
         var run = await runs.GetAsync(hold.WorkflowExecutionId, ct) ?? throw new KeyNotFoundException("Run not found");
+        using var logScope = logs.Run(run);
         WorkflowRunState state;
         try
         {
@@ -80,7 +81,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Workflow run {RunId} could not resume", run.Id);
+            ExecutionLogContext.Event("Workflow.ResumeFailed").Error(ex, "Workflow could not resume after approval");
             run.Status = WorkflowRunStatus.Failed;
             run.ErrorMessage = $"Could not resume after the approval: {ex.Message}";
             run.CompletedAt = DateTime.UtcNow;
@@ -96,8 +97,11 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
     private async Task<WorkflowExecution> ContinueAsync(WorkflowRunState state, CancellationToken ct)
     {
         var (workflow, run, graph, pending, waiting, latest, states, passes) = (state.Workflow, state.Run, state.Graph, state.Pending, state.Waiting, state.Latest, state.States, state.Passes);
-        var workflowId = workflow.Id ?? run.WorkflowId;
-        var commits = new List<(string NodeId, Func<Task> Commit)>();
+        using var runScope = logs.Run(run);
+        var resumed = run.Nodes.Count > 0;
+        ExecutionLogContext.Event(resumed ? "Workflow.Resumed" : "Workflow.Started")
+            .Information("Workflow {Action} from {Trigger}", resumed ? "resumed" : "started", run.TriggerNodeId);
+        var commits = new List<(string NodeId, int Pass, Func<Task> Commit)>();
         // Failures before an approval pause are not in the checkpoint yet so Smart Sync after a hold misses them
         var failures = new List<FailedRow>();
         string? failedNode = null;
@@ -112,10 +116,12 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
             {
                 var (node, inputs) = step;
                 var pass = passes.GetValueOrDefault(node.Id);
+                using var nodeScope = ExecutionLogContext.Node(node, pass + 1);
                 if (pass >= workflow.MaxPasses)
                 {
                     run.Status = WorkflowRunStatus.Failed;
                     failedNode = node.Id;
+                    ExecutionLogContext.Event("Node.PassLimit").Error("Reached the limit of {MaxPasses} passes", workflow.MaxPasses);
                     run.ErrorMessage = $"{node.Name ?? node.Id}: stopped after {workflow.MaxPasses} passes, the pass limit of this workflow";
                     break;
                 }
@@ -179,7 +185,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                         record.Status = result.RowsFailed ? WorkflowRunStatus.Warning : WorkflowRunStatus.Success;
                         record.ErrorMessage = result.Warning;
                         if (result.OnRunSuccess is { } commit)
-                            commits.Add((node.Id, commit));
+                            commits.Add((node.Id, pass + 1, commit));
                         if (result.OnRunFailure is { } undo)
                             undos.Insert(0, undo);
                         record.RowCount = outputs.Values.Sum(o => o.Items.Count);
@@ -188,7 +194,9 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
-                    Log.Warning(ex, "Workflow {WorkflowId} node {NodeId} failed", workflowId, node.Id);
+                    ExecutionLogContext.Event("Node.Failed").Error(ex,
+                        "{NodeType} failed after {DurationMs} ms. See the run for details",
+                        node.Type, (long)(DateTime.UtcNow - record.StartedAt).TotalMilliseconds);
                     record.ErrorMessage = StepErrors.Message(ex);
                     outputs = new() { [WorkflowPorts.Main] = inputs.Values.First() };
                     record.Status = WorkflowRunStatus.Failed;
@@ -199,6 +207,11 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 finally
                 {
                     record.CompletedAt = DateTime.UtcNow;
+                    if (record.Status is WorkflowRunStatus.Warning or WorkflowRunStatus.Success)
+                        ExecutionLogContext.Event("Node.Completed").Write(
+                            record.Status == WorkflowRunStatus.Warning ? Serilog.Events.LogEventLevel.Warning : Serilog.Events.LogEventLevel.Debug,
+                            "{NodeType} finished with {Status}, {RowCount} rows in {DurationMs} ms",
+                            node.Type, record.Status, record.RowCount, (long)(record.CompletedAt.Value - record.StartedAt).TotalMilliseconds);
                     run.Nodes.Add(record);
                     await runs.UpdateNodeAsync(record);
                 }
@@ -227,12 +240,15 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         }
         try
         {
-            foreach (var (_, commit) in commits.Where(c => failedNode is null || !graph.Reaches(c.NodeId, failedNode)))
+            foreach (var (nodeId, pass, commit) in commits.Where(c => failedNode is null || !graph.Reaches(c.NodeId, failedNode)))
+            {
+                using var nodeScope = ExecutionLogContext.Node(graph.Nodes[nodeId], pass);
                 await commit();
+            }
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Workflow {WorkflowId} could not save its run state", workflowId);
+            ExecutionLogContext.Event("Workflow.CommitFailed").Error(ex, "Workflow could not save its run state");
             run.ErrorMessage = run.Status == WorkflowRunStatus.Failed
                 ? $"{run.ErrorMessage} Smart Sync state was not saved: {ex.Message}"
                 : $"Output was written but the Smart Sync state was not saved: {ex.Message}";
@@ -248,7 +264,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 }
                 catch (Exception ex)
                 {
-                    Log.Warning(ex, "Workflow {WorkflowId} could not undo a step", workflowId);
+                    ExecutionLogContext.Event("Workflow.UndoFailed").Warning(ex, "Workflow could not undo a step");
                     run.ErrorMessage += $" Undo failed: {ex.Message}";
                 }
             }
@@ -267,11 +283,15 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 CreatedAt = DateTime.UtcNow
             });
             run.Status = WorkflowRunStatus.Waiting;
+            ExecutionLogContext.Event("Workflow.Waiting").Information("Waiting for approval at {NodeId}", paused.Node.Id);
             await runs.CompleteAsync(run);
             return run;
         }
         run.CompletedAt = DateTime.UtcNow;
         await runs.CompleteAsync(run);
+        ExecutionLogContext.Event("Workflow.Completed").Information(
+            "Workflow finished with {Status} in {DurationMs} ms across {StepCount} steps",
+            run.Status, (long)(run.CompletedAt.Value - run.StartedAt).TotalMilliseconds, run.Nodes.Count);
         await notifications.SendWorkflowRunAsync(run, workflow.Name, CancellationToken.None);
         return run;
     }

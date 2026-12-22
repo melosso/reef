@@ -13,6 +13,8 @@ Source/Reef.Tests/bin/
 Source/Reef.Tests/obj/
 .env
 .env.*
+*.key
+*.pem
 !.env.example
 *.md
 !README.md
@@ -26,3 +28,6 @@ Source/Reef.Web/node_modules/
 
 # test output
 Source/Reef.Tests/exports/
+
+*.bootstrap
+*.bootstrap.*

@@ -1,6 +1,5 @@
 using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,30 +29,29 @@ public class ReefApiFactory : WebApplicationFactory<Reef.Program>
 
     private Task<(string Username, bool ChangeRequired)>? _admin;
 
-    // The seeded admin account, signed in once with the one-time password from the log.
+    // The seeded admin account, signed in once with the one-time password from the bootstrap file.
     public Task<(string Username, bool ChangeRequired)> SeededAdminAsync() => _admin ??= SignInSeededAdminAsync();
 
     private async Task<(string, bool)> SignInSeededAdminAsync()
     {
         CreateClient();
-        var log = Directory.GetFiles(Path.Combine(DataFolder, "log"), "reef-*.log")
-            .Select(f => { using var r = new StreamReader(new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)); return r.ReadToEnd(); });
-        string seededName;
-        using (var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(DataFolder, "Reef.db")};Pooling=False"))
+        var path = Path.Combine(DataFolder, "Reef.db.bootstrap");
+        var credentials = await File.ReadAllLinesAsync(path);
+        var (username, password) = (credentials[0], credentials[1]);
+        if (!OperatingSystem.IsWindows() && File.GetUnixFileMode(path) != (UnixFileMode.UserRead | UnixFileMode.UserWrite))
+            throw new InvalidOperationException("Bootstrap file permissions must be private");
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(DataFolder, "log"), "reef-*.log"))
         {
-            db.Open();
-            using var cmd = db.CreateCommand();
-            cmd.CommandText = "SELECT Username FROM Users ORDER BY Id LIMIT 1";
-            seededName = (string)cmd.ExecuteScalar()!;
+            using var reader = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+            if ((await reader.ReadToEndAsync()).Contains(password, StringComparison.Ordinal))
+                throw new InvalidOperationException("Bootstrap password reached the application log");
         }
-        // Other test databases seeded in this process log their admins here too.
-        var seeded = Regex.Matches(string.Concat(log), @"Created the first admin account (\S+) with one-time password (\S+)").Last(m => m.Groups[1].Value == seededName);
-        var (username, password) = (seeded.Groups[1].Value, seeded.Groups[2].Value);
 
         var client = await SignInAsync(username, password);
         var check = await client.PostAsJsonAsync("/api/auth/validate", new { token = client.DefaultRequestHeaders.Authorization!.Parameter });
         var changeRequired = (await check.Content.ReadFromJsonAsync<JsonObject>())!["passwordChangeRequired"]!.GetValue<bool>();
         (await client.PostAsJsonAsync("/api/auth/change-password", new { currentPassword = password, newPassword = AdminPassword })).EnsureSuccessStatusCode();
+        if (File.Exists(path)) throw new InvalidOperationException("Bootstrap file survived password rotation");
         return (username, changeRequired);
     }
 

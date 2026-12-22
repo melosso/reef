@@ -559,6 +559,7 @@ public static class AuthEndpoints
                 PasswordHash = newPasswordHash,
                 user.Id
             });
+            BootstrapCredentials.Remove(connection.DataSource, user.Username);
 
             // Log audit event
             await auditService.LogAsync(

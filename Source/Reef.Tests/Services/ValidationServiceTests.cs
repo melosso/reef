@@ -14,8 +14,9 @@ public class ValidationServiceTests
     [InlineData("TRUNCATE TABLE Staging")]
     public async Task ProcessingCommandsMayWrite(string command)
     {
-        var (isValid, error, _) = await _service.ValidateCommandAsync(command, "Sqlite");
+        var (isValid, error, warnings) = await _service.ValidateCommandAsync(command, "Sqlite");
         isValid.Should().BeTrue(error);
+        warnings.Should().NotContain(w => w.StartsWith("CRITICAL:"));
     }
 
     [Fact]

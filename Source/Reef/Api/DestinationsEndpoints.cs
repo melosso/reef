@@ -35,7 +35,8 @@ public static class DestinationsEndpoints
                     request.Type,
                     request.ConfigurationJson,
                     request.TestFileName,
-                    request.TestContent);
+                    request.TestContent,
+                    request.DestinationId);
 
                 return result.Success
                     ? Results.Ok(result)

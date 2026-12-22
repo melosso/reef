@@ -56,7 +56,7 @@ Start the container:
 mkdir -p exports && docker compose up -d
 ```
 
-Open `http://localhost:8085`. The account and one-time password are in `docker compose logs reef`. Continue with your [first workflow](https://melosso.github.io/reef/guide/getting-started/).
+Open `http://localhost:8085`. Read the first account and one-time password with `docker compose exec reef cat /app/data/Reef.db.bootstrap`. Reef deletes the file after the first password change. Continue with your [first workflow](https://melosso.github.io/reef/guide/getting-started/).
 
 See the [install guide](https://melosso.github.io/reef/guide/install/) for more deployment options, such as Linux packages and Windows Server.
 

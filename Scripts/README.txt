@@ -38,7 +38,9 @@ QUICK START
    Start service: Reef.bat start
 
 3. SIGN IN
-   The first start writes the account and a one-time password to the log folder.
+   Open Reef.db.bootstrap as Administrator for the username and password.
+   If DATABASE_PATH is set, append .bootstrap to that path.
+   Reef removes the file when you change the password.
 
 SERVICE MANAGEMENT
 ==================

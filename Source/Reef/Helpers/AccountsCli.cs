@@ -124,6 +124,7 @@ public static class AccountsCli
         await conn.ExecuteAsync("UPDATE Users SET PasswordHash = @Hash, PasswordChangeRequired = 0 WHERE Id = @Id",
             new { Hash = Hasher.HashPassword(password), account.Id });
 
+        BootstrapCredentials.Remove(conn.DataSource, account.Username);
         Console.WriteLine($"Password set for {account.Username}.");
         return 0;
     }

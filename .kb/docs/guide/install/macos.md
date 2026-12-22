@@ -22,6 +22,6 @@ Extract the archive into a new folder. Open Terminal in that folder and generate
 (umask 077; set -C; key=$(openssl rand -hex 32) && printf 'ENCRYPTION_KEY=%s\n' "$key" > .env)
 ```
 
-Run `./Reef` and keep Terminal open. Visit `http://localhost:8085` and sign in with the credentials printed in Terminal. Press **Control+C** to stop Reef.
+Run `./Reef` and keep Terminal open. Visit `http://localhost:8085` and sign in with the credentials in `Reef.db.bootstrap` beside the database. Press **Control+C** to stop Reef.
 
 [Build your first workflow](/guide/getting-started) or [configure Reef](/guide/configuration).

@@ -40,6 +40,12 @@ See [Reverse proxies](/guide/reverse-proxy) for trusted addresses, forwarded hea
 
 Sign out to revoke the current session on a shared device. Reef holds sessions in memory. Restarting Reef signs out all users.
 
+## System logs
+
+Open **Admin → Logs** to search the latest file or select a time range across retained files. Filter by workflow and severity. Expand an event to inspect its properties and stack trace. **View run** opens the execution. From an execution, administrators can choose **System logs** to see events for that run.
+
+The default file sink writes one JSON event per line to `log/reef-YYYYMMDD.log` with UTC timestamps. Production keeps 14 daily files. Older text logs remain readable. Changing the format does not erase existing log files, which may contain old credentials or query text. Restrict access to the log directory and review older files before sharing them.
+
 ## Backup
 
 Back up the database, the `.core` folder and the encryption key together. Stored credentials are unreadable without the key.

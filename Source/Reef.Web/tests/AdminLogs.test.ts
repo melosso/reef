@@ -69,6 +69,26 @@ describe('admin monitoring', () => {
     await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'timeout' } });
     expect(await screen.findByText(entry.message)).toBeTruthy();
     expect(fetch.mock.calls.at(-1)?.[0]).toBe('/api/admin/logs?page=1&pageSize=100&level=Error&search=timeout');
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'And above' }));
+    expect(fetch.mock.calls.at(-1)?.[0]).toBe('/api/admin/logs?page=1&pageSize=100&minimumLevel=Error&search=timeout');
+  });
+
+  it('links events across rolling files to the filtered run', async () => {
+    const id = '01JKJVC00JMZFBK6S7VAD0FB58';
+    await navigate(`/admin/logs?execution=${id}`);
+    const fetch = vi.fn(async (url: string) => {
+      const data = ['first.log', 'second.log'].map((fileName) => ({ ...entry, fileName, executionId: id }));
+      return Response.json({ data, counts: { Error: 2 }, totalCount: 2, totalPages: 1, url });
+    });
+    vi.stubGlobal('fetch', fetch);
+    render(LogsTab);
+    const links = await screen.findAllByRole('link', { name: 'View run' });
+    expect(links).toHaveLength(2);
+    expect(links[0].getAttribute('href')).toBe(`/executions/${id}`);
+    expect(fetch.mock.calls[0][0]).toContain(`hours=0&execution=${id}`);
+    await fireEvent.click(screen.getByRole('button', { name: 'Clear run filter' }));
+    expect(fetch.mock.calls.at(-1)?.[0]).not.toContain('execution=');
+    await navigate('/admin/logs');
   });
 
   it('distinguishes a failed request from an empty file and recovers on refresh', async () => {

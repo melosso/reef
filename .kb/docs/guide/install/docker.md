@@ -45,11 +45,11 @@ volumes:
 
 ```bash
 mkdir -p exports && docker compose up -d
-docker compose logs reef
+docker compose exec reef cat /app/data/Reef.db.bootstrap
 ```
 
 
-Open `http://localhost:8085` and use the initial credentials in the logs. Files written to **Local Exports** appear in the `exports` folder next to `docker-compose.yml`.
+Open `http://localhost:8085` and use the initial credentials from the bootstrap file. Files written to **Local Exports** appear in the `exports` folder next to `docker-compose.yml`.
 
 ::: details Changed a setting in .env?
 Run `docker compose up -d` again to recreate the container with the new environment. Keep the same encryption key and volumes.

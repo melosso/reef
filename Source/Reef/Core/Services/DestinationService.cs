@@ -53,14 +53,10 @@ public class DestinationService
 
                 // If upload returned false but no exception, treat as retriable error
                 lastException = new Exception(result.ErrorMessage ?? "Upload failed");
-                Log.Warning("Destination upload attempt {Attempt} failed: {Error}",
-                    attempt + 1, result.ErrorMessage);
             }
             catch (Exception ex)
             {
                 lastException = ex;
-                Log.Warning(ex, "Destination upload attempt {Attempt} threw exception for {DestinationType}",
-                    attempt + 1, destinationType);
             }
 
             attempt++;
@@ -69,7 +65,7 @@ public class DestinationService
             if (attempt < maxRetries)
             {
                 var delayMs = (int)Math.Pow(2, attempt) * 1000; // 2s, 4s, 8s...
-                Log.Information("Retrying destination upload in {DelayMs}ms (attempt {Attempt}/{MaxRetries})",
+                Log.Warning("Retrying destination upload in {DelayMs}ms (attempt {Attempt}/{MaxRetries})",
                     delayMs, attempt + 1, maxRetries);
                 await Task.Delay(delayMs);
             }
@@ -77,7 +73,6 @@ public class DestinationService
 
         // All retries exhausted
         var finalError = $"Upload failed after {maxRetries} attempts: {lastException?.Message}";
-        Log.Error(lastException, finalError);
         return (false, null, finalError);
     }
 
@@ -158,7 +153,7 @@ public class DestinationService
                     {
                         await sourceStream.CopyToAsync(destStream);
                     }
-                    Log.Information("File saved to local destination: {FinalPath}", finalPath);
+                    Log.Debug("File saved to local destination: {FinalPath}", finalPath);
                     return (true, finalPath, null);
 
                 case DestinationType.Ftp:
@@ -221,12 +216,12 @@ public class DestinationService
                         ftp.Config.LogHost = true;
                         ftp.Config.LogDurations = true;
 
-                        Log.Information("FTP connecting to {Host}:{Port} (Passive: {Passive}, SSL: {SSL}, Encryption: {Encryption})",
+                        Log.Debug("FTP connecting to {Host}:{Port} (Passive: {Passive}, SSL: {SSL}, Encryption: {Encryption})",
                             host, port, usePassive, useSsl, useSsl ? "Explicit" : "None");
 
                         await ftp.Connect();
-                        Log.Information("FTP control connection established successfully");
-                        Log.Information("FTP server type: {ServerType}, OS: {ServerOS}",
+                        Log.Debug("FTP control connection established successfully");
+                        Log.Debug("FTP server type: {ServerType}, OS: {ServerOS}",
                             ftp.ServerType, ftp.ServerOS);
 
                         // Create directory (including subdirectories from filename)
@@ -244,22 +239,20 @@ public class DestinationService
                         if (!File.Exists(sourceFilePath))
                         {
                             var error = $"Source file not found for FTP upload: {sourceFilePath}";
-                            Log.Error(error);
                             await ftp.Disconnect();
                             return (false, null, error);
                         }
 
                         var fileInfo = new FileInfo(sourceFilePath);
-                        Log.Information("FTP uploading file: {Source} ({Size} bytes) to remote: {Destination}",
+                        Log.Debug("FTP uploading file: {Source} ({Size} bytes) to remote: {Destination}",
                             sourceFilePath, fileInfo.Length, fullPath);
 
                         var uploadResult = await ftp.UploadFile(sourceFilePath, fullPath, FluentFTP.FtpRemoteExists.Overwrite, true);
-                        Log.Information("FTP upload completed with status: {Status}", uploadResult);
+                        Log.Debug("FTP upload completed with status: {Status}", uploadResult);
 
                         if (uploadResult != FluentFTP.FtpStatus.Success)
                         {
                             var error = $"FTP upload returned non-success status: {uploadResult}";
-                            Log.Warning(error);
                             await ftp.Disconnect();
                             return (false, null, error);
                         }
@@ -276,7 +269,7 @@ public class DestinationService
                         {
                             errorMessage += $" | Inner: {ftpEx.InnerException.Message}";
                         }
-                        Log.Error(ftpEx, "FTP upload error details");
+                        Log.Debug(ftpEx, "FTP upload failed");
                         return (false, null, errorMessage);
                     }
 
@@ -807,11 +800,14 @@ public class DestinationService
         DestinationType type,
         string configurationJson,
         string? testFileName = null,
-        string? testContent = null)
+        string? testContent = null,
+        int? destinationId = null)
     {
         var startTime = DateTime.UtcNow;
         try
         {
+            configurationJson = await WithStoredSecretsAsync(type, configurationJson, destinationId);
+
             // Parse configuration (plaintext from frontend)
             var config = JsonSerializer.Deserialize<DestinationConfiguration>(configurationJson);
             if (config == null)
@@ -906,6 +902,22 @@ public class DestinationService
                 Duration = TimeSpan.FromMilliseconds(duration)
             };
         }
+    }
+
+    private async Task<string> WithStoredSecretsAsync(DestinationType type, string configurationJson, int? destinationId)
+    {
+        if (!configurationJson.Contains(DestinationConfigEncryption.MaskedValue, StringComparison.Ordinal))
+            return configurationJson;
+
+        // Stored secrets only go to the address they were saved for
+        if (destinationId is { } id && await GetByIdForExecutionAsync(id) is { } stored && stored.Type == type
+            && DestinationAddress.Same(type, configurationJson, stored.ConfigurationJson))
+        {
+            var merged = _configEncryption.MergeWithExisting(configurationJson, stored.ConfigurationJson, type);
+            if (!merged.Contains(DestinationConfigEncryption.MaskedValue, StringComparison.Ordinal))
+                return merged;
+        }
+        throw new InvalidOperationException("Enter the credentials again to test this address.");
     }
 
     // Connects and authenticates without sending a message

@@ -21,11 +21,11 @@ it('lists open steps first and shows completed steps on request', async () => {
   expect(props.onopen).toHaveBeenCalledExactlyOnceWith(steps[0]);
 });
 
-it('says ready only after a clean check', async () => {
+it('says complete only after a clean check', async () => {
   const view = render(SetupPanel, { props: { steps: [steps[1]], general: [], checked: false, ...actions() } });
-  expect(screen.queryByText('Ready to run')).toBeNull();
+  expect(screen.queryByText('Setup complete')).toBeNull();
   await view.rerender({ checked: true });
-  expect(screen.getByText('Ready to run')).toBeTruthy();
+  expect(screen.getByText('Setup complete')).toBeTruthy();
   await view.rerender({ general: [{ message: 'Add a trigger node to start the workflow' }] });
-  expect(screen.queryByText('Ready to run')).toBeNull();
+  expect(screen.queryByText('Setup complete')).toBeNull();
 });

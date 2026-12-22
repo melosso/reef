@@ -395,7 +395,7 @@ public class EmailExportService
                 message += $". Errors: {string.Join("; ", errors.Take(3))}";
             }
 
-            Log.Information(message);
+            Log.Information("Email delivery completed with {Sent} sent and {Failed} failed", successCount, failureCount);
             return (failureCount == 0, message, successCount, failureCount, splits, failures);
         }
         catch (Exception ex)

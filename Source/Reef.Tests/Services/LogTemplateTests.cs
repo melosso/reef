@@ -1,32 +1,30 @@
-using System.Text.Json.Nodes;
 using FluentAssertions;
 using Reef.Core.Services;
 using Serilog;
 using Serilog.Context;
-using Serilog.Formatting.Display;
+using Serilog.Formatting.Compact;
 
 namespace Reef.Tests.Services;
 
-public class LogTemplateTests
+public sealed class LogTemplateTests : IDisposable
 {
+    private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory();
+    public void Dispose() => _folder.Delete(true);
+
     [Fact]
-    public void ProfilePrefixSurvivesMessagesThatNameTheProfileCode()
+    public void StructuredEventsKeepContextAndRemoveSensitiveValues()
     {
-        var settings = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "appsettings.json")))!;
-        var template = settings["Serilog"]!["WriteTo"]!.AsArray().First(s => s!["Name"]!.GetValue<string>() == "File")!["Args"]!["outputTemplate"]!.GetValue<string>();
-        var output = new StringWriter();
-        var formatter = new MessageTemplateTextFormatter(template);
-        using var logger = new LoggerConfiguration().Enrich.FromLogContext()
-            .WriteTo.Sink(new DelegatingSink(e => formatter.Format(e, output))).CreateLogger();
+        var output = Path.Combine(_folder.FullName, "test.log");
+        var target = new LoggerConfiguration().WriteTo.File(new RenderedCompactJsonFormatter(), output).CreateLogger();
+        using var logger = new LoggerConfiguration().Enrich.FromLogContext().WriteTo.Sink(new SafeLogSink(target)).CreateLogger();
+        using (LogContext.PushProperty("NodeId", "orders"))
+            logger.Error(new InvalidOperationException("private exception"), "Failed {Password} {Token} {Query} {Name} {Value}",
+                "private password", "private token", "private query", "line\nforged", "pwd=private");
+        logger.Information("Finished");
 
-        using (LogContext.PushProperty(ExecutionLogContext.ProfileProperty, ExecutionLogContext.Prefix("ABC123")))
-            logger.Information("No rows to export for profile {ProfileCode} ({ProfileName})", "ABC123", "Demo");
-
-        output.ToString().Should().Contain("[INF] [ABC123] No rows to export for profile ABC123 (Demo)");
-    }
-
-    private sealed class DelegatingSink(Action<Serilog.Events.LogEvent> write) : Serilog.Core.ILogEventSink
-    {
-        public void Emit(Serilog.Events.LogEvent logEvent) => write(logEvent);
+        var lines = File.ReadAllLines(output);
+        lines.Should().HaveCount(2);
+        lines[0].Should().Contain("orders").And.Contain("InvalidOperationException").And.Contain("line forged").And.NotContain("private");
+        lines[1].Should().NotContain("orders");
     }
 }

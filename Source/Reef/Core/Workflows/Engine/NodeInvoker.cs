@@ -1,7 +1,8 @@
 using Reef.Core.Workflows.Catalogs;
 using Reef.Core.Workflows.Exceptions;
 using Reef.Core.Workflows.Models;
-using Serilog;
+using Reef.Core.Services;
+using Serilog.Context;
 
 namespace Reef.Core.Workflows.Engine;
 
@@ -79,7 +80,6 @@ public class NodeInvoker(IEnumerable<INodeExecutor> executors, WorkflowSecrets s
         }
         catch (Exception ex) when (policy is StepErrors.Continue or StepErrors.ErrorOutput && !(ex is OperationCanceledException && ct.IsCancellationRequested))
         {
-            Log.Warning(ex, "Workflow {WorkflowId} node {NodeId} failed and the run goes on", context.Workflow.Id, context.Node.Id);
             return Failure(definition.OutputPorts(context.Config), WorkflowItems.Combine(context.Inputs.Values), StepErrors.Message(ex), policy, perRow);
         }
     }
@@ -89,13 +89,14 @@ public class NodeInvoker(IEnumerable<INodeExecutor> executors, WorkflowSecrets s
         var (tries, wait) = RunSettings.Retry(context.Config);
         for (var attempt = 1; ; attempt++)
         {
+            using var scope = LogContext.PushProperty("Attempt", attempt);
             try
             {
                 return await executor.ExecuteAsync(context, ct);
             }
             catch (Exception ex) when (attempt < tries && !ct.IsCancellationRequested)
             {
-                Log.Warning(ex, "Workflow {WorkflowId} node {NodeId} failed on try {Attempt} of {Tries}", context.Workflow.Id, context.Node.Id, attempt, tries);
+                ExecutionLogContext.Event("Node.Retry").Warning("Attempt {Attempt} of {Tries} failed with {ExceptionType}, retrying in {DelayMs} ms", attempt, tries, ex.GetType().Name, wait);
                 await Task.Delay(wait, ct);
             }
         }

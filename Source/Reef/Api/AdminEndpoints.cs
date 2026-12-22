@@ -66,7 +66,10 @@ public static class AdminEndpoints
         [FromQuery] int pageSize = 100,
         [FromQuery] string? minimumLevel = null,
         [FromQuery] string? level = null,
-        [FromQuery] string? search = null)
+        [FromQuery] string? search = null,
+        [FromQuery] int? hours = null,
+        [FromQuery] string? workflow = null,
+        [FromQuery] string? execution = null)
     {
         if (!IsAdmin(context))
         {
@@ -76,7 +79,12 @@ public static class AdminEndpoints
         }
         try
         {
-            return Results.Ok(await reader.ReadAsync(page, pageSize, minimumLevel, level, search, context.RequestAborted));
+            if (hours is < 0 or > 8760 || workflow is not null && !PublicIdMap.IsUlid(workflow)
+                || execution is not null && !PublicIdMap.IsUlid(execution))
+                return Results.BadRequest(new { message = "Invalid log filter" });
+
+            return Results.Ok(await reader.ReadAsync(page, pageSize, minimumLevel, level, search, context.RequestAborted,
+                new(hours, workflow?.ToUpperInvariant(), execution?.ToUpperInvariant())));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

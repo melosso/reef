@@ -59,10 +59,10 @@ public class DeltaSyncService(DatabaseConfig config, DeltaSyncIdentityService id
 
         result.DeletedReefIds = previousHashes.Keys.Except(result.NewHashState.Keys).ToList();
 
-        Log.Debug(
-            "Delta sync for profile {ProfileId} prepared: {New} new, {Changed} changed, {Deleted} deleted, {Unchanged} unchanged (hashes NOT committed yet)",
-            profileId, result.NewRows.Count, result.ChangedRows.Count,
-            result.DeletedReefIds.Count, result.UnchangedRows.Count);
+        ExecutionLogContext.Event("DeltaSync.Compared").Write(
+            result.SkippedRows.Count > 0 ? Serilog.Events.LogEventLevel.Warning : Serilog.Events.LogEventLevel.Information,
+            "Smart Sync compared {New} new, {Changed} changed, {Deleted} deleted, {Unchanged} unchanged and {Skipped} skipped rows",
+            result.NewRows.Count, result.ChangedRows.Count, result.DeletedReefIds.Count, result.UnchangedRows.Count, result.SkippedRows.Count);
 
         return result;
     }
@@ -76,9 +76,6 @@ public class DeltaSyncService(DatabaseConfig config, DeltaSyncIdentityService id
         DeltaSyncResult deltaSyncResult,
         string? scope = null)
     {
-        Log.Debug("Delta sync: Committing state for profile {ProfileId}, execution {ExecutionId}, StateCount={StateCount}",
-            profileId, executionId, deltaSyncResult.NewHashState.Count);
-
         // Update hash state for all current rows
         await UpdateHashStateAsync(profileId, executionId, deltaSyncResult.NewHashState, scope);
 
@@ -88,7 +85,7 @@ public class DeltaSyncService(DatabaseConfig config, DeltaSyncIdentityService id
             await MarkDeletedRowsAsync(profileId, executionId, deltaSyncResult.DeletedReefIds, scope);
         }
 
-        Log.Debug("Delta sync: State committed successfully for profile {ProfileId}", profileId);
+        ExecutionLogContext.Event("DeltaSync.Committed").Debug("Saved state for {RowCount} rows", deltaSyncResult.NewHashState.Count);
     }
 
     /// <summary>
@@ -119,9 +116,6 @@ public class DeltaSyncService(DatabaseConfig config, DeltaSyncIdentityService id
         using var db = new SqliteConnection(_connectionString);
         await db.OpenAsync();
 
-        Log.Debug("UpdateHashStateAsync: Saving {Count} hash entries for profile {ProfileId}, execution {ExecutionId}",
-            newHashState.Count, profileId, executionId);
-
         using var transaction = await db.BeginTransactionAsync();
         try
         {
@@ -140,9 +134,6 @@ public class DeltaSyncService(DatabaseConfig config, DeltaSyncIdentityService id
                         @"SELECT Id FROM DeltaSyncState 
                           WHERE ProfileId IS @ProfileId AND Scope IS @Scope AND ReefId = @ReefId",
                         new { ProfileId = Owner(profileId, scope), Scope = scope, ReefId = reefId }, transaction);
-
-                    Log.Debug("UpdateHashStateAsync: ReefId='{ReefId}', Hash='{Hash}', Exists={Exists}",
-                        reefId, hash?.Substring(0, 8) + "...", existingId.HasValue);
 
                     if (existingId.HasValue)
                     {
@@ -173,10 +164,9 @@ public class DeltaSyncService(DatabaseConfig config, DeltaSyncIdentityService id
 
             await transaction.CommitAsync();
         }
-        catch (Exception ex)
+        catch
         {
             await transaction.RollbackAsync();
-            Log.Error(ex, "Failed to update hash state for profile {ProfileId}: {ErrorMessage}", profileId, ex.Message);
             throw;
         }
     }

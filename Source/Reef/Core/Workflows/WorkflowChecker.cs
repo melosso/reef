@@ -11,7 +11,7 @@ using Reef.Core.Workflows.Models;
 namespace Reef.Core.Workflows;
 
 // Lists what an unsaved workflow still needs before it can run on this Reef
-public sealed class WorkflowChecker(DatabaseConfig config, WorkflowService workflows)
+public sealed class WorkflowChecker(DatabaseConfig config, WorkflowService workflows, StoredCredentials credentials)
 {
     public async Task<List<NodeError>> CheckAsync(int? id, WorkflowDocument document, CancellationToken ct)
     {
@@ -28,6 +28,9 @@ public sealed class WorkflowChecker(DatabaseConfig config, WorkflowService workf
             Add(nodeId, field, "does not exist on this Reef, choose another");
         foreach (var (nodeId, field) in await WorkflowUse.TurnedOffAsync(db, json, ct))
             Add(nodeId, field, "is turned off");
+        var problems = new Dictionary<(string, int), string?>();
+        foreach (var node in steps.Values)
+            await CheckCredentialsAsync(node);
         foreach (var node in steps.Values)
             CheckSecrets(node, stored?.Nodes.FirstOrDefault(n => n.Id == node.Id && n.Type == node.Type));
 
@@ -38,6 +41,22 @@ public sealed class WorkflowChecker(DatabaseConfig config, WorkflowService workf
         {
             if (steps.TryGetValue(nodeId, out var node) && WorkflowNodeCatalog.Catalog.Find(node.Type) is { } definition)
                 errors.Add(new($"{node.Name ?? definition.Label}: {definition.Fields.Find(f => f.Key == key)?.Label ?? key} {problem}", nodeId, key));
+        }
+
+        async Task CheckCredentialsAsync(WorkflowNode node)
+        {
+            var settings = node.Config ?? new JsonObject();
+            foreach (var key in StoredCredentials.Fields)
+            {
+                if (WorkflowNodeCatalog.Catalog.Find(node.Type)?.Fields.Find(f => f.Key == key) is not { } field
+                    || !NodeConditions.Matches(field.ShowWhen, k => ConfigPath.Get(settings, k))
+                    || !int.TryParse(ConfigPath.ToText(ConfigPath.Get(settings, key)), out var recordId))
+                    continue;
+                if (!problems.TryGetValue((key, recordId), out var problem))
+                    problems[(key, recordId)] = problem = await credentials.ProblemAsync(key, recordId, ct);
+                if (problem is not null)
+                    Add(node.Id, key, problem);
+            }
         }
 
         void CheckSecrets(WorkflowNode node, WorkflowNode? saved)

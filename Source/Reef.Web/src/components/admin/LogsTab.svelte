@@ -4,7 +4,10 @@
   import LogLevel from './LogLevel.svelte';
   import { adminLog } from '../../lib/adminLog.svelte';
   import { formatNumber } from '../../lib/format';
-  import { copyText } from '../../lib/notify';
+  import { route, setQuery } from '../../lib/router.svelte';
+  import { api } from '../../lib/api';
+  import type { Workflow } from '../../models/Workflow';
+  import { copyText, notify } from '../../lib/notify';
   import { urlPaging } from '../../lib/paging.svelte';
   import { queryString } from '../../lib/query';
   import { tooltip } from '../../lib/tooltip';
@@ -15,8 +18,42 @@
   let search = $state('');
   let term = $state('');
   let level = $state('');
+  let above = $state(false);
   let live = $state(false);
-  const query = $derived(queryString({ page: paging.page, pageSize: paging.size, level, search: term }));
+  const executionId = $derived(route.query.get('execution'));
+  const workflowId = $derived(route.query.get('workflow'));
+  const hours = $derived(route.query.get('hours') ?? (executionId || workflowId ? '0' : ''));
+  let workflows = $state.raw<Workflow[]>([]);
+  let loading = false;
+  const query = $derived(
+    queryString({
+      page: paging.page,
+      pageSize: paging.size,
+      level: above ? null : level,
+      minimumLevel: above ? level : null,
+      search: term,
+      hours,
+      workflow: workflowId,
+      execution: executionId,
+    }),
+  );
+
+  async function loadWorkflows() {
+    if (loading || workflows.length) return;
+    loading = true;
+    try {
+      workflows = await api.get<Workflow[]>('/api/workflows');
+    } catch (error) {
+      notify.fail(error, 'workflows');
+    } finally {
+      loading = false;
+    }
+  }
+
+  function filter(key: string, value: string) {
+    paging.page = 1;
+    setQuery(key, value || null);
+  }
   const logs = adminLog<ApplicationLogPage>(
     'logs',
     () => query,
@@ -50,6 +87,7 @@
 
   function selectLevel(value: string) {
     level = value;
+    if (!value) above = false;
     paging.page = 1;
   }
 
@@ -60,6 +98,30 @@
 </script>
 
 <div class="toolbar">
+  <select aria-label="Log history" value={hours} onchange={(e) => filter('hours', e.currentTarget.value)}>
+    {#if !executionId && !workflowId}<option value="">Latest file</option>{/if}
+    <option value="1">Last hour</option>
+    <option value="24">Last 24 hours</option>
+    <option value="168">Last 7 days</option>
+    <option value="0">All retained logs</option>
+  </select>
+  {#if executionId}
+    <button class="btn" type="button" onclick={() => filter('execution', '')} {@attach tooltip(() => executionId)}>Clear run filter</button>
+  {:else}
+    <select
+      aria-label="Filter by workflow"
+      value={workflowId ?? ''}
+      onpointerenter={loadWorkflows}
+      onfocus={loadWorkflows}
+      onchange={(e) => filter('workflow', e.currentTarget.value)}
+    >
+      <option value="">All workflows</option>
+      {#if workflowId && !workflows.some((w) => w.id === workflowId)}<option value={workflowId}>{workflowId}</option>{/if}
+      {#each workflows as workflow (workflow.id)}
+        <option value={workflow.id}>{workflow.name}</option>
+      {/each}
+    </select>
+  {/if}
   <input type="search" placeholder="Search messages and details" aria-label="Search logs" bind:value={search} />
   <span class="spacer"></span>
   {#if logs.failed}<span class="error" role="status">Refresh failed</span>
@@ -77,25 +139,31 @@
       </button>
     {/if}
   {/each}
+  {#if level}
+    <label class="check"><input type="checkbox" bind:checked={above} onchange={() => (paging.page = 1)} />And above</label>
+  {/if}
 </div>
 
 <div class="table-wrap">
   <table class="data logs" aria-label="Application logs" aria-busy={logs.busy}>
     <thead>
       <tr>
-        <th class="time">Server time</th>
+        <th class="time">Time</th>
         <th class="severity">Level</th>
         <th>
           Message {#if result?.fileName}<span class="file">{result.fileName}</span>{/if}
         </th>
+        <th class="run"><span class="sr">Execution</span></th>
         <th class="copy"><span class="sr">Copy</span></th>
       </tr>
     </thead>
     <tbody>
-      {#each entries as entry, index (`${result?.fileName}-${entry.line ?? index}`)}
+      {#each entries as entry, index (`${entry.fileName ?? result?.fileName}-${entry.line ?? index}`)}
         {const severity = $derived(severityOf(entry))}
         <tr class={{ failed: severity === 'Error' || severity === 'Fatal' }}>
-          <td class="time"><span {@attach tooltip(() => entry.timestamp)}>{entry.timestamp?.slice(0, 19) ?? 'Unknown'}</span></td>
+          <td class="time">
+            <span {@attach tooltip(() => entry.timestamp)}>{entry.timestamp?.slice(0, 19).replace('T', ' ') ?? 'Unknown'}</span>
+          </td>
           <td><LogLevel level={severity} /></td>
           <td>
             {#if entry.details || entry.message.length > 180}
@@ -105,6 +173,11 @@
               </details>
             {:else}
               {entry.message}
+            {/if}
+          </td>
+          <td class="run">
+            {#if entry.executionId}
+              <a href="/executions/{entry.executionId}" {@attach tooltip(() => entry.nodeId ?? entry.executionId)}>View run</a>
             {/if}
           </td>
           <td class="copy">
@@ -121,10 +194,10 @@
         </tr>
       {:else}
         <tr>
-          <td colspan="4" class="empty">
+          <td colspan="5" class="empty">
             {#if logs.busy || (!logs.failed && !result)}Loading logs
             {:else if logs.failed}Logs unavailable
-            {:else if level || term}No entries match these filters
+            {:else if level || term || hours || executionId || workflowId}No entries match these filters
             {:else if result?.fileName === null}No application log file found
             {:else}No log entries{/if}
           </td>
@@ -145,6 +218,9 @@
   .levels {
     flex-wrap: wrap;
     row-gap: 0;
+  }
+  .levels label {
+    align-self: center;
   }
   .levels button {
     display: inline-flex;
@@ -168,6 +244,15 @@
   }
   th.severity {
     width: 126px;
+  }
+  th.run {
+    width: 90px;
+  }
+  .toolbar {
+    flex-wrap: wrap;
+  }
+  .toolbar select {
+    max-width: 190px;
   }
   th.copy {
     width: 54px;

@@ -145,7 +145,11 @@
   async function testConfig(configurationJson: string, label: string) {
     busy = 'test';
     try {
-      const result = await api.post<CheckResult>('/api/destinations/test', { type: form!.type, configurationJson });
+      const result = await api.post<CheckResult>('/api/destinations/test', {
+        type: form!.type,
+        configurationJson,
+        destinationId: form!.id,
+      });
       if (result?.success) notify.success(`${label} test passed`, { key: 'dest-test' });
       else notify.error(`${label} test failed. ${result?.message ?? ''}`.trim(), { key: 'dest-test' });
     } catch (e) {

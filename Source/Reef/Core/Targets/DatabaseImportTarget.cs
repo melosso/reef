@@ -718,7 +718,7 @@ ON CONFLICT ({keyList}) {conflictAction}";
         result.Errors.Add(error);
         result.RowsFailed++;
 
-        Log.Warning("Row {RowNum} failed ({Type}): {Message}", rowNum, error.ErrorType, ex.Message);
+        Log.Debug("Row {RowNum} failed with {FailureType}", rowNum, error.ErrorType);
     }
 
     private static bool IsConstraintViolation(Exception ex) => ex switch

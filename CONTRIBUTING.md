@@ -30,7 +30,7 @@ Run backend and web UI in two terminals:
 
 Open http://localhost:3000. Vite forwards /api and /health to 8085. If the backend runs on another port, start Vite with `REEF_BACKEND=http://localhost:<port> npm run dev`.
 
-First boot creates `admin-<random>@reef.local` with a one-time password (logged once at startup; rotation required on first sign-in). See [Accounts](#accounts) if lost.
+First boot creates `admin-<random>@reef.local` with a one-time password (stored in `<database path>.bootstrap` until the first password change). See [Accounts](#accounts) if lost.
 
 ## Local demo
 

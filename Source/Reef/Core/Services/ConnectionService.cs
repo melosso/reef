@@ -227,10 +227,15 @@ public class ConnectionService
         _databases.TestAsync(type, connectionString, ct);
 
     /// <summary>
-    /// Update last test result
+    /// Update last test result; a test of unsaved changes says nothing about the saved connection and is not stored
     /// </summary>
-    public async Task UpdateTestResultAsync(int id, bool success, string? message = null, CancellationToken ct = default)
+    public async Task UpdateTestResultAsync(int id, string type, string? tested, bool success, string? message = null, CancellationToken ct = default)
     {
+        if (await GetByIdAsync(id, ct) is not { } stored || stored.Type != type)
+            return;
+        if (!string.IsNullOrEmpty(tested) && _encryptionService.DecryptField(stored.ConnectionString) != _encryptionService.DecryptField(tested))
+            return;
+
         await using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync(ct);
 

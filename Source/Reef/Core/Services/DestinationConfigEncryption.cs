@@ -11,7 +11,7 @@ namespace Reef.Core.Services;
 public class DestinationConfigEncryption
 {
     private readonly EncryptionService _encryption;
-    private const string MaskedValue = "[SECRET]";
+    public const string MaskedValue = "[SECRET]";
 
     // Define which fields should be encrypted for each destination type
     // IMPORTANT: All keys must be lowercase to match ToLowerInvariant() comparison
@@ -70,7 +70,7 @@ public class DestinationConfigEncryption
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Failed to encrypt secret fields for {DestinationType}. Config: {Config}", type, configJson);
+            Log.Error(ex, "Failed to encrypt secret fields for {DestinationType}", type);
             return configJson;
         }
     }
@@ -129,7 +129,7 @@ public class DestinationConfigEncryption
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Failed to mask secret fields for {DestinationType}. Config: {Config}", type, configJson);
+            Log.Error(ex, "Failed to mask secret fields for {DestinationType}", type);
             return configJson;
         }
     }

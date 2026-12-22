@@ -73,8 +73,7 @@ public partial class Program
 
         // Configure initial logger from appsettings.json
         var logPath = Path.Combine(logDirectory, "reef-.log");
-        var loggerConfig = new LoggerConfiguration()
-            .Enrich.FromLogContext();
+        var loggerConfig = new LoggerConfiguration();
 
         try
         {
@@ -86,11 +85,11 @@ public partial class Program
         }
         catch (InvalidOperationException)
         {
-            loggerConfig
-                .MinimumLevel.Debug()
+            loggerConfig = new LoggerConfiguration()
+                .MinimumLevel.Information()
                 .WriteTo.Console()
                 .WriteTo.File(
-                    logPath,
+                    new Serilog.Formatting.Compact.RenderedCompactJsonFormatter(), logPath,
                     rollingInterval: RollingInterval.Day,
                     retainedFileCountLimit: 14);
         }
@@ -107,7 +106,14 @@ public partial class Program
             }
         }
 
-        Log.Logger = loggerConfig.CreateLogger();
+        var levels = new ConfigurationBuilder().AddInMemoryCollection(tempConfig.AsEnumerable()
+            .Where(item => item.Key.StartsWith("Serilog:MinimumLevel", StringComparison.OrdinalIgnoreCase)
+                || item.Key.StartsWith("Serilog:Using", StringComparison.OrdinalIgnoreCase))).Build();
+        Log.Logger = new LoggerConfiguration()
+            .ReadFrom.Configuration(levels)
+            .Enrich.FromLogContext()
+            .WriteTo.Sink(new SafeLogSink(loggerConfig.CreateLogger()))
+            .CreateLogger();
 
         StartupLogHelper.LogApplicationBanner();
         if (envFile is not null)
@@ -246,7 +252,6 @@ public partial class Program
 
             app.Lifetime.ApplicationStopping.Register(() =>
             {
-                Log.Information("");
                 Log.Information("Application shutting down...");
             });
 
@@ -255,7 +260,6 @@ public partial class Program
         }
         catch (Exception ex)
         {
-            Log.Fatal("");
             Log.Fatal(ex, "Application failed to start.");
             Log.CloseAndFlush();
             Environment.Exit(1);
@@ -337,6 +341,7 @@ public partial class Program
         services.AddScoped<QueryExecutor>();
         services.AddScoped<ConnectionService>();
         services.AddScoped<Core.Secrets.SecretService>();
+        services.AddScoped<Core.Workflows.StoredCredentials>();
         services.AddScoped<Core.Workflows.WorkflowChecker>();
         services.AddScoped<AttentionService>();
         services.AddSingleton<Core.Scripting.IScriptRunner, Core.Scripting.ProcessScriptRunner>();
@@ -362,6 +367,7 @@ public partial class Program
         services.AddSingleton<Core.Workflows.Engine.SyncStateStore>();
         services.AddSingleton<Core.Workflows.Engine.WorkflowHoldStore>();
         services.AddSingleton<Core.Workflows.Engine.WorkflowCheckpointCodec>();
+        services.AddScoped<ExecutionLogContext>();
         services.AddScoped<Core.Workflows.Engine.WorkflowEngine>();
         services.AddScoped<Core.Workflows.Engine.NodeInvoker>();
         services.AddScoped<Core.Workflows.Engine.NodeTester>();
@@ -486,6 +492,7 @@ public partial class Program
         // Global exception handler - always return JSON
         app.Use(async (context, next) =>
         {
+            using var trace = Serilog.Context.LogContext.PushProperty("TraceId", System.Diagnostics.Activity.Current?.TraceId.ToString() ?? context.TraceIdentifier);
             try
             {
                 await next();

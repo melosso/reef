@@ -46,7 +46,7 @@ public class ValidationService
                 }
 
                 // Check for dangerous operations
-                CheckDangerousOperations(normalizedQuery, warnings);
+                CheckDangerousOperations(normalizedQuery, warnings, allowWrites);
 
                 // Check for SQL injection patterns
                 CheckSqlInjectionPatterns(query, warnings);
@@ -61,7 +61,7 @@ public class ValidationService
                 CheckCommonSyntaxErrors(query, warnings);
 
                 // If we have critical errors, return as invalid
-                var criticalWarnings = warnings.Where(w => w.StartsWith("CRITICAL:") && (!allowWrites || !(w.Contains("TRUNCATE") || w.Contains("INSERT")))).ToList();
+                var criticalWarnings = warnings.Where(w => w.StartsWith("CRITICAL:", StringComparison.Ordinal)).ToList();
                 if (criticalWarnings.Any())
                 {
                     return (false, criticalWarnings.First().Replace("CRITICAL: ", ""), warnings);
@@ -90,7 +90,7 @@ public class ValidationService
     /// <summary>
     /// Check for dangerous SQL operations
     /// </summary>
-    private void CheckDangerousOperations(string normalizedQuery, List<string> warnings)
+    private void CheckDangerousOperations(string normalizedQuery, List<string> warnings, bool allowWrites)
     {
         // Check for DROP statements
         if (Regex.IsMatch(normalizedQuery, @"\bDROP\s+(TABLE|DATABASE|SCHEMA|VIEW|INDEX|PROCEDURE|FUNCTION)", RegexOptions.IgnoreCase))
@@ -99,7 +99,7 @@ public class ValidationService
         }
 
         // Check for TRUNCATE statements
-        if (Regex.IsMatch(normalizedQuery, @"\bTRUNCATE\s+TABLE", RegexOptions.IgnoreCase))
+        if (!allowWrites && Regex.IsMatch(normalizedQuery, @"\bTRUNCATE\s+TABLE", RegexOptions.IgnoreCase))
         {
             warnings.Add("CRITICAL: Query contains TRUNCATE statement which is not allowed");
         }
@@ -129,7 +129,7 @@ public class ValidationService
         }
 
         // Check for INSERT statements
-        if (Regex.IsMatch(normalizedQuery, @"\bINSERT\s+INTO", RegexOptions.IgnoreCase))
+        if (!allowWrites && Regex.IsMatch(normalizedQuery, @"\bINSERT\s+INTO", RegexOptions.IgnoreCase))
         {
             warnings.Add("CRITICAL: Query contains INSERT statement which is not allowed");
         }

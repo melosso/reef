@@ -24,7 +24,7 @@ The first install generates `ENCRYPTION_KEY` in `/opt/reef/.env`. Back up this f
 
 ```bash
 sudo systemctl enable --now reef
-sudo journalctl -u reef
+sudo cat /opt/reef/Reef.db.bootstrap
 ```
 
 To upgrade, install the newer package. Removal keeps `.env`, the database, `.core` and `exports` in `/opt/reef`.
@@ -37,6 +37,6 @@ The `linux` archives include the .NET runtime and run without installation. Inst
 (umask 077; set -C; key=$(openssl rand -hex 32) && printf 'ENCRYPTION_KEY=%s\n' "$key" > .env)
 ```
 
-Start Reef with `./Reef`. Open `http://localhost:8085` and use the credentials printed in the terminal.
+Start Reef with `./Reef`. Open `http://localhost:8085` and use the credentials in `Reef.db.bootstrap` beside the database.
 
 [Build your first workflow](/guide/getting-started) or [configure Reef](/guide/configuration).

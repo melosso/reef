@@ -57,7 +57,7 @@
         {/each}
       </ul>
     {/if}
-    {#if ready}<p class="ready">Ready to run</p>{:else if !checked}<p class="ready">Checking</p>{/if}
+    {#if ready}<p class="ready">Setup complete</p>{:else if !checked}<p class="ready">Checking</p>{/if}
   </div>
   <label class="check foot"><input type="checkbox" role="switch" bind:checked={completed} />Show completed steps</label>
 </aside>

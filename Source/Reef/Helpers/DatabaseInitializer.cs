@@ -661,6 +661,7 @@ public class DatabaseInitializer
             var password = System.Security.Cryptography.RandomNumberGenerator.GetString(alphabet + "ABCDEFGHIJKLMNOPQRSTUVWXYZ", 16);
             var passwordHasher = new Reef.Core.Security.UserPasswordHasher(Reef.Core.Security.EncryptionKeyLoader.Key);
 
+            using var transaction = connection.BeginTransaction();
             await connection.ExecuteAsync(insertUserSql, new
             {
                 Username = username,
@@ -670,10 +671,11 @@ public class DatabaseInitializer
                 IsActive = 1,
                 CreatedAt = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss"),
                 PasswordChangeRequired = 1
-            });
+            }, transaction);
 
-            Log.Warning("Created the first admin account {Username:l} with one-time password {Password:l}", username, password);
-            Log.Warning("Reef asks for a new password at the first sign-in");
+            var path = Reef.Core.Security.BootstrapCredentials.Write(connection.DataSource, username, password);
+            transaction.Commit();
+            Log.Warning("First sign-in credentials are in {Path}. Change the password to remove this file", path);
         }
     }
 

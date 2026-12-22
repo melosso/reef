@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isAdmin } from '../lib/session.svelte';
   import { peek } from '../lib/responseCache';
   import { overviewTabs } from '../lib/nav';
   import { Pencil, Play, RefreshCw } from '@lucide/svelte';
@@ -248,6 +249,9 @@
       <p class="muted">Loading run</p>
     {/if}
     {#snippet footer()}
+      {#if isAdmin() && detailId}
+        <a class="btn" href="/admin/logs?execution={detailId}">System logs</a>
+      {/if}
       <button
         type="button"
         class="btn"

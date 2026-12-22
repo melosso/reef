@@ -382,6 +382,7 @@ public class AdminService
 
                 if (rowsAffected > 0)
                 {
+                    BootstrapCredentials.Remove(conn.DataSource, user.Username);
                     Log.Information("Updated user {UserId} with new password", user.Id);
                 }
             }

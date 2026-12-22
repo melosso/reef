@@ -69,5 +69,24 @@ public sealed class ApplicationLogReaderTests : IDisposable
         result.FileName.Should().BeNull();
     }
 
+    [Fact]
+    public async Task HistoryCombinesRollingFilesAndHidesLegacyCredentials()
+    {
+        const string run = "01JKJVC00JMZFBK6S7VAD0FB58";
+        File.WriteAllText(Path.Combine(_directory.FullName, "reef-20261220.log"), """
+            2026-12-20 10:00:00 [WRN] Created the first admin account test with one-time password private
+            {"@t":"2026-12-20T11:00:00Z","@m":"Finished","EventName":"Workflow.Completed","ExecutionId":"01JKJVC00JMZFBK6S7VAD0FB58","DurationMs":120}
+            {"@t":
+            """);
+        File.SetLastWriteTimeUtc(Path.Combine(_directory.FullName, "reef-20261219.log"), DateTime.UtcNow.AddDays(-2));
+        var ct = TestContext.Current.CancellationToken;
+        var page = await _reader.ReadAsync(1, 100, null, null, null, ct, new(0, null, null));
+        page.TotalCount.Should().Be(6);
+        page.Data[0].Details.Should().Contain("DurationMs = 120");
+        page.Data[1].Message.Should().NotContain("private");
+        var filtered = await _reader.ReadAsync(1, 100, null, null, null, ct, new(null, null, run));
+        filtered.Data.Should().ContainSingle().Which.EventName.Should().Be("Workflow.Completed");
+    }
+
     public void Dispose() => _directory.Delete(true);
 }

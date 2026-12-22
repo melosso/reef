@@ -160,6 +160,7 @@ async Task SeedAsync()
         }
         File.Delete(erpBackup);
         File.Delete(staging);
+        File.Delete(staging + ".bootstrap");
     }
 }
 

@@ -188,7 +188,7 @@ public static class ConnectionsEndpoints
             // If a ConnectionId is provided, update LastTestedAt and LastTestResult
             if (request.ConnectionId.HasValue)
             {
-                await service.UpdateTestResultAsync(request.ConnectionId.Value, success, message);
+                await service.UpdateTestResultAsync(request.ConnectionId.Value, request.Type, request.ConnectionString, success, message);
             }
 
             return Results.Ok(new TestConnectionResponse
@@ -204,7 +204,7 @@ public static class ConnectionsEndpoints
             // If a ConnectionId is provided, update LastTestedAt and LastTestResult as failed
             if (request.ConnectionId.HasValue)
             {
-                await service.UpdateTestResultAsync(request.ConnectionId.Value, false, ex.Message);
+                await service.UpdateTestResultAsync(request.ConnectionId.Value, request.Type, request.ConnectionString, false, ex.Message);
             }
             return Results.Ok(new TestConnectionResponse
             {

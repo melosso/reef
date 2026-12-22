@@ -9,21 +9,21 @@ In 5 minutes you build a workflow that gets a list of tasks from a public web AP
 
 ## 1. Sign in
 
-Open `http://localhost:8085`. The first start creates the account `admin-<random>@reef.local` and writes a one-time password to the log:
+Open `http://localhost:8085`. The first start creates the account `admin-<random>@reef.local` and writes the username and one-time password to a restricted file beside the database. Reef removes it after the first password change.
 
 ::: code-group
 ```sh [Docker Compose icon:docker]
-docker compose logs reef
+docker compose exec reef cat /app/data/Reef.db.bootstrap
 ```
 ```sh [Linux package]
-sudo journalctl -u reef
+sudo cat /opt/reef/Reef.db.bootstrap
 ```
 ```powershell [Windows icon:windows]
-Get-ChildItem .\log
+Get-Content .\Reef.db.bootstrap
 ```
 :::
 
-For the [local demo](/) or a standalone archive, use the terminal where you started Reef. On Windows, open the latest file in the Reef `log` folder.
+For a standalone archive, open `Reef.db.bootstrap` in the installation folder. If you changed `DATABASE_PATH`, append `.bootstrap` to that path. The [local demo](/) uses its own demo account.
 
 Reef asks for a new password. Then sign in again with the new one.
 

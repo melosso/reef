@@ -32,6 +32,6 @@ $bytes = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Cr
 ```
 
 
-Open `http://localhost:8085` on the server. Find the initial credentials in the `log` folder next to `Reef.exe`.
+Open `http://localhost:8085` on the server. Find the initial credentials in `Reef.db.bootstrap` beside the database using an administrator account.
 
 [Build your first workflow](/guide/getting-started) or [configure Reef](/guide/configuration).

@@ -105,6 +105,7 @@ public class DestinationTestConfigRequest
 {
     public DestinationType Type { get; set; }
     public string ConfigurationJson { get; set; } = string.Empty;
+    public int? DestinationId { get; set; } // Supplies the stored value of masked secrets
     public string? TestFileName { get; set; }
     public string? TestContent { get; set; }
 }

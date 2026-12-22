@@ -58,7 +58,7 @@ public class HttpDestination : IDestination
 
             if (success)
             {
-                Log.Information("Successfully posted file to HTTP endpoint: {Url}", config.Url);
+                Log.Debug("Posted file to HTTP endpoint");
                 // Return the HTTP response message as FinalPath (it will be captured as OutputMessage)
                 return (true, message, null);
             }
@@ -69,7 +69,7 @@ public class HttpDestination : IDestination
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "HTTP SaveAsync failed");
+            Log.Debug(ex, "HTTP SaveAsync failed");
             return (false, null, ex.Message);
         }
     }
@@ -196,8 +196,7 @@ public class HttpDestination : IDestination
             if (response.IsSuccessStatusCode)
             {
                 var responseBody = await response.Content.ReadAsStringAsync();
-                Log.Debug("HTTP POST response: {StatusCode} - {Body}",
-                    response.StatusCode, responseBody);
+                Log.Debug("HTTP POST returned {StatusCode}", response.StatusCode);
 
                 // Return success with response body as the message
                 var successMessage = $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}\n\n{responseBody}";
@@ -207,23 +206,23 @@ public class HttpDestination : IDestination
             {
                 var errorBody = await response.Content.ReadAsStringAsync();
                 var errorMessage = $"HTTP {response.StatusCode}: {errorBody}";
-                Log.Warning("HTTP POST failed: {Error}", errorMessage);
+                Log.Debug("HTTP POST failed with {StatusCode}", response.StatusCode);
                 return (false, errorMessage);
             }
         }
         catch (TaskCanceledException ex)
         {
-            Log.Error(ex, "HTTP request timed out");
+            Log.Debug(ex, "HTTP request timed out");
             return (false, "Request timed out");
         }
         catch (HttpRequestException ex)
         {
-            Log.Error(ex, "HTTP request failed");
+            Log.Debug(ex, "HTTP request failed");
             return (false, $"HTTP request failed: {ex.Message}");
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Error posting to HTTP endpoint");
+            Log.Debug(ex, "Error posting to HTTP endpoint");
             return (false, ex.Message);
         }
     }

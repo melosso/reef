@@ -154,7 +154,7 @@ public class NetworkShareDestination : IDestination
                 ? $"Network share copy failed after {maxRetries} attempts: {lastException.Message}"
                 : "Network share copy failed";
 
-            Log.Error(lastException, errorMessage);
+            Log.Debug(lastException, "Network share copy failed after {Attempts} attempts", maxRetries);
             return (false, null, errorMessage);
         }
         catch (Exception ex)

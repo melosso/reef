@@ -43,68 +43,32 @@ public class QueryExecutor(DatabaseConnections databases, ValidationService vali
             {
                 var result = await ExecuteQueryCoreAsync(connection, query, parameters, commandTimeout, ct);
 
-                if (result.Success)
-                {
-                    if (attempt > 0)
-                    {
-                        Log.Information("Query succeeded on attempt {Attempt} for connection {ConnectionName}",
-                            attempt + 1, connection.Name);
-                    }
-                    return result;
-                }
-
-                // Non-success but no exception - return immediately
+                if (result.Success && attempt > 0)
+                    Log.Debug("Query succeeded on attempt {QueryAttempt} for connection {ConnectionName}", attempt + 1, connection.Name);
                 return result;
             }
-            catch (Microsoft.Data.SqlClient.SqlException ex) when (IsTransientSqlError(ex))
+            catch (Exception ex) when (ex switch
+            {
+                Microsoft.Data.SqlClient.SqlException sql => IsTransientSqlError(sql),
+                MySqlConnector.MySqlException mysql => IsTransientMySqlError(mysql),
+                Npgsql.NpgsqlException postgres => IsTransientPostgreSqlError(postgres),
+                _ => false
+            })
             {
                 exceptions.Add(ex);
-                Log.Warning("Transient SQL error on attempt {Attempt} for connection {ConnectionName}: {ErrorMessage}",
-                    attempt + 1, connection.Name, ex.Message);
-
-                if (attempt < maxRetries)
-                {
-                    var delaySeconds = 2 * (attempt + 1); // 2s, 4s, 6s
-                    Log.Information("Retrying query in {DelaySeconds}s (attempt {Attempt}/{MaxRetries})",
-                        delaySeconds, attempt + 1, maxRetries);
-                    await Task.Delay(TimeSpan.FromSeconds(delaySeconds), ct);
-                    attempt++;
-                    continue;
-                }
-            }
-            catch (MySqlConnector.MySqlException ex) when (IsTransientMySqlError(ex))
-            {
-                exceptions.Add(ex);
-                Log.Warning("Transient MySQL error on attempt {Attempt} for connection {ConnectionName}: {ErrorMessage}",
-                    attempt + 1, connection.Name, ex.Message);
-
                 if (attempt < maxRetries)
                 {
                     var delaySeconds = 2 * (attempt + 1);
+                    ExecutionLogContext.Event("Query.Retry").Warning(
+                        "{ConnectionType} query failed on attempt {QueryAttempt}, retrying in {DelaySeconds} s",
+                        connection.Type, attempt + 1, delaySeconds);
                     await Task.Delay(TimeSpan.FromSeconds(delaySeconds), ct);
-                    attempt++;
-                    continue;
-                }
-            }
-            catch (Npgsql.NpgsqlException ex) when (IsTransientPostgreSqlError(ex))
-            {
-                exceptions.Add(ex);
-                Log.Warning("Transient PostgreSQL error on attempt {Attempt} for connection {ConnectionName}: {ErrorMessage}",
-                    attempt + 1, connection.Name, ex.Message);
-
-                if (attempt < maxRetries)
-                {
-                    var delaySeconds = 2 * (attempt + 1);
-                    await Task.Delay(TimeSpan.FromSeconds(delaySeconds), ct);
-                    attempt++;
-                    continue;
                 }
             }
             catch (Exception ex)
             {
                 // Non-transient errors fail immediately
                 totalStopwatch.Stop();
-                Log.Error("Non-recoverable query execution error on connection {ConnectionName}: {ErrorMessage}", connection.Name, ex.Message);
                 return (false, new List<Dictionary<string, object>>(), ex.Message, totalStopwatch.ElapsedMilliseconds);
             }
 
@@ -114,7 +78,6 @@ public class QueryExecutor(DatabaseConnections databases, ValidationService vali
         // All retries exhausted
         totalStopwatch.Stop();
         var aggregateError = $"Query failed after {maxRetries + 1} attempts. Errors: {string.Join("; ", exceptions.Select(e => e.Message))}";
-        Log.Error("Query execution failed after all retries: {Error}", aggregateError);
         return (false, new List<Dictionary<string, object>>(), aggregateError, totalStopwatch.ElapsedMilliseconds);
     }
 
@@ -126,41 +89,31 @@ public class QueryExecutor(DatabaseConnections databases, ValidationService vali
     {
         var stopwatch = Stopwatch.StartNew();
 
-        try
+        // Validate query before execution
+        var validationResult = await validation.ValidateQueryAsync(query, connection.Type);
+        if (!validationResult.IsValid)
         {
-            // Validate query before execution
-            var validationResult = await validation.ValidateQueryAsync(query, connection.Type);
-            if (!validationResult.IsValid)
-            {
-                Log.Warning("Query validation failed for connection {ConnectionName}: {ErrorMessage}", connection.Name, validationResult.ErrorMessage);
-                return (false, new List<Dictionary<string, object>>(), validationResult.ErrorMessage, stopwatch.ElapsedMilliseconds);
-            }
-
-            // Log warnings if any
-            foreach (var warning in validationResult.Warnings)
-            {
-                Log.Warning("Query validation warning for {ConnectionName}: {Warning}", connection.Name, warning);
-            }
-
-            Log.Debug("Executing query on {ConnectionType} connection {ConnectionName}", connection.Type, connection.Name);
-            Log.Debug("Query: {Query}", query);
-
-            await using var db = await databases.CreateAsync(connection.Type, connection.ConnectionString, ct, commandTimeout);
-            if (db.State != ConnectionState.Open) await db.OpenAsync(ct);
-            var rows = await ExecuteQueryWithDapper(db, query, parameters, commandTimeout, ct);
-
-            stopwatch.Stop();
-            Log.Debug("Query executed successfully. Rows returned: {RowCount}, Time: {ExecutionTimeMs}ms",
-                rows.Count, stopwatch.ElapsedMilliseconds);
-
-            return (true, rows, null, stopwatch.ElapsedMilliseconds);
+            Log.Warning("Query validation failed for connection {ConnectionName}: {ErrorMessage}", connection.Name, validationResult.ErrorMessage);
+            return (false, new List<Dictionary<string, object>>(), validationResult.ErrorMessage, stopwatch.ElapsedMilliseconds);
         }
-        catch (Exception ex)
+
+        // Log warnings if any
+        foreach (var warning in validationResult.Warnings)
         {
-            stopwatch.Stop();
-            Log.Error("Error executing query on connection {ConnectionName}: {Error}", connection.Name, ex.Message);
-            throw; // Re-throw for retry logic to handle
+            Log.Warning("Query validation warning for {ConnectionName}: {Warning}", connection.Name, warning);
         }
+
+        Log.Debug("Executing query on {ConnectionType} connection {ConnectionName}", connection.Type, connection.Name);
+
+        await using var db = await databases.CreateAsync(connection.Type, connection.ConnectionString, ct, commandTimeout);
+        if (db.State != ConnectionState.Open) await db.OpenAsync(ct);
+        var rows = await ExecuteQueryWithDapper(db, query, parameters, commandTimeout, ct);
+
+        stopwatch.Stop();
+        Log.Debug("Query executed successfully. Rows returned: {RowCount}, Time: {DurationMs}ms",
+            rows.Count, stopwatch.ElapsedMilliseconds);
+
+        return (true, rows, null, stopwatch.ElapsedMilliseconds);
     }
 
     /// <summary>
@@ -234,8 +187,7 @@ public class QueryExecutor(DatabaseConnections databases, ValidationService vali
                 Log.Warning("Command validation warning for {ConnectionName}: {Warning}", connection.Name, warning);
             }
 
-            Log.Information("Executing command on {ConnectionType} connection {ConnectionName}", connection.Type, connection.Name);
-            Log.Debug("Command: {Command}", command);
+            Log.Debug("Executing command on {ConnectionType} connection {ConnectionName}", connection.Type, connection.Name);
 
             if (RecordConnection.Supports(connection.Type))
                 return (false, 0, $"Use a Write step to insert {connection.Type} records.", stopwatch.ElapsedMilliseconds);
@@ -245,7 +197,7 @@ public class QueryExecutor(DatabaseConnections databases, ValidationService vali
             var rowsAffected = await db.ExecuteAsync(command, Bind(parameters), commandTimeout: commandTimeout);
 
             stopwatch.Stop();
-            Log.Information("Command executed successfully. Rows affected: {RowsAffected}, Time: {ExecutionTimeMs}ms",
+            Log.Debug("Command executed successfully. Rows affected: {RowsAffected}, Time: {DurationMs}ms",
                 rowsAffected, stopwatch.ElapsedMilliseconds);
 
             return (true, rowsAffected, null, stopwatch.ElapsedMilliseconds);
@@ -253,7 +205,6 @@ public class QueryExecutor(DatabaseConnections databases, ValidationService vali
         catch (Exception ex)
         {
             stopwatch.Stop();
-            Log.Error("Error executing command on connection {ConnectionName}: {Error}", connection.Name, ex.Message);
             return (false, 0, ex.Message, stopwatch.ElapsedMilliseconds);
         }
     }

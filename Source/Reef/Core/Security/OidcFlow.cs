@@ -116,7 +116,7 @@ public static class OidcFlow
 
         if (!response.IsSuccessStatusCode)
         {
-            Log.Warning("Token exchange with the SSO provider failed with {Status}: {Body}", (int)response.StatusCode, Truncate(payload));
+            Log.Warning("Token exchange with the SSO provider failed with {Status}", (int)response.StatusCode);
             return null;
         }
 
@@ -176,7 +176,6 @@ public static class OidcFlow
     private static string Text(IDictionary<string, object> claims, string name) =>
         claims.TryGetValue(name, out var value) ? value as string ?? value.ToString() ?? "" : "";
 
-    private static string Truncate(string body) => body.Length <= 400 ? body : body[..400];
 
     private static string NewShortId(int byteLength)
     {
