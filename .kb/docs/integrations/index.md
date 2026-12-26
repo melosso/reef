@@ -16,6 +16,8 @@ description: Choose how to connect an external service, database, file store or 
   Parse a CSV from disk, SFTP or cloud storage.
 - [Webhooks](/workflows/triggers#receive-a-webhook)
   Accept rows when another service sends a request.
+- [Message queues](/integrations/queues)
+  Receive and send RabbitMQ or Kafka messages.
 :::
 
 ## Control Reef from another app

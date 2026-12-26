@@ -48,7 +48,8 @@
           { "title": "MCP clients", "path": "integrations/mcp" },
           { "title": "HTTP APIs", "path": "integrations/http" },
           { "title": "Databases", "path": "integrations/databases" },
-          { "title": "Files", "path": "integrations/files" }
+          { "title": "Files", "path": "integrations/files" },
+          { "title": "Message queues", "path": "integrations/queues" }
         ]
       },
       {

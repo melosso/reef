@@ -1,6 +1,6 @@
 ---
 title: Triggers
-description: Start a workflow manually, on a schedule or with an incoming HTTP request.
+description: Start a workflow manually, on a schedule, with an incoming HTTP request or with a queue message.
 ---
 
 # Triggers
@@ -79,3 +79,21 @@ Select **Add option** in the webhook step:
 | 500 | The run failed. |
 
 **Refused requests** in the webhook step lists the last 20 refusals since Reef started.
+
+## Read a message queue
+
+1. Add a [RabbitMQ or Kafka connection](/integrations/queues).
+2. Select **Add step**, then **Message queue**. Choose the connection and enter the queue or topic.
+3. Save the workflow and switch it to **Active**. The step shows **Listening** within a few seconds.
+
+Each message starts one run. Reef saves a message before it confirms the message to the broker. A message can arrive twice after a crash or a lost connection, so use steps that are safe to repeat, such as **Write** with **Insert or update**.
+
+| Setting | Effect |
+|---|---|
+| **Times to try** | Runs a failed message again until this number is reached. The default is 3. |
+| **Seconds between tries** | The wait before the second try. It doubles after each try, up to one hour. |
+| **Send failed messages to** | Copies the message to this queue or topic after the last try, with the headers `x-reef-error`, `x-reef-run` and `x-reef-attempts`. |
+
+A message that Reef cannot read fails once and is not tried again. Failed messages stay in Reef: open the run and select **Run again**.
+
+One trigger runs one message at a time. Kafka messages from one partition run in order, and a message that waits for another try stops later messages of its partition. Reef stops reading at 100 waiting messages and continues when there is room.
