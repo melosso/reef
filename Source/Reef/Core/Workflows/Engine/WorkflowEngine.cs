@@ -16,14 +16,14 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
     private const int SampleCount = 20;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public async Task<WorkflowExecution> RunAsync(int workflowId, string? triggerNodeId, WorkflowItems? triggerItems = null, CancellationToken ct = default, int? deliveryId = null)
+    public async Task<WorkflowExecution> RunAsync(int workflowId, string? triggerNodeId, WorkflowItems? triggerItems = null, CancellationToken ct = default, int? savedRunId = null)
     {
-        var (_, finish) = await StartAsync(workflowId, triggerNodeId, triggerItems, ct, deliveryId);
+        var (_, finish) = await StartAsync(workflowId, triggerNodeId, triggerItems, ct, savedRunId);
         return await finish(ct);
     }
 
     // Records the run first, so a caller can answer with its id and finish in the background
-    public async Task<(WorkflowExecution Run, Func<CancellationToken, Task<WorkflowExecution>> Finish)> StartAsync(int workflowId, string? triggerNodeId, WorkflowItems? triggerItems = null, CancellationToken ct = default, int? deliveryId = null)
+    public async Task<(WorkflowExecution Run, Func<CancellationToken, Task<WorkflowExecution>> Finish)> StartAsync(int workflowId, string? triggerNodeId, WorkflowItems? triggerItems = null, CancellationToken ct = default, int? savedRunId = null)
     {
         var workflow = await workflows.GetAsync(workflowId, ct) ?? throw new KeyNotFoundException("Workflow not found");
         // Without a manual trigger a run by hand starts at the schedule, a webhook needs its request
@@ -36,8 +36,14 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         if (trigger.Disabled)
             throw new InvalidOperationException($"Trigger '{trigger.Id}' is disabled");
 
-        var run = new WorkflowExecution { WorkflowId = workflowId, WorkflowVersion = workflow.Version, TriggerNodeId = trigger.Id, TriggerDeliveryId = deliveryId, StartedAt = DateTime.UtcNow };
-        run.Id = await runs.StartAsync(run, ct);
+        var run = new WorkflowExecution { WorkflowId = workflowId, WorkflowVersion = workflow.Version, TriggerNodeId = trigger.Id, StartedAt = DateTime.UtcNow };
+        if (savedRunId is { } savedId)
+        {
+            run.Id = savedId;
+            await runs.StartSavedAsync(run, ct);
+        }
+        else
+            run.Id = await runs.StartAsync(run, ct);
 
         var state = new WorkflowRunState { Workflow = workflow, Run = run, Graph = new WorkflowGraph(workflow, trigger.Id), TriggerNodeId = trigger.Id };
         state.Pending.AddFirst(new PendingNode(trigger, new() { [WorkflowPorts.Main] = triggerItems ?? new WorkflowItems() }));

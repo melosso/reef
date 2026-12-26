@@ -56,7 +56,8 @@ public sealed class TriggerDeliveryRunner(WorkflowService workflows, WorkflowEng
         catch (Exception ex)
         {
             // Reef still has the message
-            await deliveries.FinishAsync(delivery.Id, $"The message was not sent to {queue}. {ex.Message}", canRetry: false);
+            run.ErrorMessage = $"{run.ErrorMessage}\nThe message was not sent to {queue}. {ex.Message}";
+            await runs.CompleteAsync(run);
             Log.Error(ex, "Delivery {DeliveryId} was not sent to {Queue}", delivery.Id, queue);
         }
     }
@@ -86,7 +87,7 @@ public sealed class TriggerDeliveryRunner(WorkflowService workflows, WorkflowEng
 
     public async Task<WorkflowExecution> FinishAsync(TriggerDelivery delivery, WorkflowExecution run, int backoffSeconds = 0)
     {
-        var status = await deliveries.FinishAsync(delivery.Id, run.Status == WorkflowRunStatus.Failed ? run.ErrorMessage ?? "The run failed" : null, backoffSeconds: backoffSeconds);
+        var status = await deliveries.FinishAsync(delivery, run.Status == WorkflowRunStatus.Failed ? run.ErrorMessage ?? "The run failed" : null, backoffSeconds: backoffSeconds);
         if (status != TriggerDeliveryStatus.Done)
             ExecutionLogContext.Event(status == TriggerDeliveryStatus.Failed ? "Trigger.Failed" : "Trigger.Retried")
                 .Warning("Delivery {DeliveryId} is {Status} after attempt {Attempt}", delivery.Id, status, delivery.Attempts);
@@ -95,16 +96,8 @@ public sealed class TriggerDeliveryRunner(WorkflowService workflows, WorkflowEng
 
     private async Task<WorkflowExecution> RefuseAsync(TriggerDelivery delivery, string error)
     {
-        var now = DateTime.UtcNow;
-        var run = new WorkflowExecution
-        {
-            WorkflowId = delivery.WorkflowId, TriggerNodeId = delivery.NodeId, TriggerDeliveryId = delivery.Id,
-            Status = WorkflowRunStatus.Failed, StartedAt = now, CompletedAt = now, ErrorMessage = error
-        };
-        run.Id = await runs.StartAsync(run, CancellationToken.None);
-        await runs.CompleteAsync(run);
-        await deliveries.FinishAsync(delivery.Id, error, canRetry: false);
+        await deliveries.FinishAsync(delivery, error, canRetry: false);
         ExecutionLogContext.Event("Trigger.Failed").Warning("Delivery {DeliveryId} cannot be read", delivery.Id);
-        return run;
+        return await runs.GetAsync(delivery.Id) ?? throw new KeyNotFoundException("Run not found");
     }
 }

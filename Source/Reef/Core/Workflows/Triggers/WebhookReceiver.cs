@@ -94,12 +94,13 @@ public sealed class WebhookReceiver(WorkflowService workflows, WebhookService li
             {
                 if (delivery.BodyHash != TriggerDeliveryStore.Hash(body))
                     return Refuse(workflow, node, StatusCodes.Status409Conflict, "key_reused", "This key was sent before with a different body");
-                if (!await deliveries.RestartAsync(delivery, failedOnly: true, queued, ct))
+                if (await deliveries.RestartAsync(delivery, failedOnly: true, queued, ct) is not { } again)
                     return await RepeatedAsync(delivery, ct);
+                delivery = again;
             }
             ExecutionLogContext.Event("Trigger.Received").Information("Webhook saved delivery {DeliveryId} for workflow {WorkflowId}, {Size} bytes", delivery.Id, workflow.Id, delivery.Size);
             if (queued)
-                return Results.Accepted(value: new { deliveryId = ids.ToUlid("TriggerDeliveries", delivery.Id), status = TriggerDeliveryStatus.Pending });
+                return Answer(delivery.Id, WorkflowRunStatus.Queued);
             return Answer(await RunSavedAsync(delivery, items));
         }
         finally
@@ -117,7 +118,7 @@ public sealed class WebhookReceiver(WorkflowService workflows, WebhookService li
         }
         catch (Exception ex)
         {
-            await deliveries.FinishAsync(delivery.Id, ex.Message);
+            await deliveries.FinishAsync(delivery, ex.Message);
             throw;
         }
     }
@@ -125,9 +126,7 @@ public sealed class WebhookReceiver(WorkflowService workflows, WebhookService li
     private async Task<IResult> RepeatedAsync(TriggerDelivery delivery, CancellationToken ct)
     {
         ExecutionLogContext.Event("Trigger.Duplicate").Information("Delivery {DeliveryId} was sent again", delivery.Id);
-        return await deliveries.LatestRunAsync(delivery.Id, ct) is var (runId, status)
-            ? Answer(runId, status)
-            : Results.Accepted(value: new { deliveryId = ids.ToUlid("TriggerDeliveries", delivery.Id), status = delivery.Status });
+        return Answer(delivery.Id, await deliveries.RunStatusAsync(delivery.Id, ct));
     }
 
     private async Task<IResult> RunUnsavedAsync(WorkflowDocument workflow, WorkflowNode node, JsonObject config, HttpRequest request, CancellationToken ct)
@@ -194,7 +193,7 @@ public sealed class WebhookReceiver(WorkflowService workflows, WebhookService li
     }, statusCode: status switch
     {
         WorkflowRunStatus.Failed => StatusCodes.Status500InternalServerError,
-        WorkflowRunStatus.Waiting or WorkflowRunStatus.Running => StatusCodes.Status202Accepted,
+        WorkflowRunStatus.Waiting or WorkflowRunStatus.Running or WorkflowRunStatus.Queued => StatusCodes.Status202Accepted,
         _ => StatusCodes.Status200OK
     });
 

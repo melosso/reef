@@ -52,7 +52,7 @@ public class TriggerDeliveryTests(ReefApiFactory factory)
         for (var i = 0; i < 200; i++)
         {
             var runs = (await admin.GetFromJsonAsync<JsonArray>($"/api/workflows/{id}/executions", _ct))!;
-            if (runs.Count >= count && runs.All(r => r!["status"]!.GetValue<string>() != "Running"))
+            if (runs.Count >= count && runs.All(r => r!["status"]!.GetValue<string>() is not ("Running" or "Queued")))
                 return [.. runs.Select(r => r!.AsObject())];
             await Task.Delay(50, _ct);
         }
@@ -212,13 +212,35 @@ public class TriggerDeliveryTests(ReefApiFactory factory)
         factory.Services.GetRequiredService<PublicIdMap>().TryToId("Workflows", id, out var workflowId).Should().BeTrue();
         TriggerDelivery Interrupted(int attempts) => new() { WorkflowId = (int)workflowId, NodeId = "hook", Status = TriggerDeliveryStatus.Running, Attempts = attempts, MaxAttempts = 2, ReceivedAt = DateTime.UtcNow };
         var request = new TriggerRequest("application/json", new(), new(), "{}"u8.ToArray());
-        await store.AddAsync(Interrupted(1), request, _ct);
+        var (first, _) = await store.AddAsync(Interrupted(1), request, _ct);
         var (spent, _) = await store.AddAsync(Interrupted(2), request, _ct);
 
         await store.ResetInterruptedAsync();
 
-        (await FinishedRunsAsync(admin, id, 1)).Should().ContainSingle();
+        var runs = await FinishedRunsAsync(admin, id, 3);
+        runs.Select(r => r["status"]!.GetValue<string>()).Should().BeEquivalentTo("Success", "Failed", "Failed");
+        (await store.GetAsync(first.Id, _ct))!.Status.Should().Be(TriggerDeliveryStatus.Retried);
         (await store.GetAsync(spent.Id, _ct))!.Status.Should().Be(TriggerDeliveryStatus.Failed);
+    }
+
+    [Fact(DisplayName = "A later message waits until the tries of an earlier one end")]
+    public async Task RetriesKeepTheOrder()
+    {
+        using var api = new MockHttpServer();
+        api.SetResponse(400, "no");
+        var (admin, id, _) = await HookAsync(new JsonObject { ["KeepRequest"] = true }, Node("get", "fetch", Http(api.BaseUrl)));
+        var store = factory.Services.GetRequiredService<TriggerDeliveryStore>();
+        factory.Services.GetRequiredService<PublicIdMap>().TryToId("Workflows", id, out var workflowId).Should().BeTrue();
+        foreach (var tries in new[] { 3, 1 })
+            await store.AddAsync(new TriggerDelivery { WorkflowId = (int)workflowId, NodeId = "hook", OrderKey = "a", MaxAttempts = tries }, new TriggerRequest("application/json", new(), new(), "{}"u8.ToArray()), _ct);
+
+        await FinishedRunsAsync(admin, id, 4);
+
+        (await store.CountAsync((int)workflowId, "hook", TriggerDeliveryStatus.Failed, _ct)).Should().Be(2);
+        (await store.CountAsync((int)workflowId, "hook", TriggerDeliveryStatus.Retried, _ct)).Should().Be(2);
+        var ends = (await FinishedRunsAsync(admin, id, 4)).OrderBy(r => r["startedAt"]!.GetValue<DateTime>()).ToList();
+        var last = (await admin.GetFromJsonAsync<JsonObject>($"/api/workflow-executions/{ends[^1]["id"]}/request", _ct))!;
+        last["attempts"]!.GetValue<int>().Should().Be(1);
     }
 
     [Fact(DisplayName = "Deleting a run deletes its saved request")]

@@ -65,7 +65,7 @@ public sealed class TriggerDeliveryWorker(TriggerDeliveryStore deliveries, IServ
         catch (Exception ex)
         {
             Log.Error(ex, "Delivery {DeliveryId} stopped", delivery.Id);
-            await deliveries.FinishAsync(delivery.Id, $"{ex.GetType().Name}: {ex.Message}");
+            await deliveries.FinishAsync(delivery, $"{ex.GetType().Name}: {ex.Message}");
         }
         finally
         {

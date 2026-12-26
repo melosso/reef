@@ -18,7 +18,7 @@ public static class PublicIdTables
     {
         "ApiKeys", "AuditLog", "Connections", "DestinationEndpoints", "Destinations",
         "JobDependencies", "JobExecutions", "Jobs",
-        "NotificationEmailTemplate", "NotificationSettings", "OidcSettings", "PendingEmailApprovals", "QueryTemplates", "Secrets", "UsernameHistory", "Users", "WebhookTriggers", "Workflows", "WorkflowExecutions", "NodeRuns", "TriggerDeliveries"
+        "NotificationEmailTemplate", "NotificationSettings", "OidcSettings", "PendingEmailApprovals", "QueryTemplates", "Secrets", "UsernameHistory", "Users", "WebhookTriggers", "Workflows", "WorkflowExecutions", "NodeRuns"
     };
 
     private static readonly Dictionary<string, string> ByName = new(StringComparer.OrdinalIgnoreCase)

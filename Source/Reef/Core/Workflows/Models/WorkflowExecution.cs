@@ -9,8 +9,8 @@ public class WorkflowExecution
     public int WorkflowVersion { get; set; }
     public string TriggerNodeId { get; set; } = "";
     [JsonIgnore]
-    public int? TriggerDeliveryId { get; set; }
-    public bool HasRequest => TriggerDeliveryId is not null;
+    public string? TriggerJson { get; set; }
+    public bool HasRequest => TriggerJson is not null;
     public string Status { get; set; } = WorkflowRunStatus.Running;
     public DateTime StartedAt { get; set; }
     public DateTime? CompletedAt { get; set; }

@@ -41,7 +41,7 @@ public static class WorkflowRequestsEndpoints
     }
 
     private static async Task<(WorkflowExecution Run, TriggerDelivery Delivery)?> FindAsync(int id, WorkflowRunStore runs, TriggerDeliveryStore deliveries, CancellationToken ct) =>
-        await runs.GetAsync(id, ct) is { TriggerDeliveryId: { } deliveryId } run && await deliveries.GetAsync(deliveryId, ct) is { } delivery ? (run, delivery) : null;
+        await runs.GetAsync(id, ct) is { } run && await deliveries.GetAsync(id, ct) is { } delivery ? (run, delivery) : null;
 
     private static Task AuditAsync(WorkflowExecution run, HttpContext context, AuditService audit) =>
         audit.LogAsync("Workflow", run.WorkflowId, "RequestRevealed", context.User.Identity?.Name ?? "Unknown", (string?)null, context);

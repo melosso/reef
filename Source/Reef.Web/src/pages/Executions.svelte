@@ -83,7 +83,7 @@
   });
 
   $effect(() => {
-    if (!runs.some((r) => r.status === 'Running')) return;
+    if (!runs.some((r) => r.status === 'Running' || r.status === 'Queued')) return;
     const timer = setInterval(load, 5000);
     return () => clearInterval(timer);
   });
@@ -143,6 +143,7 @@
         <option value="">All statuses</option>
         <option value="Success">Success</option>
         <option value="Failed">Failed</option>
+        <option value="Queued">Queued</option>
         <option value="Running">Running</option>
         <option value="Waiting">Waiting</option>
       </select>

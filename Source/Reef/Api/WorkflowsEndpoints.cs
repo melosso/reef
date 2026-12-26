@@ -59,11 +59,11 @@ public static class WorkflowsEndpoints
         var trigger = workflow?.Nodes.FirstOrDefault(n => n.Id == old.TriggerNodeId);
         if (trigger is null)
             return Results.BadRequest(new { message = "The trigger of this run is no longer in the workflow" });
-        if (old.TriggerDeliveryId is { } deliveryId && await deliveries.GetAsync(deliveryId, ct) is { } delivery)
+        if (await deliveries.GetAsync(id, ct) is { } delivery)
         {
-            if (!await deliveries.RestartAsync(delivery, failedOnly: false, queue: false, ct))
+            if (await deliveries.RestartAsync(delivery, failedOnly: false, queue: false, ct) is not { } again)
                 return Results.Conflict(new { message = "This request is already running or waiting to run" });
-            var replayed = await runner.RunAsync(delivery, CancellationToken.None);
+            var replayed = await runner.RunAsync(again, CancellationToken.None);
             await audit.LogAsync("Workflow", old.WorkflowId, "Run", context.User.Identity?.Name ?? "Unknown", (string?)null, context);
             return Results.Ok(replayed);
         }
@@ -77,6 +77,8 @@ public static class WorkflowsEndpoints
         var run = await runs.GetAsync(id, ct);
         if (run is null)
             return Results.NotFound();
+        if (run.Status == WorkflowRunStatus.Queued)
+            return Results.Conflict(new { message = "This run has not started yet. Delete it after it ends" });
         if (run.Status is WorkflowRunStatus.Running or WorkflowRunStatus.Waiting)
             return Results.Conflict(new { message = run.Status == WorkflowRunStatus.Running ? "This run is still running" : "This run waits for a decision in the inbox" });
         await runs.DeleteAsync(id);

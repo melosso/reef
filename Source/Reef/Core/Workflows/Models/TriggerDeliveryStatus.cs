@@ -6,4 +6,6 @@ public static class TriggerDeliveryStatus
     public const string Running = "Running";
     public const string Done = "Done";
     public const string Failed = "Failed";
+    // Failed, and a later run took over
+    public const string Retried = "Retried";
 }

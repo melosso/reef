@@ -2,7 +2,6 @@ using Dapper;
 using Microsoft.Data.Sqlite;
 using Reef.Core.Database;
 using Reef.Core.Workflows.Models;
-using Reef.Core.Workflows.Triggers;
 
 namespace Reef.Core.Workflows.Engine;
 
@@ -22,9 +21,17 @@ public class WorkflowRunStore(DatabaseConfig config)
     {
         await using var db = new SqliteConnection(config.ConnectionString);
         return await db.ExecuteScalarAsync<int>(new CommandDefinition("""
-            INSERT INTO WorkflowExecutions (WorkflowId, WorkflowVersion, TriggerNodeId, TriggerDeliveryId, Status, StartedAt)
-            VALUES (@WorkflowId, @WorkflowVersion, @TriggerNodeId, @TriggerDeliveryId, @Status, @StartedAt) RETURNING Id
+            INSERT INTO WorkflowExecutions (WorkflowId, WorkflowVersion, TriggerNodeId, Status, StartedAt)
+            VALUES (@WorkflowId, @WorkflowVersion, @TriggerNodeId, @Status, @StartedAt) RETURNING Id
             """, run, cancellationToken: ct));
+    }
+
+    // A saved request has its run row before the run starts
+    public async Task StartSavedAsync(WorkflowExecution run, CancellationToken ct)
+    {
+        await using var db = new SqliteConnection(config.ConnectionString);
+        run.TriggerJson = await db.ExecuteScalarAsync<string?>(new CommandDefinition(
+            "UPDATE WorkflowExecutions SET WorkflowVersion = @WorkflowVersion, Status = @Status, StartedAt = @StartedAt WHERE Id = @Id RETURNING TriggerJson", run, cancellationToken: ct));
     }
 
     public async Task CompleteAsync(WorkflowExecution run)
@@ -94,7 +101,7 @@ public class WorkflowRunStore(DatabaseConfig config)
         await using var db = new SqliteConnection(config.ConnectionString);
         await db.OpenAsync();
         await using var tx = await db.BeginTransactionAsync();
-        await db.ExecuteAsync("DELETE FROM NodeRuns WHERE WorkflowExecutionId = @id; DELETE FROM WorkflowHolds WHERE WorkflowExecutionId = @id; DELETE FROM WorkflowExecutions WHERE Id = @id;" + TriggerDeliveryStore.DeleteOrphansSql, new { id }, tx);
+        await db.ExecuteAsync("DELETE FROM NodeRuns WHERE WorkflowExecutionId = @id; DELETE FROM WorkflowHolds WHERE WorkflowExecutionId = @id; DELETE FROM WorkflowExecutions WHERE Id = @id;", new { id }, tx);
         await tx.CommitAsync();
     }
 

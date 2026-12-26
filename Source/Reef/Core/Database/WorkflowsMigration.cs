@@ -76,32 +76,19 @@ public class WorkflowsMigration(string connectionString)
                 FOREIGN KEY (WorkflowExecutionId) REFERENCES WorkflowExecutions(Id) ON DELETE CASCADE
             );
             CREATE INDEX IF NOT EXISTS IX_WorkflowHolds_Status ON WorkflowHolds (Status, Id);
-            CREATE TABLE IF NOT EXISTS TriggerDeliveries (
-                Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                WorkflowId INTEGER NOT NULL,
-                NodeId TEXT NOT NULL,
-                DeliveryKey TEXT NULL,
-                OrderKey TEXT NULL,
-                Payload TEXT NOT NULL,
-                BodyHash TEXT NOT NULL,
-                Size INTEGER NOT NULL,
-                Status TEXT NOT NULL,
-                Attempts INTEGER NOT NULL DEFAULT 0,
-                MaxAttempts INTEGER NOT NULL DEFAULT 1,
-                NextAttemptAt TEXT NOT NULL,
-                ErrorMessage TEXT NULL,
-                ReceivedAt TEXT NOT NULL,
-                FOREIGN KEY (WorkflowId) REFERENCES Workflows(Id) ON DELETE CASCADE
-            );
-            CREATE UNIQUE INDEX IF NOT EXISTS IX_TriggerDeliveries_Key ON TriggerDeliveries (WorkflowId, NodeId, DeliveryKey) WHERE DeliveryKey IS NOT NULL;
-            CREATE INDEX IF NOT EXISTS IX_TriggerDeliveries_Status ON TriggerDeliveries (Status, Id);
             """);
         var nodeRunColumns = (await conn.QueryAsync("PRAGMA table_info(NodeRuns)")).Select(r => (string)r.name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (!nodeRunColumns.Contains("Iteration"))
             await conn.ExecuteAsync("ALTER TABLE NodeRuns ADD COLUMN Iteration INTEGER NOT NULL DEFAULT 0");
-        if (await conn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM pragma_table_info('WorkflowExecutions') WHERE name = 'TriggerDeliveryId'") == 0)
-            await conn.ExecuteAsync("ALTER TABLE WorkflowExecutions ADD COLUMN TriggerDeliveryId INTEGER NULL");
-        await conn.ExecuteAsync("CREATE INDEX IF NOT EXISTS IX_WorkflowExecutions_TriggerDeliveryId ON WorkflowExecutions (TriggerDeliveryId) WHERE TriggerDeliveryId IS NOT NULL");
+        var runColumns = (await conn.QueryAsync("PRAGMA table_info(WorkflowExecutions)")).Select(r => (string)r.name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Lists read the json and never the payload
+        foreach (var column in new[] { "TriggerJson", "TriggerPayload" }.Where(c => !runColumns.Contains(c)))
+            await conn.ExecuteAsync($"ALTER TABLE WorkflowExecutions ADD COLUMN {column} TEXT NULL");
+        await conn.ExecuteAsync("""
+            CREATE INDEX IF NOT EXISTS IX_WorkflowExecutions_Trigger ON WorkflowExecutions (json_extract(TriggerJson, '$.status'), WorkflowId, TriggerNodeId,
+                json_extract(TriggerJson, '$.orderKey'), json_extract(TriggerJson, '$.deliveryId')) WHERE TriggerJson IS NOT NULL;
+            CREATE INDEX IF NOT EXISTS IX_WorkflowExecutions_TriggerKey ON WorkflowExecutions (WorkflowId, TriggerNodeId, json_extract(TriggerJson, '$.deliveryKey')) WHERE TriggerJson IS NOT NULL;
+            """);
         if (!nodeRunColumns.Contains("InputSampleJson"))
             await conn.ExecuteAsync("ALTER TABLE NodeRuns ADD COLUMN InputSampleJson TEXT NULL");
         var deltaColumns = (await conn.QueryAsync("PRAGMA table_info(DeltaSyncState)")).Select(r => (string)r.name).ToHashSet(StringComparer.OrdinalIgnoreCase);

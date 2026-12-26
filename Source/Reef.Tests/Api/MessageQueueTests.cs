@@ -42,7 +42,7 @@ public class MessageQueueTests(ReefApiFactory factory)
 
     private Task<JsonArray> RunsAsync(HttpClient admin, string id, int count) => UntilAsync(
         async () => (await admin.GetFromJsonAsync<JsonArray>($"/api/workflows/{id}/executions", _ct))!,
-        runs => runs.Count >= count && runs.All(r => r!["status"]!.GetValue<string>() != "Running"));
+        runs => runs.Count >= count && runs.All(r => r!["status"]!.GetValue<string>() is not ("Running" or "Queued")));
 
     private async Task<JsonObject> StatusAsync(HttpClient admin, string id) => (await admin.GetFromJsonAsync<JsonObject>($"/api/workflows/{id}/queues/inbox/status", _ct))!;
 

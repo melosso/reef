@@ -53,7 +53,7 @@ Turn on **Save each request** to keep the body, query and headers of each reques
 | **Answer the sender** | **After the run** returns the result. **Right away** returns status 202 and starts the run in the background. |
 | **Header that marks repeats** | Requests with the same value start one run. The default is `Idempotency-Key`. A failed run starts again. The same value with a different body returns status 409. |
 
-Reef deletes a saved request together with its last run. Login headers, cookies and the signature are never saved.
+Requests that wait for their turn are listed as **Queued** runs. Each new try is a separate run. Reef deletes a saved request together with its run. Login headers, cookies and the signature are never saved.
 
 ### Protect a webhook
 
