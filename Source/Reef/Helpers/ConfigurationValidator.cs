@@ -22,37 +22,37 @@ public static class ConfigurationValidator
         var dbPath = configuration.GetValue<string>("Reef:DatabasePath");
         if (string.IsNullOrWhiteSpace(dbPath))
         {
-            errors.Add("Reef:DatabasePath is required");
+            errors.Add("DATABASE_PATH is required");
         }
 
         // Validate JWT configuration
         var jwtSecretKey = configuration.GetValue<string>("Reef:Jwt:SecretKey");
         if (string.IsNullOrWhiteSpace(jwtSecretKey))
         {
-            errors.Add("Reef:Jwt:SecretKey is required");
+            errors.Add("JWT_SECRET_KEY is required");
         }
         else if (jwtSecretKey.Length < 32)
         {
-            errors.Add("Reef:Jwt:SecretKey must be at least 32 characters long");
+            errors.Add("JWT_SECRET_KEY must be at least 32 characters long");
         }
 
         var jwtIssuer = configuration.GetValue<string>("Reef:Jwt:Issuer");
         if (string.IsNullOrWhiteSpace(jwtIssuer))
         {
-            errors.Add("Reef:Jwt:Issuer is required");
+            errors.Add("JWT_ISSUER is required");
         }
 
         var jwtAudience = configuration.GetValue<string>("Reef:Jwt:Audience");
         if (string.IsNullOrWhiteSpace(jwtAudience))
         {
-            errors.Add("Reef:Jwt:Audience is required");
+            errors.Add("JWT_AUDIENCE is required");
         }
 
         // Validate server configuration
         var serverPort = configuration.GetValue<int?>("Reef:ListenPort");
         if (!serverPort.HasValue || serverPort.Value <= 0 || serverPort.Value > 65535)
         {
-            errors.Add("Reef:ListenPort must be between 1 and 65535");
+            errors.Add("LISTEN_PORT must be between 1 and 65535");
         }
 
         // Validate encryption key environment variable
@@ -70,33 +70,33 @@ public static class ConfigurationValidator
         var corsOrigins = configuration.GetList("Reef:AllowedOrigins");
         if (corsOrigins == null || corsOrigins.Length == 0)
         {
-            Log.Warning("Reef:AllowedOrigins is not configured - CORS will be disabled");
+            Log.Warning("CORS_ORIGIN is not configured - CORS will be disabled");
         }
 
         // Validate scheduler configuration
         var schedulerEnabled = configuration.GetValue<bool?>("Reef:Scheduler:Enabled");
         if (!schedulerEnabled.HasValue)
         {
-            Log.Warning("Reef:Scheduler:Enabled is not configured - using default value (true)");
+            Log.Warning("SCHEDULER_ENABLED is not configured - using default value (true)");
         }
 
         var schedulerIntervalSeconds = configuration.GetValue<int?>("Reef:Scheduler:CheckIntervalSeconds");
         if (schedulerIntervalSeconds.HasValue && (schedulerIntervalSeconds.Value < 10 || schedulerIntervalSeconds.Value > 3600))
         {
-            Log.Warning("Reef:Scheduler:CheckIntervalSeconds should be between 10 and 3600 seconds");
+            Log.Warning("SCHEDULER_CHECK_INTERVAL_SECONDS should be between 10 and 3600 seconds");
         }
 
         // Validate jobs configuration
         var jobsIntervalSeconds = configuration.GetValue<int?>("Reef:Jobs:CheckIntervalSeconds");
         if (jobsIntervalSeconds.HasValue && (jobsIntervalSeconds.Value < 5 || jobsIntervalSeconds.Value > 300))
         {
-            Log.Warning("Reef:Jobs:CheckIntervalSeconds should be between 5 and 300 seconds");
+            Log.Warning("JOBS_CHECK_INTERVAL_SECONDS should be between 5 and 300 seconds");
         }
 
         var maxConcurrentJobs = configuration.GetValue<int?>("Reef:Jobs:MaxConcurrentJobs");
         if (maxConcurrentJobs.HasValue && (maxConcurrentJobs.Value < 1 || maxConcurrentJobs.Value > 100))
         {
-            Log.Warning("Reef:Jobs:MaxConcurrentJobs should be between 1 and 100");
+            Log.Warning("JOBS_MAX_CONCURRENT_JOBS should be between 1 and 100");
         }
 
         try
@@ -190,10 +190,10 @@ public static class ConfigurationValidator
             { "Database", configuration.GetValue<string>("Reef:DatabasePath") ?? "Reef.db" },
             { "ListenPort", configuration.GetValue<int>("Reef:ListenPort", 8085) },
             { "ListenHost", configuration.GetValue<string>("Reef:ListenHost", "*") },
-            { "Reef:Scheduler:Enabled", configuration.GetValue<bool>("Reef:Scheduler:Enabled", true) },
-            { "Reef:Scheduler:CheckIntervalSeconds", configuration.GetValue<int>("Reef:Scheduler:CheckIntervalSeconds", 60) },
-            { "Reef:Jobs:CheckIntervalSeconds", configuration.GetValue<int>("Reef:Jobs:CheckIntervalSeconds", 10) },
-            { "Reef:Jobs:MaxConcurrentJobs", configuration.GetValue<int>("Reef:Jobs:MaxConcurrentJobs", 10) },
+            { "SCHEDULER_ENABLED", configuration.GetValue<bool>("Reef:Scheduler:Enabled", true) },
+            { "SCHEDULER_CHECK_INTERVAL_SECONDS", configuration.GetValue<int>("Reef:Scheduler:CheckIntervalSeconds", 60) },
+            { "JOBS_CHECK_INTERVAL_SECONDS", configuration.GetValue<int>("Reef:Jobs:CheckIntervalSeconds", 10) },
+            { "JOBS_MAX_CONCURRENT_JOBS", configuration.GetValue<int>("Reef:Jobs:MaxConcurrentJobs", 10) },
             { "Environment", Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production" },
             { "AllowedOrigins", string.Join(", ", configuration.GetList("Reef:AllowedOrigins")) }
         };

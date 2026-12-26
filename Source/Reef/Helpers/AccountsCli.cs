@@ -318,7 +318,7 @@ public static class AccountsCli
         foreach (var command in Commands)
             output.WriteLine($"  {me} accounts {command}");
         output.WriteLine();
-        output.WriteLine("Reads DATABASE_PATH or Reef:DatabasePath from appsettings.json.");
+        output.WriteLine("Reads DATABASE_PATH from the environment, then appsettings.json.");
         return exitCode;
     }
 }
