@@ -3,6 +3,7 @@
 #:property TargetFramework=net11.0
 #:property PublishAot=false
 #:include ErpDemo.cs
+#:include ErpSync.cs
 #:include Stress.cs
 #:include OrderEmails.cs
 #:include AccountEmails.cs
@@ -147,7 +148,7 @@ async Task SeedAsync()
         }
         File.Move(staging, database, overwrite: true);
         done = true;
-        Console.WriteLine($"Seeded 16 workflows in {database}");
+        Console.WriteLine($"Seeded 20 workflows in {database}");
         Console.WriteLine($"XML exports and captured mail are in {exports}");
     }
     finally
