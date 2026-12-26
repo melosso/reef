@@ -56,6 +56,8 @@ A workflow is a graph. A trigger starts it, steps pass rows and files along the 
 | Call an API or pick up files | `fetch` | JSON becomes rows. Files need `parse` after it. Set `Pagination.Type` when the API returns pages |
 | Read CSV, JSON, XML or YAML files | `parse` | |
 | Rename, convert or pick columns | `mapping` | `sourceColumn` reads nested values: `customer.email` |
+| Add or calculate a column | `set` | `{{ json.price * json.quantity }}` stays a number. The other columns stay unless `KeepOtherColumns` is false |
+| Put rows in order | `sort` | The first column in `Columns` counts first |
 | Turn a list inside a row into rows | `splitout` | An order with `lines` becomes one row per line |
 | Pass only new or changed rows | `deltasync` | Remembers rows after a run that succeeds |
 | Make one file per value | `split` | Groups rows for the next file step. It does not create rows |
@@ -68,8 +70,8 @@ A workflow is a graph. A trigger starts it, steps pass rows and files along the 
 | Write to a table | `write` | `Upsert` needs `KeyColumns` and is safe to run twice |
 | Upload a file | `destination` | |
 | Send rows to RabbitMQ or Kafka | `publish` | One JSON message per row, or `Send` `List` for one message |
-| Send mail | `email` | Needs an email destination and a template |
-| Update a status or call a procedure | `command` | Rows pass through unchanged |
+| Send mail | `email` | Needs an email destination and a template. `SendAs` `All` puts all rows in one email |
+| Update a status or call a procedure | `command` | Rows pass through unchanged. A script with `ReturnRows` prints a JSON list that becomes the rows |
 
 ## Expressions
 

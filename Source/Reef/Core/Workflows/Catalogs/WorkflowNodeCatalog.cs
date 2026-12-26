@@ -155,6 +155,24 @@ public static class WorkflowNodeCatalog
                     new() { Key = "defaultValue", Label = "Default" }
                 ] }
             ]) with { RawFields = ["Columns"] },
+            Node("set", "Set fields", "pencil", WorkflowNodeGroups.Transform, "Adds or changes columns with fixed values or expressions",
+            [
+                new() { Key = "Fields", Label = "Fields", Kind = NodeFieldKinds.Table, Required = true, Columns =
+                [
+                    new() { Key = "name", Label = "Column", Required = true, Format = NodeFieldFormats.Column },
+                    new() { Key = "value", Label = "Value", Tooltip = "Type text or an expression, like {{ json.price * json.quantity }}" }
+                ] },
+                new() { Key = "KeepOtherColumns", Label = "Keep the other columns", Kind = NodeFieldKinds.Bool, Default = true },
+                RunSettings.OnError()
+            ]) with { RawFields = ["Fields"] },
+            Node("sort", "Sort", "arrow-down-up", WorkflowNodeGroups.Transform, "Puts the rows in order by one or more columns",
+            [
+                new() { Key = "Columns", Label = "Sort by", Kind = NodeFieldKinds.Table, Required = true, Columns =
+                [
+                    new() { Key = "column", Label = "Column", Required = true, Format = NodeFieldFormats.Column },
+                    new() { Key = "descending", Label = "High to low", Kind = NodeFieldKinds.Bool }
+                ] }
+            ]),
             Node(SmartSync, "Smart Sync", "refresh-cw", WorkflowNodeGroups.Transform, "Passes only rows that are new or changed since the last successful run",
             [
                 new() { Key = "MatchMode", Label = "Match by", Kind = NodeFieldKinds.Select, Default = "Key",
@@ -302,7 +320,10 @@ public static class WorkflowNodeCatalog
                 new() { Key = "Cc", Advanced = true, Label = "CC", Format = NodeFieldFormats.Email, Pair = new("CcColumn") },
                 new() { Key = "SubjectColumn", Advanced = true, Label = "Subject column", Format = NodeFieldFormats.Column },
                 new() { Key = "Subject", Label = "Subject", Pair = new("SubjectColumn") },
-                new() { Key = "GroupByColumn", Label = "Group by column", Format = NodeFieldFormats.Column,
+                new() { Key = "SendAs", Label = "Send", Kind = NodeFieldKinds.Select, Default = "Rows",
+                    Tooltip = "One email with all rows goes to the recipient of the first row",
+                    Options = [new("Rows", "One email per row or group"), new("All", "One email with all rows")] },
+                new() { Key = "GroupByColumn", Label = "Group by column", Format = NodeFieldFormats.Column, ShowWhen = new("SendAs", ["", "Rows"]),
                     Tooltip = "One email per value. Leave empty to group rows only when all share a recipient" },
                 new() { Key = "SuccessPercent", Advanced = true, Label = "Success threshold in percent", Kind = NodeFieldKinds.Number, Default = 100,
                     Tooltip = "The step succeeds when at least this share of emails is sent" },
@@ -356,6 +377,8 @@ public static class WorkflowNodeCatalog
                 new() { Key = "InlineScript", Label = "Inline script", Kind = NodeFieldKinds.Bool, Default = true, ShowWhen = new("Runs", Script),
                     Tooltip = "Off runs the script file at the given path" },
                 new() { Key = "Script", Label = "Script", Kind = NodeFieldKinds.Code, Required = true, ShowWhen = new("Runs", Script) },
+                new() { Key = "ReturnRows", Label = "Use the output as rows", Kind = NodeFieldKinds.Bool, ShowWhen = new("Runs", Script),
+                    Tooltip = "Print a JSON list. Each item becomes a row for the next step" },
                 new() { Key = "EnvironmentVariables", Advanced = true, Label = "Environment variables", Kind = NodeFieldKinds.List, ShowWhen = new("Runs", Script),
                     Tooltip = "Names of the variables passed to the script" },
                 new() { Key = "TimeoutSeconds", Advanced = true, Label = "Timeout in seconds", Kind = NodeFieldKinds.Number, Default = 30 },

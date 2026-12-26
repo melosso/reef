@@ -378,7 +378,7 @@ static async Task<bool> SetupAsync(IServiceProvider services, string cs, string 
             Add("mail", "email", "Capture email", new
             {
                 DestinationId = mail.Id, TemplateId = templateIds[template], RecipientsFrom = "Fixed", Recipients = "inbox@example.com",
-                Subject = digest ? "Weekly GitHub digest" : "", SubjectColumn = digest ? "" : "subject", GroupByColumn = digest ? "state" : "", RunPerRow = attachment != null,
+                Subject = digest ? "Weekly GitHub digest" : "", SubjectColumn = digest ? "" : "subject", SendAs = digest ? "All" : "Rows", RunPerRow = attachment != null,
                 EmailAttachmentConfig = attachment is null ? null : new
                 {
                     Enabled = true, Mode = "DirectPath", MissingFileStrategy = "Fail",

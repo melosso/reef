@@ -49,7 +49,7 @@ public static class RowValues
         };
     }
 
-    private static int Compare(string left, string right) =>
+    public static int Compare(string left, string right) =>
         decimal.TryParse(left, NumberStyles.Number, CultureInfo.InvariantCulture, out var a) && decimal.TryParse(right, NumberStyles.Number, CultureInfo.InvariantCulture, out var b)
             ? a.CompareTo(b)
             : string.Compare(left, right, StringComparison.OrdinalIgnoreCase);

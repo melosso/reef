@@ -25,6 +25,25 @@ Save and run. Check **Output** on **Map columns**. The row count stays the same.
 
 For a row like `{"owner":{"name":"Sam"}}`, enter `owner.name` in **Source** and `owner_name` in **Target**. For a list inside a row, use [Split out](/integrations/http) first.
 
+## Calculate a column
+
+Add **Set fields** and enter a column name and a value. The other columns stay unless you turn off **Keep the other columns**.
+
+| Column | Value | Result |
+|---|---|---|
+| `total` | `{{ json.price * json.quantity }}` | A number |
+| `label` | `{{ json.name }} ({{ json.id }})` | Text |
+
+Use **Sort** to put rows in order. Numbers sort by value, and rows with equal values stay in their original order.
+
+## Create rows with a script
+
+Add **Run command**, choose **Script** and turn on **Use the output as rows**. Each item in the printed JSON list becomes a row.
+
+```js
+console.log(JSON.stringify([{ region: 'EU' }, { region: 'US' }]));
+```
+
 ## Use a value in SQL
 
 In a **Query** step after the mapping, enable **Run once per row**. The expression `{{ json.task_id }}` reads the current row's task ID.
