@@ -59,6 +59,16 @@ public class N8nParityTests(ReefApiFactory factory)
         Rows(run, "byPrice").Select(r => r!["id"]!.GetValue<int>()).Should().Equal(3, 1, 2, 4);
     }
 
+    [Fact(DisplayName = "Sort puts empty values first, then numbers, then text")]
+    public async Task SortOrdersMixedValues()
+    {
+        var client = await factory.CreateAdminClientAsync();
+        const string script = "console.log(JSON.stringify(['1a', 10, 'b', 9, null, '9', '1a', 10].map(code => ({ code }))))";
+        var id = await CreateChainAsync(client, Script(script), Node("sorted", "sort", new JsonObject { ["Columns"] = new JsonArray(new JsonObject { ["column"] = "code" }) }));
+
+        Rows(await RunAsync(client, id), "sorted").Select(r => r!["code"]?.ToString()).Should().Equal(null, "9", "9", "10", "10", "1a", "1a", "b");
+    }
+
     [Fact(DisplayName = "A script that prints text fails the step with the line to check")]
     public async Task ScriptOutputMustBeJson()
     {

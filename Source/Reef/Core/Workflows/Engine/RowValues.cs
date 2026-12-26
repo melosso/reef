@@ -49,6 +49,8 @@ public static class RowValues
         };
     }
 
+    public static bool IsNumber(string text) => decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out _);
+
     public static int Compare(string left, string right) =>
         decimal.TryParse(left, NumberStyles.Number, CultureInfo.InvariantCulture, out var a) && decimal.TryParse(right, NumberStyles.Number, CultureInfo.InvariantCulture, out var b)
             ? a.CompareTo(b)

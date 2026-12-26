@@ -5,7 +5,8 @@ namespace Reef.Core.Workflows.Engine.Executors;
 
 public class SortNodeExecutor : INodeExecutor
 {
-    private static readonly IComparer<string> Values = Comparer<string>.Create(RowValues.Compare);
+    private static readonly IComparer<string> Values = Comparer<string>.Create((left, right) =>
+        Kind(left).CompareTo(Kind(right)) is var order and not 0 ? order : RowValues.Compare(left, right));
 
     public IReadOnlyCollection<string> Types { get; } = ["sort"];
 
@@ -20,4 +21,7 @@ public class SortNodeExecutor : INodeExecutor
         }
         return Task.FromResult(NodeResult.Main(context.Input.WithRows(rows)));
     }
+
+    // Mixed columns need one order for empty, number and text
+    private static int Kind(string value) => value.Length == 0 ? 0 : RowValues.IsNumber(value) ? 1 : 2;
 }

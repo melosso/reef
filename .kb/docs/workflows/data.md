@@ -34,7 +34,7 @@ Add **Set fields** and enter a column name and a value. The other columns stay u
 | `total` | `{{ json.price * json.quantity }}` | A number |
 | `label` | `{{ json.name }} ({{ json.id }})` | Text |
 
-Use **Sort** to put rows in order. Numbers sort by value, and rows with equal values stay in their original order.
+Use **Sort** to put rows in order. Empty values come first, then numbers by value, then text. Rows with equal values stay in their original order.
 
 ## Create rows with a script
 
