@@ -53,6 +53,11 @@ public static class WorkflowValidator
                 errors.Add(new($"{node.Name ?? definition.Label}: Wait must be above 0 and at most 1 hour", node.Id, "Amount"));
         }
 
+        // The canvas draws notes and steps from one list
+        var ids = document.Nodes.Select(n => n.Id).ToHashSet();
+        foreach (var note in document.Notes.Where(n => string.IsNullOrWhiteSpace(n.Id) || !ids.Add(n.Id)))
+            errors.Add(new($"Note id '{note.Id}' must be unique and not empty"));
+
         if (!nodes.Values.Any(n => n.Definition.Group == WorkflowNodeGroups.Triggers))
             errors.Add(new("Add a trigger node to start the workflow"));
 

@@ -43,7 +43,8 @@
     <span {@attach tooltip(() => (status?.state === 'Off' ? 'Save and activate the workflow to start listening' : null))}>
       <StatusMark kind={KINDS[status.state]} label={LABELS[status.state]} />
       {#if status.waiting}<span class="muted">· {formatNumber(status.waiting)} waiting</span>{/if}
-      {#if status.failed}<a href="/executions?workflow={workflowId}&status=Failed">· {formatNumber(status.failed)} failed</a>{/if}
+      {#if status.failed}<span class="muted">·</span>
+        <a href="/executions?workflow={workflowId}&status=Failed">{formatNumber(status.failed)} failed</a>{/if}
     </span>
     {#if status.error}<p class="error">{status.error}</p>{/if}
   </div>

@@ -66,7 +66,7 @@ public sealed class ErpSync(IServiceProvider services, string erpConnection, str
         ErpDemo.Step(workflow, "split", "splitout", "One row per line", 600, 200, new { Field = "lines", Include = "Selected", IncludeFields = "order_id", DestinationField = "line" }, "save");
         ErpDemo.Step(workflow, "lines", "command", "Save order lines", 900, 200, Sql(line, "ErrorOutput"), "split");
         ErpDemo.Step(workflow, "release", "command", "Release complete orders", 1200, 120, Sql(release), "lines");
-        ErpDemo.Step(workflow, "alert", "email", "Report the problem", 1200, 360, Alert("A web order needs a check"), "lines", "error");
+        ErpDemo.Step(workflow, "alert", "email", "Report the problem", 1200, 440, Alert("A web order needs a check"), "lines", "error");
         workflow.Edges.Add(new WorkflowEdge { From = "save", FromPort = "error", To = "alert" });
         workflow.Notes.Add(new WorkflowNote { Id = "hold", X = 300, Y = 20, Text = "Incomplete orders stay on hold\nThe despatch workflow skips them until every line is saved." });
 
@@ -149,7 +149,7 @@ public sealed class ErpSync(IServiceProvider services, string erpConnection, str
             ConnectionId = erp, SkipWhenEmpty = true, Query = $"SELECT order_id, error FROM crm_sync WHERE tries = {AlertAfter}"
         }, "failed");
         ErpDemo.Step(workflow, "alert", "email", "Report stuck orders", 1800, 320, Alert("The CRM refuses orders"), "stuck");
-        workflow.Notes.Add(new WorkflowNote { Id = "alert", X = 1500, Y = 480, Text = "One email per problem\nEvery run tries again. The third failed run sends the email." });
+        workflow.Notes.Add(new WorkflowNote { Id = "email", X = 1500, Y = 480, Text = "One email per problem\nEvery run tries again. The third failed run sends the email." });
 
         var id = await SaveAsync(workflow);
         var received = new ConcurrentQueue<string>();

@@ -61,4 +61,20 @@ public class WorkflowCanvasApiTests(ReefApiFactory factory)
         note["text"]!.GetValue<string>().Should().Be("Runs every night");
         note["width"]!.GetValue<double>().Should().Be(300);
     }
+
+    [Theory(DisplayName = "A note cannot share its id with a step or another note"), InlineData("start"), InlineData("note")]
+    public async Task NoteIdsAreUnique(string id)
+    {
+        var client = await factory.CreateAdminClientAsync();
+        var response = await client.PostAsJsonAsync("/api/workflows", new JsonObject
+        {
+            ["name"] = $"Notes {Guid.NewGuid():N}",
+            ["nodes"] = new JsonArray(Node("start", "manual")),
+            ["edges"] = new JsonArray(),
+            ["notes"] = new JsonArray(new JsonObject { ["id"] = "note" }, new JsonObject { ["id"] = id })
+        }, _ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync(_ct)).Should().Contain($"Note id '{id}' must be unique");
+    }
 }
