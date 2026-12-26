@@ -148,7 +148,7 @@ public class HttpApiSource : IImportSource
     }
 
     private static Task<HttpResponseMessage> SendAsync(HttpSourceConfig config, string url, string? body, CancellationToken ct) =>
-        HttpRetry.Pipeline(TimeSpan.FromSeconds(config.TimeoutSeconds is > 0 and var seconds ? Math.Min(seconds, 3600) : 300))
+        HttpRetry.Pipeline(TimeSpan.FromSeconds(config.TimeoutSeconds is > 0 and var seconds ? Math.Min(seconds, 3600) : 300), Repeatable(config))
             .ExecuteAsync(async token =>
             {
                 var request = HttpRequestFactory.Create(config, url, body);
@@ -157,6 +157,12 @@ public class HttpApiSource : IImportSource
                 request.Options.Set(Duration, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
                 return response;
             }, ct).AsTask();
+
+    // Repeated POST can duplicate records
+    private static bool Repeatable(HttpSourceConfig config) =>
+        config.Method.Trim().ToUpperInvariant() is "" or "GET" or "HEAD" or "PUT"
+        || (config.Headers?.Keys ?? Enumerable.Empty<string>()).Concat((config.HeaderList ?? []).Select(h => h.Name ?? ""))
+            .Any(name => name.Trim().Equals("Idempotency-Key", StringComparison.OrdinalIgnoreCase));
 
     // A redirect would carry a key header of a saved secret to another host
     private static HttpClient Client(HttpSourceConfig config) => config.AllowedHost is null ? _http : _direct;
