@@ -18,7 +18,9 @@ export const notify = {
     if (error instanceof ApiError && error.status === 0) return;
     const message = error instanceof Error ? error.message : String(error);
     const extra =
-      error instanceof ApiError && error.errors.length > 1 ? `${error.errors.length - 1} more problems in this form` : undefined;
+      error instanceof ApiError && error.errors.length > 1
+        ? `${error.errors.length - 1} more ${error.errors.length === 2 ? 'problem' : 'problems'} in this form`
+        : undefined;
     return notify.error(message, { key, description: extra });
   },
 };
