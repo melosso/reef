@@ -42,3 +42,40 @@ Open **Executions** and inspect **Map columns**. Its output should contain `task
 
 > [!WARNING]
 > Anyone with the URL can trigger the workflow. **Replace URL** revokes the old URL immediately. Update every sender when you replace it.
+
+### Save and replay requests
+
+Turn on **Save each request** to keep the body, query and headers of each request, encrypted. The limit is 5 MB. Open a run and select **Request** to view it. **Run again** starts the current workflow with the saved request.
+
+| Setting | Effect |
+|---|---|
+| **Pass on** | **Body as rows** passes one row per item. **Whole request** passes one row with `body`, `rawBody`, `headers`, `query` and `contentType`. |
+| **Answer the sender** | **After the run** returns the result. **Right away** returns status 202 and starts the run in the background. |
+| **Header that marks repeats** | Requests with the same value start one run. The default is `Idempotency-Key`. A failed run starts again. The same value with a different body returns status 409. |
+
+Reef deletes a saved request together with its last run. Login headers, cookies and the signature are never saved.
+
+### Protect a webhook
+
+Select **Add option** in the webhook step:
+
+- **Required fields** refuses requests in which one of the listed fields is empty. Use dots for nested fields: `order.id`.
+- **Fields to hide** masks the listed fields in run results and saved requests. Administrators can view the values, and Reef logs each view. The steps receive the real values. Anyone who can edit the workflow can change this list.
+- **Check the signature** requires an HMAC SHA-256 signature of the body, in hex or base64. With a **Time header**, the sender signs `<time>.<body>` and Reef refuses requests older than 5 minutes.
+- **Calls allowed per hour** limits the number of requests. The default is 100.
+
+### Check the answer
+
+| Status | Meaning |
+|---|---|
+| 200 | The run finished. |
+| 202 | The run is waiting, or continues in the background. |
+| 400 | The body is not valid or a required field is empty. |
+| 401 | The signature is missing, wrong or expired. |
+| 403 | The workflow is not active. |
+| 409 | The repeat value was used before with a different body. |
+| 413 | The body is too large. |
+| 429 | The webhook reached its hourly limit. |
+| 500 | The run failed. |
+
+**Refused requests** in the webhook step lists the last 20 refusals since Reef started.

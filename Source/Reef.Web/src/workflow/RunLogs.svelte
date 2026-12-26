@@ -9,6 +9,7 @@
   import { statusKind, statusLabel } from '../lib/status';
   import { tooltip } from '../lib/tooltip';
   import type { WorkflowExecution } from '../models/WorkflowExecution';
+  import RequestView from './RequestView.svelte';
   import StepOutput from './StepOutput.svelte';
   import ItemsTable from './ItemsTable.svelte';
   import { samples } from './graph';
@@ -42,7 +43,7 @@
   } = $props();
 
   let picked = $state<string | null>(null);
-  let side = $state<'input' | 'output'>('output');
+  let side = $state<'request' | 'input' | 'output'>('output');
   const lastStep = $derived(run?.nodes.filter((s) => s.status !== 'Skipped').at(-1));
   const step = $derived.by(() => {
     const steps = run?.nodes ?? [];
@@ -65,7 +66,8 @@
     if (id && untrack(() => run?.nodes.find((s) => s.id === picked)?.nodeId) !== id) picked = null;
   });
   const hasInput = $derived(!!step?.inputSampleJson);
-  const shownSide = $derived(hasInput ? side : 'output');
+  const hasRequest = $derived(!!run?.hasRequest && step?.nodeId === run.triggerNodeId);
+  const shownSide = $derived((side === 'input' && !hasInput) || (side === 'request' && !hasRequest) ? 'output' : side);
 
   function resize(e: PointerEvent) {
     const handle = e.currentTarget as HTMLElement;
@@ -145,6 +147,9 @@
               <strong>{titleOf(step.nodeId)}</strong>
               <span class="muted">{runOutcome(step)}</span>
               <div class="sides" role="group" aria-label="Step data">
+                {#if hasRequest}
+                  <button type="button" aria-pressed={shownSide === 'request'} onclick={() => (side = 'request')}>Request</button>
+                {/if}
                 <button type="button" aria-pressed={shownSide === 'input'} disabled={!hasInput} onclick={() => (side = 'input')}>
                   Input
                 </button>
@@ -162,7 +167,9 @@
               </button>
             {/if}
             {#key `${step.id}:${shownSide}`}
-              {#if shownSide === 'input'}
+              {#if shownSide === 'request'}
+                <RequestView runId={run.id} />
+              {:else if shownSide === 'input'}
                 <ItemsTable outputs={samples(step, 'input')} empty="No input" fileMode="list" />
               {:else}
                 <StepOutput

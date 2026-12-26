@@ -37,9 +37,13 @@ public sealed class WebhookReceiver(WorkflowService workflows, WebhookService li
         {
             return Refuse(workflow, node, ex.StatusCode, "invalid_body", ex.Message);
         }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException or InvalidDataException)
+        catch (JsonException ex)
         {
-            return Refuse(workflow, node, StatusCodes.Status400BadRequest, "invalid_body", $"Reef cannot read the request body: {ex.Message}");
+            return Refuse(workflow, node, StatusCodes.Status400BadRequest, "invalid_body", $"The body is not valid JSON. Check line {ex.LineNumber + 1}");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or InvalidDataException)
+        {
+            return Refuse(workflow, node, StatusCodes.Status400BadRequest, "invalid_body", ex.Message);
         }
     }
 

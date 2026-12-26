@@ -23,6 +23,7 @@
   import type { PagedResult } from '../models/PagedResult';
   import type { Workflow } from '../models/Workflow';
   import { stepTitle } from '../workflow/graph';
+  import RequestView from '../workflow/RequestView.svelte';
   import type { WorkflowCatalog } from '../models/WorkflowCatalog';
   import type { WorkflowExecution } from '../models/WorkflowExecution';
 
@@ -226,6 +227,11 @@
         <dd class="num">{duration(detail)}</dd>
       </dl>
       {#if detail.errorMessage}<pre class={['error', { warn: detail.status !== 'Failed' }]}>{detail.errorMessage}</pre>{/if}
+      {#if detail.hasRequest}
+        <h3>Request</h3>
+        <RequestView runId={detail.id} />
+        <h3>Steps</h3>
+      {/if}
       <div class="table-wrap">
         <table class="data">
           <thead><tr><th>Step</th><th>Status</th><th>Rows out</th><th>Pass</th></tr></thead>

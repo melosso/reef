@@ -30,5 +30,5 @@ Open the step settings and check **On error**. Stop the workflow when incomplete
 > A retry starts the current saved workflow from the original trigger. Earlier steps run again. Check for files, messages and database writes that already succeeded.
 
 ::: details Why can’t I retry this run?
-If the original trigger was removed, start a new run from an available trigger. For a [webhook](/workflows/triggers), resend the request from the sender. Reef does not retain the request for retry.
+If the original trigger was removed, start a new run from an available trigger. A [webhook](/workflows/triggers) run needs a saved request. Turn on **Save each request** in the webhook step, then resend the request from the sender.
 :::

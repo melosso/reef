@@ -24,6 +24,7 @@
   import type { WorkflowNodeDefinition } from '../models/WorkflowNodeDefinition';
   import PanelGrip from '../components/PanelGrip.svelte';
   import ItemsTable from './ItemsTable.svelte';
+  import WebhookRejections from './WebhookRejections.svelte';
   import SmartSyncState from './SmartSyncState.svelte';
   import { lastPass, samples, stepKind } from './graph';
 
@@ -290,6 +291,40 @@
   </div>
   {#snippet settingsView()}
     <div class="fields">
+      {#if def.type === 'webhook'}
+        <div class="field">
+          <span class="label">Webhook URL</span>
+          {#if hookUrl}
+            <div class="url">
+              <code>{hookUrl}</code>
+              <button
+                type="button"
+                class="btn ghost icon"
+                aria-label="Copy URL"
+                {@attach tooltip(() => 'Copy')}
+                onclick={() => copyText(hookUrl!)}
+              >
+                <Copy size={14} />
+              </button>
+            </div>
+          {/if}
+          <button
+            type="button"
+            class="btn"
+            disabled={!workflow.id || dirty}
+            {@attach tooltip(() =>
+              !workflow.id || dirty
+                ? 'Save the workflow first'
+                : node.config.TokenHash
+                  ? 'Creates a new URL. The old one stops working'
+                  : 'POST JSON to this URL to start the workflow',
+            )}
+            onclick={createUrl}
+          >
+            <Link size={14} />{node.config.TokenHash ? 'Replace URL' : 'Create URL'}
+          </button>
+        </div>
+      {/if}
       {#each fields as field (field.pair ? `${node.id}:${field.key}` : field.key === 'Query' && recordApi ? 'RecordQuery' : field.key)}
         {const column = $derived(byKey(field.pair?.columnKey))}
         {#if column}
@@ -332,39 +367,8 @@
           <SmartSyncState workflowId={workflow.id} nodeId={node.id} refresh={[run?.status, run?.id, workflow.version]} />
         {/key}
       {/if}
-      {#if def.type === 'webhook'}
-        <div class="field">
-          <span class="label">Webhook URL</span>
-          {#if hookUrl}
-            <div class="url">
-              <code>{hookUrl}</code>
-              <button
-                type="button"
-                class="btn ghost icon"
-                aria-label="Copy URL"
-                {@attach tooltip(() => 'Copy')}
-                onclick={() => copyText(hookUrl!)}
-              >
-                <Copy size={14} />
-              </button>
-            </div>
-          {/if}
-          <button
-            type="button"
-            class="btn"
-            disabled={!workflow.id || dirty}
-            {@attach tooltip(() =>
-              !workflow.id || dirty
-                ? 'Save the workflow first'
-                : node.config.TokenHash
-                  ? 'Replaces the current URL. Callers of the old URL get 404.'
-                  : 'POST JSON to this URL to start the workflow',
-            )}
-            onclick={createUrl}
-          >
-            <Link size={14} />{node.config.TokenHash ? 'Replace URL' : 'Create URL'}
-          </button>
-        </div>
+      {#if def.type === 'webhook' && workflow.id}
+        <WebhookRejections workflowId={workflow.id} nodeId={node.id} refresh={[run?.id, workflow.version]} />
       {/if}
     </div>
     <div class="fields shared">
