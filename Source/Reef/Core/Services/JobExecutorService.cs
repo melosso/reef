@@ -3,8 +3,6 @@ using Reef.Core.Models;
 using Reef.Core.Services;
 using Serilog;
 using System.Text.Json;
-using Dapper;
-using Microsoft.Data.Sqlite;
 
 namespace Reef.Api;
 
@@ -15,7 +13,7 @@ public class JobExecutorService
 {
     private readonly JobService _jobService;
     private readonly NotificationService _notificationService;
-    private readonly DatabaseConfig _database;
+    private readonly DatabaseMaintenance _maintenance;
     private readonly AdminService _adminService;
     private readonly IConfiguration _configuration;
     private readonly IServiceScopeFactory _scopes;
@@ -25,7 +23,7 @@ public class JobExecutorService
     public JobExecutorService(
         JobService jobService,
         NotificationService notificationService,
-        DatabaseConfig database,
+        DatabaseMaintenance maintenance,
         AdminService adminService,
         IConfiguration configuration,
         IServiceScopeFactory scopes,
@@ -34,7 +32,7 @@ public class JobExecutorService
     {
         _jobService = jobService;
         _notificationService = notificationService;
-        _database = database;
+        _maintenance = maintenance;
         _adminService = adminService;
         _configuration = configuration;
         _scopes = scopes;
@@ -318,20 +316,7 @@ public class JobExecutorService
     {
         try
         {
-            var backupDir = "backups";
-
-            if (!Directory.Exists(backupDir))
-            {
-                Directory.CreateDirectory(backupDir);
-            }
-
-            var backupFileName = $"reef_backup_{DateTime.UtcNow:yyyyMMdd_HHmmss}.db";
-            var backupPath = Path.Combine(backupDir, backupFileName);
-
-            // VACUUM INTO writes a consistent copy while other connections write
-            await using (var conn = new SqliteConnection(_database.ConnectionString))
-                await conn.ExecuteAsync("VACUUM INTO @Path", new { Path = Path.GetFullPath(backupPath) });
-
+            var backupPath = await _maintenance.BackupAsync();
             var fileInfo = new FileInfo(backupPath);
             var outputData = JsonSerializer.Serialize(new
             {
@@ -364,7 +349,16 @@ public class JobExecutorService
                 + await _jobService.DeleteExecutionsBeforeAsync(cutoffDate);
 
             Log.Information("Cleanup job deleted {Count} executions older than {CutoffDate}", deletedCount, cutoffDate);
-            var outputData = JsonSerializer.Serialize(new { deletedRecords = deletedCount, cutoffDate, timestamp = DateTime.UtcNow });
+            long freedBytes = 0;
+            try
+            {
+                freedBytes = await _maintenance.CompactAsync();
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Database was not compacted");
+            }
+            var outputData = JsonSerializer.Serialize(new { deletedRecords = deletedCount, freedBytes, cutoffDate, timestamp = DateTime.UtcNow });
             return (true, outputData, null, deletedCount);
         }
         catch (Exception ex)

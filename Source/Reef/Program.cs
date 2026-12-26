@@ -420,6 +420,7 @@ public partial class Program
         services.AddScoped(sp =>
             new JobService(sp.GetRequiredService<DatabaseConfig>(), sp.GetRequiredService<IConfiguration>()));
 
+        services.AddSingleton<DatabaseMaintenance>();
         services.AddScoped<JobExecutorService>();
 
         services.AddHostedService<Core.Workflows.Triggers.TriggerDeliveryWorker>();
