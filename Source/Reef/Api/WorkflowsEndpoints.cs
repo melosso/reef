@@ -7,6 +7,8 @@ using Reef.Core.Workflows;
 using Reef.Core.Workflows.Engine;
 using Reef.Core.Workflows.Exceptions;
 using Reef.Core.Workflows.Models;
+using Reef.Core.Workflows.Catalogs;
+using Reef.Core.Workflows.Triggers;
 
 namespace Reef.Api;
 
@@ -48,7 +50,7 @@ public static class WorkflowsEndpoints
 
     // shortcut: a retry runs the saved workflow again from the same trigger, resume from the failed step once runs keep full step data
     private static async Task<IResult> Retry(int id, HttpContext context, [FromServices] WorkflowRunStore runs, [FromServices] WorkflowService workflows,
-        [FromServices] WorkflowEngine engine, [FromServices] AuditService audit, CancellationToken ct)
+        [FromServices] WorkflowEngine engine, [FromServices] AuditService audit, [FromServices] TriggerDeliveryStore deliveries, [FromServices] TriggerDeliveryRunner runner, CancellationToken ct)
     {
         var old = await runs.GetAsync(id, ct);
         if (old is null)
@@ -57,8 +59,16 @@ public static class WorkflowsEndpoints
         var trigger = workflow?.Nodes.FirstOrDefault(n => n.Id == old.TriggerNodeId);
         if (trigger is null)
             return Results.BadRequest(new { message = "The trigger of this run is no longer in the workflow" });
-        if (trigger.Type == "webhook")
-            return Results.BadRequest(new { message = "A run started by a webhook cannot be retried, Reef does not keep the request" });
+        if (old.TriggerDeliveryId is { } deliveryId && await deliveries.GetAsync(deliveryId, ct) is { } delivery)
+        {
+            if (!await deliveries.RestartAsync(delivery, failedOnly: false, queue: false, ct))
+                return Results.Conflict(new { message = "This request is already running or waiting to run" });
+            var replayed = await runner.RunAsync(delivery, CancellationToken.None);
+            await audit.LogAsync("Workflow", old.WorkflowId, "Run", context.User.Identity?.Name ?? "Unknown", (string?)null, context);
+            return Results.Ok(replayed);
+        }
+        if (trigger.Type == WorkflowNodeCatalog.Webhook)
+            return Results.BadRequest(new { message = "This request was not saved. Turn on Save each request in the webhook step" });
         return await Run(old.WorkflowId, old.TriggerNodeId, context, engine, audit);
     }
 

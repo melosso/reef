@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Reef.Core.Workflows.Models;
 
 public class WorkflowExecution
@@ -6,6 +8,9 @@ public class WorkflowExecution
     public int WorkflowId { get; set; }
     public int WorkflowVersion { get; set; }
     public string TriggerNodeId { get; set; } = "";
+    [JsonIgnore]
+    public int? TriggerDeliveryId { get; set; }
+    public bool HasRequest => TriggerDeliveryId is not null;
     public string Status { get; set; } = WorkflowRunStatus.Running;
     public DateTime StartedAt { get; set; }
     public DateTime? CompletedAt { get; set; }

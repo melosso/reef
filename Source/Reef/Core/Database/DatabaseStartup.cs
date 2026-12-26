@@ -16,7 +16,9 @@ internal static class DatabaseStartup
 
     private static readonly string[] WorkflowTables = [.. BaseTables, "Workflows", "WorkflowExecutions", "NodeRuns", "WorkflowHolds"];
 
-    private static readonly string[] CurrentTables = [.. WorkflowTables, "Secrets"];
+    private static readonly string[] SecretTables = [.. WorkflowTables, "Secrets"];
+
+    private static readonly string[] CurrentTables = [.. SecretTables, "TriggerDeliveries"];
 
     public static async Task EnsureSupportedAsync(string connectionString)
     {
@@ -56,8 +58,8 @@ internal static class DatabaseStartup
         if (tables.Count == 0)
             return true;
 
-        // Databases from before saved secrets get the table on this start
-        var workflows = tables.SetEquals(CurrentTables) || tables.SetEquals(WorkflowTables);
+        // Startup adds the missing tables
+        var workflows = tables.SetEquals(CurrentTables) || tables.SetEquals(SecretTables) || tables.SetEquals(WorkflowTables);
         if (!workflows && !tables.SetEquals(BaseTables))
             return false;
 

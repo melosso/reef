@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Reef.Core.Services;
 using Reef.Core.Workflows.Catalogs;
 using Reef.Core.Workflows.Models;
+using Reef.Core.Workflows.Triggers;
 
 namespace Reef.Core.Workflows.Engine;
 
@@ -15,14 +16,14 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
     private const int SampleCount = 20;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public async Task<WorkflowExecution> RunAsync(int workflowId, string? triggerNodeId, WorkflowItems? triggerItems = null, CancellationToken ct = default)
+    public async Task<WorkflowExecution> RunAsync(int workflowId, string? triggerNodeId, WorkflowItems? triggerItems = null, CancellationToken ct = default, int? deliveryId = null)
     {
-        var (_, finish) = await StartAsync(workflowId, triggerNodeId, triggerItems, ct);
+        var (_, finish) = await StartAsync(workflowId, triggerNodeId, triggerItems, ct, deliveryId);
         return await finish(ct);
     }
 
     // Records the run first, so a caller can answer with its id and finish in the background
-    public async Task<(WorkflowExecution Run, Func<CancellationToken, Task<WorkflowExecution>> Finish)> StartAsync(int workflowId, string? triggerNodeId, WorkflowItems? triggerItems = null, CancellationToken ct = default)
+    public async Task<(WorkflowExecution Run, Func<CancellationToken, Task<WorkflowExecution>> Finish)> StartAsync(int workflowId, string? triggerNodeId, WorkflowItems? triggerItems = null, CancellationToken ct = default, int? deliveryId = null)
     {
         var workflow = await workflows.GetAsync(workflowId, ct) ?? throw new KeyNotFoundException("Workflow not found");
         // Without a manual trigger a run by hand starts at the schedule, a webhook needs its request
@@ -35,7 +36,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         if (trigger.Disabled)
             throw new InvalidOperationException($"Trigger '{trigger.Id}' is disabled");
 
-        var run = new WorkflowExecution { WorkflowId = workflowId, WorkflowVersion = workflow.Version, TriggerNodeId = trigger.Id, StartedAt = DateTime.UtcNow };
+        var run = new WorkflowExecution { WorkflowId = workflowId, WorkflowVersion = workflow.Version, TriggerNodeId = trigger.Id, TriggerDeliveryId = deliveryId, StartedAt = DateTime.UtcNow };
         run.Id = await runs.StartAsync(run, ct);
 
         var state = new WorkflowRunState { Workflow = workflow, Run = run, Graph = new WorkflowGraph(workflow, trigger.Id), TriggerNodeId = trigger.Id };
@@ -74,7 +75,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 record.Status = WorkflowRunStatus.Success;
                 record.CompletedAt = DateTime.UtcNow;
                 record.ErrorMessage = $"{(approved ? "Approved" : "Rejected")} by {hold.DecidedBy}";
-                record.OutputSampleJson = Sample(outputs, graph.Nodes[hold.NodeId].Type);
+                record.OutputSampleJson = Sample(outputs, HiddenFields.Of(saved.Workflow, saved.TriggerNodeId), graph.Nodes[hold.NodeId].Type);
                 await runs.UpdateNodeAsync(record);
             }
             Push(state.Pending, Deliver(graph, hold.NodeId, outputs, state.Waiting));
@@ -98,6 +99,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
     {
         var (workflow, run, graph, pending, waiting, latest, states, passes) = (state.Workflow, state.Run, state.Graph, state.Pending, state.Waiting, state.Latest, state.States, state.Passes);
         using var runScope = logs.Run(run);
+        var hidden = HiddenFields.Of(workflow, state.TriggerNodeId);
         var resumed = run.Nodes.Count > 0;
         ExecutionLogContext.Event(resumed ? "Workflow.Resumed" : "Workflow.Started")
             .Information("Workflow {Action} from {Trigger}", resumed ? "resumed" : "started", run.TriggerNodeId);
@@ -129,7 +131,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
 
                 var record = new NodeRun { WorkflowExecutionId = run.Id, NodeId = node.Id, Iteration = pass, StartedAt = DateTime.UtcNow };
                 if (node.Id != state.TriggerNodeId)
-                    record.InputSampleJson = Sample(inputs);
+                    record.InputSampleJson = Sample(inputs, hidden);
                 if (node.Id != state.TriggerNodeId && inputs.Values.All(i => i.IsEmpty) && SkipsWhenEmpty(node))
                 {
                     await SkipAsync(run, record);
@@ -189,7 +191,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                         if (result.OnRunFailure is { } undo)
                             undos.Insert(0, undo);
                         record.RowCount = outputs.Values.Sum(o => o.Items.Count);
-                        record.OutputSampleJson = Sample(outputs, node.Type, result);
+                        record.OutputSampleJson = Sample(outputs, hidden, node.Type, result);
                     }
                 }
                 catch (Exception ex)
@@ -300,16 +302,16 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
 
     private string WorkFolder(int runId) => Path.Combine(Path.GetTempPath(), Reef.Helpers.TempPaths.WorkflowRoot, $"{_folderKey}-{runId}");
 
-    private static string Sample(Dictionary<string, WorkflowItems> outputs, string? nodeType = null, NodeResult? result = null) =>
+    private static string Sample(Dictionary<string, WorkflowItems> outputs, HiddenFields hidden, string? nodeType = null, NodeResult? result = null) =>
         JsonSerializer.Serialize(outputs.ToDictionary(o => o.Key, o => new
         {
             o.Value.Columns,
-            Items = SampleRows.Take(o.Value.Items, SampleCount),
+            Items = SampleRows.Take(o.Value.Items, SampleCount, hidden),
             o.Value.Files,
             Total = o.Value.Items.Count,
             NodeType = nodeType,
-            result?.Activity,
-            Groups = result is null ? null : SampleRows.Groups(result, o.Key, SampleCount),
+            Activity = hidden.Any && result?.Activity is { } activity ? activity with { Preview = null } : result?.Activity,
+            Groups = result is null ? null : SampleRows.Groups(result, o.Key, SampleCount, hidden),
             SplitColumn = o.Value.Split?.Column
         }), Json);
 

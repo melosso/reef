@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Reef.Core.Services;
 using Reef.Core.Workflows.Engine;
 using Reef.Core.Workflows.Models;
+using Reef.Core.Workflows.Triggers;
 
 namespace Reef.Api;
 
@@ -28,8 +29,9 @@ public static class WorkflowHoldsEndpoints
             return Results.NotFound(new { message = "Approval not found" });
         if (hold.Status != WorkflowHoldStatus.Pending || hold.Request.HideRows)
             return Results.Ok(new { hold, sample = (object?)null });
-        var input = checkpoints.Read(hold.Payload).Paused.Inputs.Values.First();
-        var sample = new { input.Columns, Items = SampleRows.Take(input.Items, PreviewRows), Files = input.Files.Select(f => f with { Path = f.Name }), Total = input.Items.Count };
+        var saved = checkpoints.Read(hold.Payload);
+        var input = saved.Paused.Inputs.Values.First();
+        var sample = new { input.Columns, Items = SampleRows.Take(input.Items, PreviewRows, HiddenFields.Of(saved.Workflow, saved.TriggerNodeId)), Files = input.Files.Select(f => f with { Path = f.Name }), Total = input.Items.Count };
         return Results.Ok(new { hold, sample });
     }
 

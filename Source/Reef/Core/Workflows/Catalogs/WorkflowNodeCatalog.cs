@@ -16,6 +16,20 @@ public static class WorkflowNodeCatalog
     public const string TokenHash = "TokenHash";
     public const string MaxPerHour = "MaxPerHour";
     public const int DefaultMaxPerHour = 100;
+    public const string Input = "Input";
+    public const string WholeRequest = "Request";
+    public const string KeepRequest = "KeepRequest";
+    public const string Respond = "Respond";
+    public const string Immediately = "Immediately";
+    public const string KeyHeader = "KeyHeader";
+    public const string DefaultKeyHeader = "Idempotency-Key";
+    public const string RequiredFields = "RequiredFields";
+    public const string RedactFields = "RedactFields";
+    public const string Signature = "Signature";
+    public const string SignatureSecret = "SignatureSecret";
+    public const string SignatureHeader = "SignatureHeader";
+    public const string DefaultSignatureHeader = "X-Signature";
+    public const string TimestampHeader = "TimestampHeader";
     public const string LoopBatch = "loop";
     public const string LoopDone = "done";
     public const string Approval = "approval";
@@ -26,6 +40,7 @@ public static class WorkflowNodeCatalog
 
     private static readonly string[] Selected = ["Selected"];
     private static readonly string[] True = ["true"];
+    private static readonly string[] Signed = ["HmacSha256"];
     private static readonly string[] Both = ["both"];
     private static readonly string[] Cron = ["Cron"];
     private static readonly string[] Interval = ["Interval"];
@@ -74,7 +89,22 @@ public static class WorkflowNodeCatalog
             ]),
             Trigger(Webhook, "Webhook", "webhook", "Starts the workflow when a request reaches its webhook URL. The JSON body becomes the rows, an uploaded file goes to the next step",
             [
-                new() { Key = MaxPerHour, Label = "Calls allowed per hour", Kind = NodeFieldKinds.Number, Default = DefaultMaxPerHour, Tooltip = "Refuses calls above this number" }
+                new() { Key = Input, Label = "Pass on", Kind = NodeFieldKinds.Select, Default = "Rows", Tooltip = "The whole request also includes headers, query and raw text",
+                    Options = [new("Rows", "Body as rows"), new(WholeRequest, "Whole request")] },
+                new() { Key = KeepRequest, Label = "Save each request", Kind = NodeFieldKinds.Bool, Tooltip = "Lets you view a request and run it again. Limit: 5 MB" },
+                new() { Key = Respond, Label = "Answer the sender", Kind = NodeFieldKinds.Select, Default = "Finished", ShowWhen = new(KeepRequest, True),
+                    Tooltip = "Choose right away if senders stop waiting during long runs",
+                    Options = [new("Finished", "After the run"), new(Immediately, "Right away")] },
+                new() { Key = KeyHeader, Advanced = true, Label = "Header that marks repeats", Placeholder = DefaultKeyHeader, ShowWhen = new(KeepRequest, True),
+                    Tooltip = "Requests with the same value run once" },
+                new() { Key = RequiredFields, Advanced = true, Label = "Required fields", Placeholder = "order.id, email", Tooltip = "Refuses a request if one of these is empty" },
+                new() { Key = RedactFields, Advanced = true, Label = "Fields to hide", Placeholder = "customer.email", Tooltip = "Hides these values in run results and saved requests" },
+                new() { Key = Signature, Advanced = true, Label = "Check the signature", Kind = NodeFieldKinds.Select, Default = "", Tooltip = "Refuses requests that are not signed with your secret",
+                    Options = [new("", "Off"), new("HmacSha256", "HMAC SHA-256")] },
+                new() { Key = SignatureSecret, Label = "Signing secret", Kind = NodeFieldKinds.Password, Required = true, ShowWhen = new(Signature, Signed), Tooltip = "Copy this from the sending service" },
+                new() { Key = SignatureHeader, Label = "Signature header", Placeholder = DefaultSignatureHeader, ShowWhen = new(Signature, Signed) },
+                new() { Key = TimestampHeader, Label = "Time header", Placeholder = "X-Timestamp", ShowWhen = new(Signature, Signed), Tooltip = "Refuses requests older than 5 minutes. Leave empty if not sent" },
+                new() { Key = MaxPerHour, Advanced = true, Label = "Calls allowed per hour", Kind = NodeFieldKinds.Number, Default = DefaultMaxPerHour, Tooltip = "Refuses calls above this number" }
             ]),
 
             Node("query", "Query", "database", WorkflowNodeGroups.Sources, "Reads rows from a database connection",

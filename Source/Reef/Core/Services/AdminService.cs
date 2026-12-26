@@ -865,6 +865,7 @@ public class AdminService
             var old = new { CutoffDate = cutoffDate.ToString("O") };
             await conn.ExecuteAsync("DELETE FROM NodeRuns WHERE WorkflowExecutionId IN (SELECT Id FROM WorkflowExecutions WHERE StartedAt < @CutoffDate AND Status NOT IN ('Running', 'Waiting'))", old);
             var deletedCount = await conn.ExecuteAsync("DELETE FROM WorkflowExecutions WHERE StartedAt < @CutoffDate AND Status NOT IN ('Running', 'Waiting') AND Id NOT IN (SELECT WorkflowExecutionId FROM PendingEmailApprovals WHERE WorkflowExecutionId IS NOT NULL)", old);
+            await conn.ExecuteAsync(Workflows.Triggers.TriggerDeliveryStore.DeleteOrphansSql);
 
             Log.Information("Deleted {Count} execution log entries older than {Days} days", deletedCount, retentionDays);
             return deletedCount;
@@ -889,6 +890,7 @@ public class AdminService
             // First get the count
             var totalCount = await conn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM WorkflowExecutions WHERE Status <> 'Running'");
             await conn.ExecuteAsync("DELETE FROM NodeRuns WHERE WorkflowExecutionId IN (SELECT Id FROM WorkflowExecutions WHERE Status <> 'Running'); DELETE FROM PendingEmailApprovals WHERE WorkflowExecutionId IN (SELECT Id FROM WorkflowExecutions WHERE Status <> 'Running'); DELETE FROM WorkflowExecutions WHERE Status <> 'Running'");
+            await conn.ExecuteAsync(Workflows.Triggers.TriggerDeliveryStore.DeleteOrphansSql);
 
             Log.Warning("DANGER: Deleted ALL execution logs ({Count} entries)", totalCount);
             return totalCount;

@@ -373,6 +373,11 @@ public partial class Program
         services.AddScoped<Core.Workflows.Engine.NodeTester>();
         services.AddScoped<Core.Workflows.Engine.SyncPreviewer>();
         services.AddSingleton<Core.Workflows.Triggers.WebhookUploads>();
+        services.AddSingleton<Core.Workflows.Triggers.TriggerRequestReader>();
+        services.AddSingleton<Core.Workflows.Triggers.TriggerDeliveryStore>();
+        services.AddSingleton<Core.Workflows.Triggers.TriggerRejections>();
+        services.AddScoped<Core.Workflows.Triggers.TriggerDeliveryRunner>();
+        services.AddScoped<Core.Workflows.Triggers.WebhookReceiver>();
         services.AddSingleton<Core.Workflows.Triggers.WorkflowScheduler>();
         foreach (var executor in typeof(Core.Workflows.Engine.INodeExecutor).Assembly.GetTypes()
             .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(Core.Workflows.Engine.INodeExecutor).IsAssignableFrom(t)))
@@ -413,6 +418,7 @@ public partial class Program
 
         services.AddScoped<JobExecutorService>();
 
+        services.AddHostedService<Core.Workflows.Triggers.TriggerDeliveryWorker>();
         services.AddHostedService<HealthCheckService>();
         services.AddHostedService<DatabaseSizeMonitorService>();
         services.AddSingleton<JobScheduler>();
@@ -620,6 +626,7 @@ public partial class Program
         app.MapQueryTemplatesEndpoints();
         WorkflowsEndpoints.Map(app);
         WorkflowWebhooksEndpoints.Map(app);
+        WorkflowRequestsEndpoints.Map(app);
         WorkflowSyncStateEndpoints.Map(app);
         DashboardEndpoints.Map(app);
 

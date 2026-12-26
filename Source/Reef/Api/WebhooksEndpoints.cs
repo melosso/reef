@@ -311,7 +311,7 @@ public static class WebhooksEndpoints
             if (webhook?.JobId is null)
             {
                 var row = request?.Parameters is { Count: > 0 } p ? new List<Dictionary<string, object?>> { p.ToDictionary(x => x.Key, x => (object?)x.Value) } : [];
-                return await WorkflowWebhooksEndpoints.RunAsync(token, Reef.Core.Workflows.Models.WorkflowItems.FromRows(row), context.RequestServices, context.RequestAborted);
+                return await context.RequestServices.GetRequiredService<Reef.Core.Workflows.Triggers.WebhookReceiver>().ReceiveRowsAsync(token, Reef.Core.Workflows.Models.WorkflowItems.FromRows(row), context.RequestAborted);
             }
 
             // Check if webhook is active
