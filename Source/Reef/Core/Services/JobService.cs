@@ -33,13 +33,13 @@ public class JobService
         // Validate configuration
         if (_circuitBreakerThreshold < 1 || _circuitBreakerThreshold > 100)
         {
-            Log.Warning("Reef:Jobs:CircuitBreakerThreshold ({Value}) out of range (1-100), using default: 10", _circuitBreakerThreshold);
+            Log.Warning("JOBS_CIRCUIT_BREAKER_THRESHOLD ({Value}) out of range (1-100), using default: 10", _circuitBreakerThreshold);
             _circuitBreakerThreshold = 10;
         }
 
         if (_autoResumeCooldownHours < 1 || _autoResumeCooldownHours > 168)
         {
-            Log.Warning("Reef:Jobs:AutoResumeCooldownHours ({Value}) out of range (1-168 hours), using default: 1", _autoResumeCooldownHours);
+            Log.Warning("JOBS_AUTO_RESUME_COOLDOWN_HOURS ({Value}) out of range (1-168 hours), using default: 1", _autoResumeCooldownHours);
             _autoResumeCooldownHours = 1;
         }
 

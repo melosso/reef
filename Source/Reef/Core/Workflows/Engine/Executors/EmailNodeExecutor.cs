@@ -19,7 +19,8 @@ public class EmailNodeExecutor(DestinationService destinations, QueryTemplateSer
         if (template is not { Type: QueryTemplateType.ScribanTemplate })
             throw new NodeExecutionException("Email template not found or not a Scriban template");
 
-        var groupBy = NodeConfig.Text(config, "GroupByColumn");
+        // A column that no row has puts all rows in one group
+        var groupBy = NodeConfig.Text(config, "SendAs") == "All" ? "_ReefAll" : NodeConfig.Text(config, "GroupByColumn");
         var settings = new EmailExportConfig
         {
             Name = context.Workflow.Name,

@@ -17,8 +17,8 @@ public class MergeNodeExecutor : INodeExecutor
             return Task.FromResult(NodeResult.Main(new WorkflowItems { Columns = columns, Items = [.. first.Items, .. second.Items], Files = files }));
 
         var key = NodeConfig.Text(context.Config, "JoinColumn");
-        var lookup = second.Items.ToLookup(r => RowValues.Text(r.GetValueOrDefault(key)), StringComparer.OrdinalIgnoreCase);
-        var joined = first.Items.SelectMany(left => lookup[RowValues.Text(left.GetValueOrDefault(key))].Select(right =>
+        var lookup = second.Items.ToLookup(r => RowValues.Text(RowValues.Get(r, key)), StringComparer.OrdinalIgnoreCase);
+        var joined = first.Items.SelectMany(left => lookup[RowValues.Text(RowValues.Get(left, key))].Select(right =>
         {
             var row = new Dictionary<string, object?>(right);
             foreach (var (name, value) in left)

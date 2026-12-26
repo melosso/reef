@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <PackageReference Include="Baseport.Client" />
+    <PackageReference Include="Confluent.Kafka" />
     <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="MinVer" PrivateAssets="All" IncludeAssets="runtime;build;native;contentfiles;analyzers" />
     <PackageReference Include="AWSSDK.Extensions.NETCore.Setup" />
@@ -44,6 +45,7 @@
     <PackageReference Include="Otp.NET" />
     <PackageReference Include="QRCoder" />
     <PackageReference Include="QuestPDF" />
+    <PackageReference Include="RabbitMQ.Client" />
     <PackageReference Include="Scriban" />
     <PackageReference Include="Serilog" />
     <PackageReference Include="Serilog.AspNetCore" />

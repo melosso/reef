@@ -5,7 +5,7 @@ description: Use automatic HTTPS for selected Reef routes with a Caddyfile.
 
 # Caddy reverse proxy
 
-Apply the [shared Reef settings](/guide/reverse-proxy#configure-reef). Point your public hostname at the server and allow inbound traffic on ports 80 and 443 for [automatic HTTPS](https://caddyserver.com/docs/automatic-https).
+Apply the [shared Reef settings](/guide/reverse-proxy#configure-reef). Set the DNS record of the hostname to this server and open ports 80 and 443 for [automatic HTTPS](https://caddyserver.com/docs/automatic-https).
 
 ## Install Caddy
 
@@ -17,7 +17,7 @@ sudo apt install caddy
 
 ## Configure the site
 
-Use this block for a dedicated site. If Caddy already serves other domains, keep their blocks. Replace `reef.example.com` with your hostname.
+Add this block and replace the hostname.
 
 ```caddyfile [/etc/caddy/Caddyfile]
 reef.example.com {
@@ -31,7 +31,7 @@ reef.example.com {
 }
 ```
 
-Caddy's [reverse proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#defaults) supplies the three forwarded headers by default. Keep the path intact so Reef receives the full API or webhook URL.
+Caddy sets the three forwarded headers by default.
 
 ## Validate and verify
 
@@ -39,4 +39,4 @@ Caddy's [reverse proxy](https://caddyserver.com/docs/caddyfile/directives/revers
 sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
 ```
 
-Run the [route checks](/guide/reverse-proxy#verify-the-routes). If HTTPS fails, check `sudo journalctl -u caddy`. Confirm that DNS points to this host and that another web server has not claimed ports 80 or 443.
+Run the [route checks](/guide/reverse-proxy#verify-the-routes). If HTTPS fails, read `sudo journalctl -u caddy` and check the DNS record and ports 80 and 443.

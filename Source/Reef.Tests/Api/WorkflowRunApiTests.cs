@@ -786,7 +786,7 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         api.Handle = (_, response) =>
         {
             if (++calls == 1)
-                response.StatusCode = 503;
+                response.StatusCode = 429;
             else
                 Thread.Sleep(200);
             return "ok";

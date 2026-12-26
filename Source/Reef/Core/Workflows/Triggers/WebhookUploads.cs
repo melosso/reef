@@ -19,8 +19,7 @@ public sealed class WebhookUploads
         && !name.Contains("json", StringComparison.OrdinalIgnoreCase)
         && !JsonLabels.Contains(name, StringComparer.OrdinalIgnoreCase);
 
-    public static string CreateFolder() =>
-        Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), TempPaths.WorkflowRoot, $"upload-{Guid.NewGuid():N}")).FullName;
+    public static string NewFolder() => Path.Combine(Path.GetTempPath(), TempPaths.WorkflowRoot, $"upload-{Guid.NewGuid():N}");
 
     public static void LimitBody(HttpRequest request)
     {

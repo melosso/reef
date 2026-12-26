@@ -22,7 +22,7 @@
   import { statusKind, statusLabel } from '../lib/status';
   import { listWorkflows, runWorkflow, setWorkflowActive, triggerHint } from '../lib/workflows';
 
-  const TRIGGERS: Record<string, string> = { manual: 'Manual', schedule: 'Schedule', webhook: 'Webhook' };
+  const TRIGGERS: Record<string, string> = { manual: 'Manual', schedule: 'Schedule', webhook: 'Webhook', queue: 'Message queue' };
 
   let workflows = $state<Workflow[]>(peek('/api/workflows') ?? []);
   const lastRuns = $derived(runs.latest);
@@ -165,9 +165,7 @@
             <th class="sel" scope="col">Select</th>
             <th aria-sort={sort.aria('name')}><SortButton {sort} key="name" label="Name" /></th><th aria-sort={sort.aria('triggers')}>
               <SortButton {sort} key="triggers" label="Triggers" />
-            </th><th
-              aria-sort={sort.aria('run')}
-            >
+            </th><th aria-sort={sort.aria('run')}>
               <SortButton {sort} key="run" label="Last run" />
             </th><th class="secondary" aria-sort={sort.aria('updated')}><SortButton {sort} key="updated" label="Updated" /></th><th
               aria-sort={sort.aria('status')}

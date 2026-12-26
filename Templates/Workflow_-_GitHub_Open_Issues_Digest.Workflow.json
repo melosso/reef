@@ -42,7 +42,7 @@
         "RecipientsFrom": "Fixed",
         "Recipients": "you@example.com",
         "Subject": "Your weekly GitHub overview: open issues & PRs",
-        "GroupByColumn": "state"
+        "SendAs": "All"
       }
     }
   ],

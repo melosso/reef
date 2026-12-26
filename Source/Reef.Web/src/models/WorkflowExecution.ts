@@ -5,6 +5,7 @@ export interface WorkflowExecution {
   workflowId: string;
   workflowVersion: number;
   triggerNodeId: string;
+  hasRequest?: boolean;
   status: string;
   startedAt: string;
   completedAt?: string | null;

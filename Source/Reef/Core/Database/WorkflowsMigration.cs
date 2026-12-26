@@ -80,6 +80,15 @@ public class WorkflowsMigration(string connectionString)
         var nodeRunColumns = (await conn.QueryAsync("PRAGMA table_info(NodeRuns)")).Select(r => (string)r.name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (!nodeRunColumns.Contains("Iteration"))
             await conn.ExecuteAsync("ALTER TABLE NodeRuns ADD COLUMN Iteration INTEGER NOT NULL DEFAULT 0");
+        var runColumns = (await conn.QueryAsync("PRAGMA table_info(WorkflowExecutions)")).Select(r => (string)r.name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Lists read the json and never the payload
+        foreach (var column in new[] { "TriggerJson", "TriggerPayload" }.Where(c => !runColumns.Contains(c)))
+            await conn.ExecuteAsync($"ALTER TABLE WorkflowExecutions ADD COLUMN {column} TEXT NULL");
+        await conn.ExecuteAsync("""
+            CREATE INDEX IF NOT EXISTS IX_WorkflowExecutions_Trigger ON WorkflowExecutions (json_extract(TriggerJson, '$.status'), WorkflowId, TriggerNodeId,
+                json_extract(TriggerJson, '$.orderKey'), json_extract(TriggerJson, '$.deliveryId')) WHERE TriggerJson IS NOT NULL;
+            CREATE INDEX IF NOT EXISTS IX_WorkflowExecutions_TriggerKey ON WorkflowExecutions (WorkflowId, TriggerNodeId, json_extract(TriggerJson, '$.deliveryKey')) WHERE TriggerJson IS NOT NULL;
+            """);
         if (!nodeRunColumns.Contains("InputSampleJson"))
             await conn.ExecuteAsync("ALTER TABLE NodeRuns ADD COLUMN InputSampleJson TEXT NULL");
         var deltaColumns = (await conn.QueryAsync("PRAGMA table_info(DeltaSyncState)")).Select(r => (string)r.name).ToHashSet(StringComparer.OrdinalIgnoreCase);

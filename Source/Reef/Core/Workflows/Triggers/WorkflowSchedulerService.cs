@@ -2,23 +2,40 @@ using Serilog;
 
 namespace Reef.Core.Workflows.Triggers;
 
-public class WorkflowSchedulerService(IServiceScopeFactory scopes, IConfiguration configuration) : BackgroundService
+public class WorkflowSchedulerService(WorkflowScheduler scheduler, IConfiguration configuration) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var seconds = Math.Clamp(configuration.GetValue("Reef:Scheduler:CheckIntervalSeconds", 60), 10, 3600);
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(seconds));
-        while (await timer.WaitForNextTickAsync(stoppingToken))
+        var checks = new List<Task>();
+        try
         {
-            try
+            // Checks run without awaiting earlier checks
+            while (await timer.WaitForNextTickAsync(stoppingToken))
             {
-                using var scope = scopes.CreateScope();
-                await scope.ServiceProvider.GetRequiredService<WorkflowScheduler>().RunDueAsync(DateTime.UtcNow, stoppingToken);
+                checks.RemoveAll(c => c.IsCompleted);
+                checks.Add(CheckAsync(stoppingToken));
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                Log.Error(ex, "Workflow scheduler failed");
-            }
+        }
+        finally
+        {
+            await Task.WhenAll(checks);
+        }
+    }
+
+    private async Task CheckAsync(CancellationToken ct)
+    {
+        try
+        {
+            await scheduler.RunDueAsync(DateTime.UtcNow, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Workflow scheduler failed");
         }
     }
 }

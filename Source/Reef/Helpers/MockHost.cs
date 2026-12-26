@@ -1,6 +1,6 @@
 namespace Reef.Helpers;
 
-// Local stand-in for the shop API, the checkout API, the HubSpot contacts API and the Kafka REST Proxy the demo workflows call
+// Local stand-in for the shop API, the CRM, the checkout API, the HubSpot contacts API and the Kafka REST Proxy the demo workflows call
 public static class MockHost
 {
     public static readonly int Port = int.TryParse(Environment.GetEnvironmentVariable("REEF_MOCK_PORT"), out var port) ? port : 8086;
@@ -17,16 +17,18 @@ public static class MockHost
         var app = builder.Build();
         var calls = 0;
         var keys = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
-        app.MapPost("/wp-json/wc/v3/orders/{id:int}/notes", (HttpRequest request) =>
+        app.MapPost("/wp-json/wc/v3/orders/{id:int}/notes", ReceiveOnce);
+        app.MapPut("/crm/orders/{id}", ReceiveOnce);
+        IResult ReceiveOnce(HttpRequest request)
         {
             if (fails?.Invoke(Interlocked.Increment(ref calls)) == true)
                 return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
             // A repeated idempotency key answers as before without a second note
             if (request.Headers["Idempotency-Key"].ToString() is { Length: > 0 } key && !keys.TryAdd(key, true))
-                return Results.Json(new { id = 1 });
+                return Results.Json(new { id = request.RouteValues["id"] });
             received?.Invoke(request.Path);
-            return Results.Json(new { id = 1 });
-        });
+            return Results.Json(new { id = request.RouteValues["id"] });
+        }
         app.MapPost("/v3/clusters/{cluster}/topics/{topic}/records", (string topic, System.Text.Json.Nodes.JsonObject message) =>
         {
             if (fails?.Invoke(Interlocked.Increment(ref calls)) == true)

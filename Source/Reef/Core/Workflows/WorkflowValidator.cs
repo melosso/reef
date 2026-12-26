@@ -3,6 +3,7 @@ using NCrontab;
 using Reef.Core.Workflows.Catalogs;
 using Reef.Core.Workflows.Engine.Executors;
 using Reef.Core.Workflows.Models;
+using Reef.Core.Workflows.Triggers;
 using Reef.Core.Nodes;
 using Reef.Core.Nodes.Models;
 
@@ -39,9 +40,23 @@ public static class WorkflowValidator
             RunSettings.Validate(node.Config ?? new JsonObject(), node.Id, node.Name ?? definition.Label, errors);
             if (node.Type == "schedule")
                 ValidateSchedule(node, errors);
+            if (node.Type == WorkflowNodeCatalog.Webhook && WebhookSettings.MaxPerHour(node.Config ?? new JsonObject()) is < 1 or > 100_000)
+                errors.Add(new($"{node.Name ?? definition.Label}: Calls allowed per hour must be between 1 and 100000", node.Id, WorkflowNodeCatalog.MaxPerHour));
+            if (node.Type == WorkflowNodeCatalog.QueueTrigger)
+            {
+                if (QueueSettings.Tries(node.Config ?? new JsonObject()) is < 1 or > QueueSettings.MaxTries)
+                    errors.Add(new($"{node.Name ?? definition.Label}: Times to try must be between 1 and {QueueSettings.MaxTries}", node.Id, WorkflowNodeCatalog.Tries));
+                if (QueueSettings.RetrySeconds(node.Config ?? new JsonObject()) is < 1 or > QueueSettings.MaxRetrySeconds)
+                    errors.Add(new($"{node.Name ?? definition.Label}: Seconds between tries must be between 1 and {QueueSettings.MaxRetrySeconds}", node.Id, WorkflowNodeCatalog.RetrySeconds));
+            }
             if (node.Type == "wait" && WaitNodeExecutor.Duration(node.Config ?? new JsonObject()) is null)
                 errors.Add(new($"{node.Name ?? definition.Label}: Wait must be above 0 and at most 1 hour", node.Id, "Amount"));
         }
+
+        // The canvas draws notes and steps from one list
+        var ids = document.Nodes.Select(n => n.Id).ToHashSet();
+        foreach (var note in document.Notes.Where(n => string.IsNullOrWhiteSpace(n.Id) || !ids.Add(n.Id)))
+            errors.Add(new($"Note id '{note.Id}' must be unique and not empty"));
 
         if (!nodes.Values.Any(n => n.Definition.Group == WorkflowNodeGroups.Triggers))
             errors.Add(new("Add a trigger node to start the workflow"));

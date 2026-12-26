@@ -63,12 +63,22 @@
   {/if}
 {:else if main && node === 'email'}
   <p>{activity?.kind === 'sent' ? `Sent ${count(activity.count, 'email')}` : 'Email step completed'}</p>
+{:else if main && node === 'publish'}
+  <p>{activity?.kind === 'sent' ? `Sent ${count(activity.count, 'message')}` : 'Messages sent'}</p>
 {:else if main && node === 'write'}
   <p>{activity?.kind === 'written' ? `Wrote ${count(activity.count, 'row')}` : 'Write completed'}</p>
 {:else if main && node === 'command'}
   <p>{activity?.kind === 'affected' ? `${count(activity.count, 'row')} affected` : 'Command completed'}</p>
-{:else if main && !main.total && !main.files.length && ['manual', 'schedule', 'webhook'].includes(node)}
-  <p>{node === 'manual' ? 'Started manually' : node === 'schedule' ? 'Started on schedule' : 'Webhook received'}</p>
+{:else if main && !main.total && !main.files.length && ['manual', 'schedule', 'webhook', 'queue'].includes(node)}
+  <p>
+    {node === 'manual'
+      ? 'Started manually'
+      : node === 'schedule'
+        ? 'Started on schedule'
+        : node === 'queue'
+          ? 'Message received'
+          : 'Webhook received'}
+  </p>
 {:else}
   <ItemsTable
     {outputs}

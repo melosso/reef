@@ -51,10 +51,13 @@ A workflow is a graph. A trigger starts it, steps pass rows and files along the 
 | To do this | Use | Know this |
 |---|---|---|
 | Start by hand, on a schedule or from a request | `manual`, `schedule`, `webhook` | A workflow can have several. The user creates the webhook URL on the canvas |
+| Start for each RabbitMQ or Kafka message | `queue` | The connection must be RabbitMQ or Kafka and the queue must exist. A message can arrive twice, so prefer `Upsert` |
 | Read a database | `query` | Put filters and joins in the SQL |
 | Call an API or pick up files | `fetch` | JSON becomes rows. Files need `parse` after it. Set `Pagination.Type` when the API returns pages |
 | Read CSV, JSON, XML or YAML files | `parse` | |
 | Rename, convert or pick columns | `mapping` | `sourceColumn` reads nested values: `customer.email` |
+| Add or calculate a column | `set` | `{{ json.price * json.quantity }}` stays a number. The other columns stay unless `KeepOtherColumns` is false |
+| Put rows in order | `sort` | The first column in `Columns` counts first |
 | Turn a list inside a row into rows | `splitout` | An order with `lines` becomes one row per line |
 | Pass only new or changed rows | `deltasync` | Remembers rows after a run that succeeds |
 | Make one file per value | `split` | Groups rows for the next file step. It does not create rows |
@@ -66,8 +69,9 @@ A workflow is a graph. A trigger starts it, steps pass rows and files along the 
 | Ask a person first | `approval` | Ports `approved` and `rejected`. The run waits in the Inbox |
 | Write to a table | `write` | `Upsert` needs `KeyColumns` and is safe to run twice |
 | Upload a file | `destination` | |
-| Send mail | `email` | Needs an email destination and a template |
-| Update a status or call a procedure | `command` | Rows pass through unchanged |
+| Send rows to RabbitMQ or Kafka | `publish` | One JSON message per row, or `Send` `List` for one message |
+| Send mail | `email` | Needs an email destination and a template. `SendAs` `All` puts all rows in one email |
+| Update a status or call a procedure | `command` | Rows pass through unchanged. A script with `ReturnRows` prints a JSON list that becomes the rows |
 
 ## Expressions
 

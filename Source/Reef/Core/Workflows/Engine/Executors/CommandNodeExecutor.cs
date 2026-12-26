@@ -37,8 +37,8 @@ public class CommandNodeExecutor(ConnectionService connections, QueryExecutor qu
 
         if (config.Type == "Script")
         {
-            var error = await RunScriptAsync(config, processing, ct);
-            return error is null ? NodeResult.Main(input) : throw new NodeExecutionException(error);
+            var output = await RunScriptAsync(config, processing, ct);
+            return NodeResult.Main(NodeConfig.Flag(settings, "ReturnRows") ? Rows(output) : input);
         }
 
         var affected = await RunCommandAsync(context, config, processing);
@@ -58,10 +58,10 @@ public class CommandNodeExecutor(ConnectionService connections, QueryExecutor qu
         return success ? affected : throw new NodeExecutionException(error ?? "Command failed");
     }
 
-    private async Task<string?> RunScriptAsync(ProcessingConfig config, ProcessingContext processing, CancellationToken ct)
+    private async Task<string> RunScriptAsync(ProcessingConfig config, ProcessingContext processing, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(config.Interpreter) || string.IsNullOrWhiteSpace(config.ScriptPathOrInline))
-            return "Script needs an interpreter and a script";
+            throw new NodeExecutionException("Script needs an interpreter and a script");
         var result = await scripts.RunAsync(new ScriptExecutionRequest
         {
             Interpreter = config.Interpreter,
@@ -71,6 +71,21 @@ public class CommandNodeExecutor(ConnectionService connections, QueryExecutor qu
             TimeoutSeconds = config.Timeout,
             EnvAllowlist = config.EnvAllowlist
         }, ct);
-        return result.Success ? null : result.ErrorMessage ?? $"Script exited with code {result.ExitCode}";
+        return result.Success ? result.Stdout : throw new NodeExecutionException(result.ErrorMessage ?? $"Script exited with code {result.ExitCode}");
+    }
+
+    private static WorkflowItems Rows(string output)
+    {
+        if (string.IsNullOrWhiteSpace(output))
+            return new();
+        try
+        {
+            using var document = JsonDocument.Parse(output);
+            return JsonItems.From(document.RootElement);
+        }
+        catch (JsonException ex)
+        {
+            throw new NodeExecutionException($"The script did not print valid JSON. Check line {ex.LineNumber + 1} of its output");
+        }
     }
 }

@@ -12,11 +12,15 @@ public static class TestWorkflows
         new() { ["from"] = from, ["fromPort"] = fromPort, ["to"] = to, ["toPort"] = toPort };
 
     // Chains steps after a manual trigger
-    public static async Task<string> CreateChainAsync(HttpClient client, params JsonObject[] steps)
+    public static Task<string> CreateChainAsync(HttpClient client, params JsonObject[] steps) => CreateChainAsync(client, Node("start", "manual"), false, steps);
+
+    public static Task<string> CreateHookAsync(HttpClient client, JsonObject? config, params JsonObject[] steps) => CreateChainAsync(client, Node("hook", "webhook", config), true, steps);
+
+    public static async Task<string> CreateChainAsync(HttpClient client, JsonObject trigger, bool active, JsonObject[] steps)
     {
-        var nodes = new JsonArray(Node("start", "manual"));
+        var nodes = new JsonArray(trigger);
         var edges = new JsonArray();
-        var previous = "start";
+        var previous = trigger["id"]!.GetValue<string>();
         foreach (var step in steps)
         {
             nodes.Add(step);
@@ -24,7 +28,7 @@ public static class TestWorkflows
             edges.Add(Edge(previous, id));
             previous = id;
         }
-        var created = await client.PostAsJsonAsync("/api/workflows", new JsonObject { ["name"] = $"Test {Guid.NewGuid():N}", ["nodes"] = nodes, ["edges"] = edges }, TestContext.Current.CancellationToken);
+        var created = await client.PostAsJsonAsync("/api/workflows", new JsonObject { ["name"] = $"Test {Guid.NewGuid():N}", ["active"] = active, ["nodes"] = nodes, ["edges"] = edges }, TestContext.Current.CancellationToken);
         created.EnsureSuccessStatusCode();
         return (await created.Content.ReadFromJsonAsync<JsonObject>(TestContext.Current.CancellationToken))!["id"]!.GetValue<string>();
     }

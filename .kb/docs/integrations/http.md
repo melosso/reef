@@ -5,36 +5,27 @@ description: Fetch JSON, extract nested lists and read multiple pages from an ex
 
 # HTTP APIs
 
-Use **Fetch** to call another service. To let a service call Reef, use a [webhook](/workflows/triggers).
+**Fetch** calls another service. To receive requests, use a [webhook](/workflows/triggers#receive-a-webhook).
 
 ::: info Connecting an external API?
 
 1. Add **Fetch** and choose **HTTP API** under **From**.
 2. Paste the endpoint into **URL** and select the request **Method**.
-3. Choose **Authentication**, then save and run. Check **Output** before adding more steps.
+3. Choose **Authentication**. The host of a saved secret must match the host of the URL.
+4. Save and run. A JSON list becomes rows.
 :::
-
-## Inspect a response
-
-1. Connect **Manual** to **Fetch**. Set **From** to **HTTP API** and **Method** to **GET**.
-2. Enter `https://jsonplaceholder.typicode.com/todos` as the **URL**. This sample needs no credentials.
-3. Save and run. Open **Output**. With **Response** set to **Autodetect**, a JSON array becomes rows.
-
-For a private endpoint, select the appropriate **Authentication** method. If you choose a saved secret, its host must match the request host.
 
 ## Extract a nested list
 
-Suppose your endpoint returns one object with an array inside it.
+A response can contain a list inside an object:
 
 ```json
 {"data":{"items":[{"id":7},{"id":8}]}}
 ```
 
-Add **Split out** after **Fetch**. Set **Field to split out** to `data.items`. Run again and check for two rows. Use **Include** to keep any parent fields you need.
+Add **Split out** after **Fetch**. Set **Field to split out** to `data.items`. The result is two rows. **Include** keeps fields of the parent.
 
 ## Read more than one page
-
-Match **Pagination** to the service's response and request parameters.
 
 | Service convention | Pagination | Fields |
 |---|---|---|
@@ -43,4 +34,4 @@ Match **Pagination** to the service's response and request parameters.
 | Response contains a token | Cursor | Set **Cursor at path** to the response field, such as `meta.next_cursor`, and **Cursor parameter** to the request parameter. |
 | Response contains a URL | Next page URL | Set **Next URL at path** to a field such as `links.next`. Leave it empty for the HTTP `Link` header. |
 
-Start with **Max pages** set to 2. Check that the second page adds different IDs. Raise the limit before using the result as a complete dataset.
+Fetch stops at **Max pages**. Test with 2 pages, then raise the limit.

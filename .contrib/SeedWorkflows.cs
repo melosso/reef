@@ -3,6 +3,7 @@
 #:property TargetFramework=net11.0
 #:property PublishAot=false
 #:include ErpDemo.cs
+#:include ErpSync.cs
 #:include Stress.cs
 #:include OrderEmails.cs
 #:include AccountEmails.cs
@@ -147,7 +148,7 @@ async Task SeedAsync()
         }
         File.Move(staging, database, overwrite: true);
         done = true;
-        Console.WriteLine($"Seeded 16 workflows in {database}");
+        Console.WriteLine($"Seeded 20 workflows in {database}");
         Console.WriteLine($"XML exports and captured mail are in {exports}");
     }
     finally
@@ -377,7 +378,7 @@ static async Task<bool> SetupAsync(IServiceProvider services, string cs, string 
             Add("mail", "email", "Capture email", new
             {
                 DestinationId = mail.Id, TemplateId = templateIds[template], RecipientsFrom = "Fixed", Recipients = "inbox@example.com",
-                Subject = digest ? "Weekly GitHub digest" : "", SubjectColumn = digest ? "" : "subject", GroupByColumn = digest ? "state" : "", RunPerRow = attachment != null,
+                Subject = digest ? "Weekly GitHub digest" : "", SubjectColumn = digest ? "" : "subject", SendAs = digest ? "All" : "Rows", RunPerRow = attachment != null,
                 EmailAttachmentConfig = attachment is null ? null : new
                 {
                     Enabled = true, Mode = "DirectPath", MissingFileStrategy = "Fail",

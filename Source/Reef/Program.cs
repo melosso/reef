@@ -373,7 +373,16 @@ public partial class Program
         services.AddScoped<Core.Workflows.Engine.NodeTester>();
         services.AddScoped<Core.Workflows.Engine.SyncPreviewer>();
         services.AddSingleton<Core.Workflows.Triggers.WebhookUploads>();
-        services.AddScoped<Core.Workflows.Triggers.WorkflowScheduler>();
+        services.AddSingleton<Core.Messaging.Contracts.IMessageBroker, Core.Messaging.RabbitMqBroker>();
+        services.AddSingleton<Core.Messaging.Contracts.IMessageBroker, Core.Messaging.KafkaBroker>();
+        services.AddSingleton<Core.Messaging.MessageBrokers>();
+        services.AddSingleton<Core.Workflows.Triggers.QueueListenerService>();
+        services.AddSingleton<Core.Workflows.Triggers.TriggerRequestReader>();
+        services.AddSingleton<Core.Workflows.Triggers.TriggerDeliveryStore>();
+        services.AddSingleton<Core.Workflows.Triggers.TriggerRejections>();
+        services.AddScoped<Core.Workflows.Triggers.TriggerDeliveryRunner>();
+        services.AddScoped<Core.Workflows.Triggers.WebhookReceiver>();
+        services.AddSingleton<Core.Workflows.Triggers.WorkflowScheduler>();
         foreach (var executor in typeof(Core.Workflows.Engine.INodeExecutor).Assembly.GetTypes()
             .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(Core.Workflows.Engine.INodeExecutor).IsAssignableFrom(t)))
             services.AddScoped(typeof(Core.Workflows.Engine.INodeExecutor), executor);
@@ -411,14 +420,17 @@ public partial class Program
         services.AddScoped(sp =>
             new JobService(sp.GetRequiredService<DatabaseConfig>(), sp.GetRequiredService<IConfiguration>()));
 
+        services.AddSingleton<DatabaseMaintenance>();
         services.AddScoped<JobExecutorService>();
 
+        services.AddHostedService<Core.Workflows.Triggers.TriggerDeliveryWorker>();
         services.AddHostedService<HealthCheckService>();
         services.AddHostedService<DatabaseSizeMonitorService>();
         services.AddSingleton<JobScheduler>();
         if (configuration.GetValue("Reef:Scheduler:Enabled", true))
         {
             services.AddHostedService<Core.Workflows.Triggers.WorkflowSchedulerService>();
+            services.AddHostedService(sp => sp.GetRequiredService<Core.Workflows.Triggers.QueueListenerService>());
             services.AddHostedService(sp => sp.GetRequiredService<JobScheduler>());
         }
 
@@ -620,6 +632,7 @@ public partial class Program
         app.MapQueryTemplatesEndpoints();
         WorkflowsEndpoints.Map(app);
         WorkflowWebhooksEndpoints.Map(app);
+        WorkflowRequestsEndpoints.Map(app);
         WorkflowSyncStateEndpoints.Map(app);
         DashboardEndpoints.Map(app);
 

@@ -5,7 +5,7 @@ description: Build, run and troubleshoot workflows that connect databases, files
 
 # Reef documentation
 
-Reef connects databases, files and APIs on a workflow canvas. Start with a public task list and turn it into a CSV file. You can try the whole workflow without database credentials.
+Reef connects databases, files and APIs on a workflow canvas.
 
 ::: tip Want to try Reef locally?
 
@@ -13,9 +13,9 @@ Reef connects databases, files and APIs on a workflow canvas. Start with a publi
 docker run --rm --name reef-demo -p 127.0.0.1:8085:8085 -e DATABASE_PATH=/app/data/Reef.db -e ENCRYPTION_KEY="$(openssl rand -hex 32)" ghcr.io/melosso/reef:latest
 ```
 
-Run in a Linux, macOS or WSL shell with Docker and OpenSSL. In a second terminal, run `docker exec reef-demo cat /app/data/Reef.db.bootstrap` to read the credentials. Sign in at `http://localhost:8085`.
+Requires Docker and OpenSSL. Read the credentials with `docker exec reef-demo cat /app/data/Reef.db.bootstrap` and sign in at `http://localhost:8085`.
 
-Stopping the demo removes its data. For persistent storage, use the [Docker Compose setup](/guide/install/docker).
+Stopping the demo removes its data. [Docker Compose](/guide/install/docker) keeps it.
 :::
 
 ## Get started
@@ -26,7 +26,7 @@ Stopping the demo removes its data. For persistent storage, use the [Docker Comp
 - [Build your first workflow](/guide/getting-started)
   Fetch 200 tasks, inspect the rows and save a CSV.
 - [How Reef works](/guide/how-it-works)
-  Learn what connects a trigger, a step and a destination.
+  Triggers, steps, connections and destinations.
 - [Build workflows](/workflows)
   Choose a schedule, map fields and route rows.
 :::
@@ -41,9 +41,9 @@ Stopping the demo removes its data. For persistent storage, use the [Docker Comp
 - [Use the Reef API](/api/workflows)
   Start a workflow from another app.
 - [Troubleshoot a run](/workflows/executions)
-  Trace missing rows and check deliveries before retrying.
+  Find missing rows and failed steps.
 :::
 
 ## Host Reef
 
-Review [configuration and backups](/guide/configuration), set up a [reverse proxy](/guide/reverse-proxy) or check [migration support](/guide/migrations) before upgrading.
+[Configuration and backups](/guide/configuration), [reverse proxies](/guide/reverse-proxy) and [migrations](/guide/migrations).

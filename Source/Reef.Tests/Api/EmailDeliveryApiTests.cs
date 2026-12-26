@@ -29,6 +29,18 @@ public class EmailDeliveryApiTests(ReefApiFactory factory)
         smtp.Recipients.Should().BeEquivalentTo("user1@example.com", "user2@example.com", "user3@example.com");
     }
 
+    [Fact(DisplayName = "One email with all rows goes to the recipient of the first row")]
+    public async Task AllRowsShareOneEmail()
+    {
+        await using var smtp = new FakeSmtpServer();
+        var admin = await factory.CreateAdminClientAsync();
+        var profileId = await EmailProfiles.CreateAsync(admin, factory.DataFolder, Smtp(smtp.Port), EmailProfiles.Rows(3), new() { ["SendAs"] = "All" }, "<p>{{ for row in rows }}{{ row.Email }} {{ end }}</p>");
+
+        (await EmailProfiles.RunAsync(admin, profileId))["status"]!.GetValue<string>().Should().Be("Success");
+        smtp.Recipients.Should().Equal("user1@example.com");
+        smtp.Messages.Should().ContainSingle().Which.Should().Contain("user1@example.com user2@example.com user3@example.com");
+    }
+
     [Fact]
     public async Task SilentServerFailsWithinTheDestinationTimeout()
     {

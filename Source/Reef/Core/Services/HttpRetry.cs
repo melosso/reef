@@ -9,7 +9,7 @@ public static class HttpRetry
 {
     private static readonly TimeSpan MaxWait = TimeSpan.FromSeconds(60);
 
-    public static ResiliencePipeline<HttpResponseMessage> Pipeline(TimeSpan timeout) => new ResiliencePipelineBuilder<HttpResponseMessage>()
+    public static ResiliencePipeline<HttpResponseMessage> Pipeline(TimeSpan timeout, bool repeatable = true) => new ResiliencePipelineBuilder<HttpResponseMessage>()
         .AddRetry(new HttpRetryStrategyOptions
         {
             MaxRetryAttempts = 3,
@@ -19,11 +19,14 @@ public static class HttpRetry
             MaxDelay = MaxWait,
             ShouldHandle = args => ValueTask.FromResult(RateLimited(args.Outcome.Result) is { } wait
                 ? wait <= MaxWait
-                : HttpClientResiliencePredicates.IsTransient(args.Outcome)),
+                : repeatable ? HttpClientResiliencePredicates.IsTransient(args.Outcome) : NeverSent(args.Outcome.Exception)),
             DelayGenerator = args => ValueTask.FromResult(RateLimited(args.Outcome.Result))
         })
         .AddTimeout(timeout)
         .Build();
+
+    private static bool NeverSent(Exception? error) =>
+        error is HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError };
 
     // Explains a rate limited response, empty for other failures
     public static string Hint(HttpResponseMessage response) => RateLimited(response) is { } wait

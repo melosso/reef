@@ -58,6 +58,12 @@ public static partial class WorkflowExpressions
         return (bound, parameters);
     }
 
+    // A lone expression keeps its type, mixed text becomes text
+    public static object? Value(string text, string label, ExpressionScope scope) =>
+        !text.Contains("{{") ? text
+        : Block().Match(text.Trim()) is { Success: true } match && match.Length == text.Trim().Length ? Run(Template.Parse(match.Groups[1].Value, lexerOptions: ScriptOnly), label, scope, (t, c) => t.Evaluate(c))
+        : Run(Template.Parse(text), label, scope, (t, c) => t.Render(c));
+
     // Null binds as sql null
     private static string? Text(object? value) => value is null ? null : RowValues.Text(value);
 

@@ -1,7 +1,6 @@
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
-using Reef.Api;
 using Reef.Core.Models;
 using Reef.Core.Services;
 using Reef.Core.Workflows;
@@ -35,7 +34,7 @@ public sealed class ErpDemo(IServiceProvider services, string erpConnection, str
             );
             CREATE TABLE orders (
               order_id TEXT PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES customers,
-              delivery_date TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'Ready', despatched_at TEXT
+              delivery_date TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'Ready', despatched_at TEXT, line_count INTEGER
             );
             CREATE TABLE order_lines (
               order_id TEXT NOT NULL REFERENCES orders, line_no INTEGER NOT NULL, item_id TEXT NOT NULL REFERENCES items,
@@ -52,6 +51,15 @@ public sealed class ErpDemo(IServiceProvider services, string erpConnection, str
             );
             CREATE TABLE account_events (
               event_id TEXT PRIMARY KEY, topic TEXT NOT NULL, short_id TEXT NOT NULL
+            );
+            CREATE TABLE stock_receipts (
+              receipt_id TEXT PRIMARY KEY, item_id TEXT NOT NULL REFERENCES items, quantity INTEGER NOT NULL CHECK (quantity > 0)
+            );
+            CREATE TRIGGER book_receipt AFTER INSERT ON stock_receipts BEGIN
+              UPDATE stock SET on_hand = on_hand + NEW.quantity WHERE item_id = NEW.item_id;
+            END;
+            CREATE TABLE crm_sync (
+              order_id TEXT PRIMARY KEY, sent_at TEXT, tries INTEGER NOT NULL DEFAULT 0, error TEXT
             );
             INSERT INTO customers VALUES
               ('C-100', 'Global Innovations B.V.', 'NL987654321', 'Port Road 1', 'Rotterdam', '3011 AA', 'NL'),
@@ -86,6 +94,7 @@ public sealed class ErpDemo(IServiceProvider services, string erpConnection, str
         await DespatchAsync(files, despatchTemplate);
         await PurchaseAsync(mail);
         await InvoiceAsync();
+        await new ErpSync(services, erpConnection, exports, userId, _erp, mail).SeedAsync();
         return _erp;
     }
 
@@ -121,7 +130,7 @@ public sealed class ErpDemo(IServiceProvider services, string erpConnection, str
         var id = (await _workflows.SaveAsync(null, workflow, userId)).Id!.Value;
         var token = WebhookService.GenerateWebhookToken();
         await _workflows.SetWebhookTokenHashAsync(id, "received", WebhookService.ComputeTokenHash(token), default);
-        await WorkflowWebhooksEndpoints.RunAsync(token, new WorkflowItems(), services, default);
+        await services.GetRequiredService<WorkflowEngine>().RunAsync(id, "received");
 
         var run = await LastRunAsync(id);
         var warning = run.Nodes.SingleOrDefault(n => n.NodeId == "lines")?.ErrorMessage;
@@ -287,7 +296,7 @@ public sealed class ErpDemo(IServiceProvider services, string erpConnection, str
         }
     }
 
-    private static void Step(WorkflowDocument workflow, string id, string type, string name, double x, double y, object config, string? from = null, string port = "main")
+    public static void Step(WorkflowDocument workflow, string id, string type, string name, double x, double y, object config, string? from = null, string port = "main")
     {
         workflow.Nodes.Add(new WorkflowNode { Id = id, Type = type, Name = name, X = x, Y = y, Config = JsonSerializer.SerializeToNode(config)!.AsObject() });
         if (from != null)
@@ -306,7 +315,7 @@ public sealed class ErpDemo(IServiceProvider services, string erpConnection, str
         return await db.ExecuteScalarAsync<int>($"SELECT COUNT(*) FROM {rows}");
     }
 
-    private static void Expect(bool ok, string name, string? problem)
+    public static void Expect(bool ok, string name, string? problem)
     {
         if (!ok)
             throw new InvalidOperationException($"{name} is wrong. {problem}");

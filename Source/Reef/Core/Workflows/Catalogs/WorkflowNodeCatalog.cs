@@ -14,6 +14,32 @@ public static class WorkflowNodeCatalog
     public const string SmartSync = "deltasync";
     public const string Webhook = "webhook";
     public const string TokenHash = "TokenHash";
+    public const string MaxPerHour = "MaxPerHour";
+    public const int DefaultMaxPerHour = 100;
+    public const string Input = "Input";
+    public const string WholeRequest = "Request";
+    public const string KeepRequest = "KeepRequest";
+    public const string Respond = "Respond";
+    public const string Immediately = "Immediately";
+    public const string KeyHeader = "KeyHeader";
+    public const string DefaultKeyHeader = "Idempotency-Key";
+    public const string RequiredFields = "RequiredFields";
+    public const string RedactFields = "RedactFields";
+    public const string Signature = "Signature";
+    public const string SignatureSecret = "SignatureSecret";
+    public const string SignatureHeader = "SignatureHeader";
+    public const string DefaultSignatureHeader = "X-Signature";
+    public const string TimestampHeader = "TimestampHeader";
+    public const string QueueTrigger = "queue";
+    public const string Queue = "Queue";
+    public const string Group = "Group";
+    public const string StartAt = "StartAt";
+    public const string NewMessages = "New";
+    public const string Tries = "Tries";
+    public const int DefaultTries = 3;
+    public const string RetrySeconds = "RetrySeconds";
+    public const int DefaultRetrySeconds = 30;
+    public const string FailedQueue = "FailedQueue";
     public const string LoopBatch = "loop";
     public const string LoopDone = "done";
     public const string Approval = "approval";
@@ -24,6 +50,7 @@ public static class WorkflowNodeCatalog
 
     private static readonly string[] Selected = ["Selected"];
     private static readonly string[] True = ["true"];
+    private static readonly string[] Signed = ["HmacSha256"];
     private static readonly string[] Both = ["both"];
     private static readonly string[] Cron = ["Cron"];
     private static readonly string[] Interval = ["Interval"];
@@ -70,7 +97,38 @@ public static class WorkflowNodeCatalog
                 new() { Key = "Cron", Label = "Cron expression", Required = true, Placeholder = "0 6 * * *", Options = Crons, ShowWhen = new("Repeat", Cron) },
                 new() { Key = "EveryMinutes", Label = "Interval in minutes", Kind = NodeFieldKinds.Number, Required = true, ShowWhen = new("Repeat", Interval) }
             ]),
-            Trigger(Webhook, "Webhook", "webhook", "Starts the workflow when a request reaches its webhook URL. The JSON body becomes the rows, an uploaded file goes to the next step", []),
+            Trigger(Webhook, "Webhook", "webhook", "Starts the workflow when a request reaches its webhook URL. The JSON body becomes the rows, an uploaded file goes to the next step",
+            [
+                PassOn("Whole request", "The whole request also includes headers, query and raw text"),
+                new() { Key = KeepRequest, Label = "Save each request", Kind = NodeFieldKinds.Bool, Tooltip = "Lets you view a request and run it again. Limit: 5 MB" },
+                new() { Key = Respond, Label = "Answer the sender", Kind = NodeFieldKinds.Select, Default = "Finished", ShowWhen = new(KeepRequest, True),
+                    Tooltip = "Choose right away if senders stop waiting during long runs",
+                    Options = [new("Finished", "After the run"), new(Immediately, "Right away")] },
+                new() { Key = KeyHeader, Advanced = true, Label = "Header that marks repeats", Placeholder = DefaultKeyHeader, ShowWhen = new(KeepRequest, True),
+                    Tooltip = "Requests with the same value run once" },
+                Required("Refuses a request if one of these is empty"),
+                Hidden("Hides these values in run results and saved requests"),
+                new() { Key = Signature, Advanced = true, Label = "Check the signature", Kind = NodeFieldKinds.Select, Default = "", Tooltip = "Refuses requests that are not signed with your secret",
+                    Options = [new("", "Off"), new("HmacSha256", "HMAC SHA-256")] },
+                new() { Key = SignatureSecret, Label = "Signing secret", Kind = NodeFieldKinds.Password, Required = true, ShowWhen = new(Signature, Signed), Tooltip = "Copy this from the sending service" },
+                new() { Key = SignatureHeader, Label = "Signature header", Placeholder = DefaultSignatureHeader, ShowWhen = new(Signature, Signed) },
+                new() { Key = TimestampHeader, Label = "Time header", Placeholder = "X-Timestamp", ShowWhen = new(Signature, Signed), Tooltip = "Refuses requests older than 5 minutes. Leave empty if not sent" },
+                new() { Key = MaxPerHour, Advanced = true, Label = "Calls allowed per hour", Kind = NodeFieldKinds.Number, Default = DefaultMaxPerHour, Tooltip = "Refuses calls above this number" }
+            ]),
+            Trigger(QueueTrigger, "Message queue", "inbox", "Starts the workflow for each message in a RabbitMQ queue or Kafka topic",
+            [
+                Broker(),
+                new() { Key = Queue, Label = "Queue or topic", Required = true, Placeholder = "orders", Tooltip = "The queue or topic must already exist" },
+                PassOn("Whole message", "The whole message also includes headers and raw text"),
+                new() { Key = Tries, Label = "Times to try", Kind = NodeFieldKinds.Number, Default = DefaultTries, Tooltip = "Runs a failed message again until this number is reached" },
+                new() { Key = RetrySeconds, Label = "Seconds between tries", Kind = NodeFieldKinds.Number, Default = DefaultRetrySeconds, Tooltip = "The wait doubles after each try, up to one hour" },
+                new() { Key = FailedQueue, Label = "Send failed messages to", Placeholder = "orders-failed", Tooltip = "Copies a message here after the last try. Leave empty to keep it in Reef" },
+                Required("Fails a message if one of these is empty"),
+                Hidden("Hides these values in run results and saved messages"),
+                new() { Key = StartAt, Advanced = true, Label = "Start from (Kafka)", Kind = NodeFieldKinds.Select, Default = "All", Tooltip = "Applies the first time this step reads the topic",
+                    Options = [new("All", "Oldest message"), new(NewMessages, "New messages only")] },
+                new() { Key = Group, Advanced = true, Label = "Consumer group (Kafka)", Tooltip = "Kafka shares messages between readers in one group. Leave empty for a private group" }
+            ]),
 
             Node("query", "Query", "database", WorkflowNodeGroups.Sources, "Reads rows from a database connection",
             [
@@ -97,6 +155,24 @@ public static class WorkflowNodeCatalog
                     new() { Key = "defaultValue", Label = "Default" }
                 ] }
             ]) with { RawFields = ["Columns"] },
+            Node("set", "Set fields", "pencil", WorkflowNodeGroups.Transform, "Adds or changes columns with fixed values or expressions",
+            [
+                new() { Key = "Fields", Label = "Fields", Kind = NodeFieldKinds.Table, Required = true, Columns =
+                [
+                    new() { Key = "name", Label = "Column", Required = true, Format = NodeFieldFormats.Column },
+                    new() { Key = "value", Label = "Value", Tooltip = "Type text or an expression, like {{ json.price * json.quantity }}" }
+                ] },
+                new() { Key = "KeepOtherColumns", Label = "Keep the other columns", Kind = NodeFieldKinds.Bool, Default = true },
+                RunSettings.OnError()
+            ]) with { RawFields = ["Fields"] },
+            Node("sort", "Sort", "arrow-down-up", WorkflowNodeGroups.Transform, "Puts the rows in order by one or more columns",
+            [
+                new() { Key = "Columns", Label = "Sort by", Kind = NodeFieldKinds.Table, Required = true, Columns =
+                [
+                    new() { Key = "column", Label = "Column", Required = true, Format = NodeFieldFormats.Column },
+                    new() { Key = "descending", Label = "High to low", Kind = NodeFieldKinds.Bool }
+                ] }
+            ]),
             Node(SmartSync, "Smart Sync", "refresh-cw", WorkflowNodeGroups.Transform, "Passes only rows that are new or changed since the last successful run",
             [
                 new() { Key = "MatchMode", Label = "Match by", Kind = NodeFieldKinds.Select, Default = "Key",
@@ -244,7 +320,10 @@ public static class WorkflowNodeCatalog
                 new() { Key = "Cc", Advanced = true, Label = "CC", Format = NodeFieldFormats.Email, Pair = new("CcColumn") },
                 new() { Key = "SubjectColumn", Advanced = true, Label = "Subject column", Format = NodeFieldFormats.Column },
                 new() { Key = "Subject", Label = "Subject", Pair = new("SubjectColumn") },
-                new() { Key = "GroupByColumn", Label = "Group by column", Format = NodeFieldFormats.Column,
+                new() { Key = "SendAs", Label = "Send", Kind = NodeFieldKinds.Select, Default = "Rows",
+                    Tooltip = "One email with all rows goes to the recipient of the first row",
+                    Options = [new("Rows", "One email per row or group"), new("All", "One email with all rows")] },
+                new() { Key = "GroupByColumn", Label = "Group by column", Format = NodeFieldFormats.Column, ShowWhen = new("SendAs", ["", "Rows"]),
                     Tooltip = "One email per value. Leave empty to group rows only when all share a recipient" },
                 new() { Key = "SuccessPercent", Advanced = true, Label = "Success threshold in percent", Kind = NodeFieldKinds.Number, Default = 100,
                     Tooltip = "The step succeeds when at least this share of emails is sent" },
@@ -275,6 +354,15 @@ public static class WorkflowNodeCatalog
                     Options = [new("Overwrite", "Overwrite"), new("Append", "Append")] },
                 OnRowError("Rows written before the error stay where they are")
             ]),
+            Node("publish", "Send to queue", "send", WorkflowNodeGroups.Deliver, "Sends the rows as JSON messages to RabbitMQ or Kafka",
+            [
+                Broker(),
+                new() { Key = Queue, Label = "Queue or topic", Required = true, Placeholder = "orders", Tooltip = "The queue or topic must already exist" },
+                new() { Key = "Send", Label = "Send", Kind = NodeFieldKinds.Select, Default = "Rows", Options = [new("Rows", "One message per row"), new("List", "All rows in one message")] },
+                new() { Key = "KeyColumn", Advanced = true, Label = "Keep order by column (Kafka)", Format = NodeFieldFormats.Column, Placeholder = "CustomerId", Tooltip = "Messages with the same value arrive in order" },
+                new() { Key = "Exchange", Advanced = true, Label = "Exchange (RabbitMQ)", Tooltip = "The queue name becomes the routing key" },
+                OnRowError("Messages sent before the error stay sent")
+            ]),
 
             Node("command", "Run command", "terminal", WorkflowNodeGroups.Hooks, "Runs a SQL statement, a stored procedure or a script, the rows pass through unchanged",
             [
@@ -289,6 +377,8 @@ public static class WorkflowNodeCatalog
                 new() { Key = "InlineScript", Label = "Inline script", Kind = NodeFieldKinds.Bool, Default = true, ShowWhen = new("Runs", Script),
                     Tooltip = "Off runs the script file at the given path" },
                 new() { Key = "Script", Label = "Script", Kind = NodeFieldKinds.Code, Required = true, ShowWhen = new("Runs", Script) },
+                new() { Key = "ReturnRows", Label = "Use the output as rows", Kind = NodeFieldKinds.Bool, ShowWhen = new("Runs", Script),
+                    Tooltip = "Print a JSON list. Each item becomes a row for the next step" },
                 new() { Key = "EnvironmentVariables", Advanced = true, Label = "Environment variables", Kind = NodeFieldKinds.List, ShowWhen = new("Runs", Script),
                     Tooltip = "Names of the variables passed to the script" },
                 new() { Key = "TimeoutSeconds", Advanced = true, Label = "Timeout in seconds", Kind = NodeFieldKinds.Number, Default = 30 },
@@ -324,6 +414,18 @@ public static class WorkflowNodeCatalog
 
     private static NodeField RunPerRow() =>
         new() { Key = "RunPerRow", RunSetting = true, Label = "Run once per row", Kind = NodeFieldKinds.Bool, Tooltip = "Runs the step for every incoming row, json is that row" };
+
+    private static NodeField Broker() =>
+        new() { Key = "ConnectionId", Label = "Connection", Kind = NodeFieldKinds.Select, OptionsSource = "queues", Required = true };
+
+    private static NodeField PassOn(string whole, string tooltip) =>
+        new() { Key = Input, Label = "Pass on", Kind = NodeFieldKinds.Select, Default = "Rows", Tooltip = tooltip, Options = [new("Rows", "Body as rows"), new(WholeRequest, whole)] };
+
+    private static NodeField Required(string tooltip) =>
+        new() { Key = RequiredFields, Advanced = true, Label = "Required fields", Placeholder = "order.id, email", Tooltip = tooltip };
+
+    private static NodeField Hidden(string tooltip) =>
+        new() { Key = RedactFields, Advanced = true, Label = "Fields to hide", Placeholder = "customer.email", Tooltip = tooltip };
 
     private static NodeField Connection() =>
         new() { Key = "ConnectionId", Label = "Connection", Kind = NodeFieldKinds.Select, OptionsSource = "connections", Required = true };

@@ -141,7 +141,7 @@ public class ContactCleanupWorkflowTests(ReefApiFactory factory)
         var anonymous = factory.CreateClient();
 
         (await anonymous.PostAsync("/webhooks/workflows/reef_wh_" + new string('a', 43), File([1], true), _ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await anonymous.PostAsync(url, new MultipartFormDataContent { { new StringContent("x"), "field" } }, _ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await anonymous.PostAsync(url, new MultipartFormDataContent(), _ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await anonymous.PostAsync(url, File(new byte[26 * 1024 * 1024], false), _ct)).StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
     }
 

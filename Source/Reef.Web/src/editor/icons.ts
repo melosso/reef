@@ -1,4 +1,5 @@
 import {
+  ArrowDownUp,
   ArrowRightLeft,
   Clock,
   GitBranch,
@@ -15,9 +16,12 @@ import {
   FileText,
   HardDriveUpload,
   Hourglass,
+  Inbox,
   Mail,
+  Pencil,
   Play,
   RefreshCw,
+  Send,
   Split,
   Ungroup,
   UserCheck,
@@ -26,6 +30,7 @@ import {
 } from '@lucide/svelte';
 
 const ICONS: Record<string, LucideIcon> = {
+  'arrow-down-up': ArrowDownUp,
   'arrow-right-left': ArrowRightLeft,
   clock: Clock,
   'git-branch': GitBranch,
@@ -42,9 +47,12 @@ const ICONS: Record<string, LucideIcon> = {
   'file-text': FileText,
   'hard-drive-upload': HardDriveUpload,
   hourglass: Hourglass,
+  inbox: Inbox,
   mail: Mail,
+  pencil: Pencil,
   play: Play,
   'refresh-cw': RefreshCw,
+  send: Send,
   split: Split,
   ungroup: Ungroup,
   'user-check': UserCheck,

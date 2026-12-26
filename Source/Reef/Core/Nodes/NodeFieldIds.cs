@@ -13,6 +13,7 @@ public sealed class NodeFieldIds(PublicIdMap ids)
     private static readonly Dictionary<string, string> Sources = new()
     {
         ["connections"] = "Connections",
+        ["queues"] = "Connections",
         ["destinations"] = "Destinations",
         ["email-destinations"] = "Destinations",
         ["destination-endpoints"] = "DestinationEndpoints",

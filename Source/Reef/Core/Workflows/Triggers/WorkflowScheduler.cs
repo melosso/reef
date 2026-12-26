@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using NCrontab;
 using Reef.Core.Workflows.Engine;
 using Reef.Core.Workflows.Models;
@@ -5,39 +6,65 @@ using Serilog;
 
 namespace Reef.Core.Workflows.Triggers;
 
-public class WorkflowScheduler(WorkflowService workflows, WorkflowRunStore runs, WorkflowEngine engine)
+public sealed class WorkflowScheduler(IServiceScopeFactory scopes, WorkflowRunStore runs)
 {
-    // shortcut due workflows run one by one
+    private const int MaxParallel = 4;
+    private readonly SemaphoreSlim _slots = new(MaxParallel);
+    private readonly ConcurrentDictionary<int, bool> _busy = new();
+
+    // Overlapping checks skip busy workflows
     public async Task<int> RunDueAsync(DateTime now, CancellationToken ct)
     {
+        await using var scope = scopes.CreateAsyncScope();
+        var due = await scope.ServiceProvider.GetRequiredService<WorkflowService>().ListAsync(ct);
+        return (await Task.WhenAll(due.Where(w => w is { Active: true, Id: not null }).Select(w => RunDueAsync(w, now, ct)))).Sum();
+    }
+
+    private async Task<int> RunDueAsync(WorkflowDocument workflow, DateTime now, CancellationToken ct)
+    {
+        var id = workflow.Id!.Value;
+        if (!workflow.Nodes.Any(n => n.Type == "schedule" && !n.Disabled) || !_busy.TryAdd(id, true))
+            return 0;
         var started = 0;
-        foreach (var workflow in await workflows.ListAsync(ct))
+        try
         {
-            if (!workflow.Active || workflow.Id is not { } id)
-                continue;
-            foreach (var trigger in workflow.Nodes.Where(n => n.Type == "schedule" && !n.Disabled))
+            await _slots.WaitAsync(ct);
+            try
             {
-                var last = await runs.LastStartedAsync(id, trigger.Id, ct) ?? workflow.UpdatedAt ?? now;
-                if (Next(trigger, last) is not { } next || next > now || await runs.IsRunningAsync(id, ct))
-                    continue;
-                try
+                foreach (var trigger in workflow.Nodes.Where(n => n.Type == "schedule" && !n.Disabled))
                 {
-                    await engine.RunAsync(id, trigger.Id, ct: ct);
-                    started++;
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    Log.Error(ex, "Scheduled workflow {WorkflowId} could not start", id);
+                    var last = await runs.LastStartedAsync(id, trigger.Id, ct) ?? workflow.UpdatedAt ?? now;
+                    if (Next(trigger, last) is not { } next || next > now || await runs.IsRunningAsync(id, ct))
+                        continue;
+                    try
+                    {
+                        await using var scope = scopes.CreateAsyncScope();
+                        await scope.ServiceProvider.GetRequiredService<WorkflowEngine>().RunAsync(id, trigger.Id, ct: ct);
+                        started++;
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        Log.Error(ex, "Scheduled workflow {WorkflowId} could not start", id);
+                    }
                 }
             }
+            finally
+            {
+                _slots.Release();
+            }
+        }
+        finally
+        {
+            _busy.TryRemove(id, out _);
         }
         return started;
     }
 
     public async Task<List<(WorkflowDocument Workflow, DateTime Next)>> UpcomingAsync(DateTime now, DateTime until, CancellationToken ct)
     {
+        await using var scope = scopes.CreateAsyncScope();
         var upcoming = new List<(WorkflowDocument, DateTime)>();
-        foreach (var workflow in (await workflows.ListAsync(ct)).Where(w => w.Active && w.Id is not null))
+        foreach (var workflow in (await scope.ServiceProvider.GetRequiredService<WorkflowService>().ListAsync(ct)).Where(w => w.Active && w.Id is not null))
         {
             foreach (var trigger in workflow.Nodes.Where(n => n.Type == "schedule" && !n.Disabled))
             {

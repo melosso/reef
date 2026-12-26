@@ -23,6 +23,7 @@
   import type { PagedResult } from '../models/PagedResult';
   import type { Workflow } from '../models/Workflow';
   import { stepTitle } from '../workflow/graph';
+  import RequestView from '../workflow/RequestView.svelte';
   import type { WorkflowCatalog } from '../models/WorkflowCatalog';
   import type { WorkflowExecution } from '../models/WorkflowExecution';
 
@@ -82,7 +83,7 @@
   });
 
   $effect(() => {
-    if (!runs.some((r) => r.status === 'Running')) return;
+    if (!runs.some((r) => r.status === 'Running' || r.status === 'Queued')) return;
     const timer = setInterval(load, 5000);
     return () => clearInterval(timer);
   });
@@ -142,6 +143,7 @@
         <option value="">All statuses</option>
         <option value="Success">Success</option>
         <option value="Failed">Failed</option>
+        <option value="Queued">Queued</option>
         <option value="Running">Running</option>
         <option value="Waiting">Waiting</option>
       </select>
@@ -198,7 +200,7 @@
                   <div class="empty-state">
                     <StrokeBackground subtle />
                     <h2>No runs</h2>
-                    <p>Workflow runs from the editor, schedules and webhooks are listed here.</p>
+                    <p>Runs from the editor, schedules, webhooks and queues are listed here.</p>
                     <button type="button" class="btn primary" onclick={() => navigate('/workflows')}>Open workflows</button>
                   </div>
                 {/if}
@@ -226,6 +228,11 @@
         <dd class="num">{duration(detail)}</dd>
       </dl>
       {#if detail.errorMessage}<pre class={['error', { warn: detail.status !== 'Failed' }]}>{detail.errorMessage}</pre>{/if}
+      {#if detail.hasRequest}
+        <h3>Request</h3>
+        <RequestView runId={detail.id} />
+        <h3>Steps</h3>
+      {/if}
       <div class="table-wrap">
         <table class="data">
           <thead><tr><th>Step</th><th>Status</th><th>Rows out</th><th>Pass</th></tr></thead>

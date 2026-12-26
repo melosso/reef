@@ -14,7 +14,7 @@
     onpick,
   }: { workflowId: string; current: string | null; reload: number; onpick: (id: string | null) => void } = $props();
 
-  const FILTERS = ['All', 'Failed', 'Waiting', 'Success'];
+  const FILTERS = ['All', 'Failed', 'Queued', 'Waiting', 'Success'];
   let runs = $state<WorkflowExecution[] | null>(null);
   let live = $state(true);
   let filter = $state('All');

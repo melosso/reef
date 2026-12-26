@@ -5,7 +5,7 @@ description: Choose Docker Compose, a Linux package, a Windows service or a macO
 
 # Install Reef
 
-Choose where to run Reef. For a temporary local trial, use the [Docker demo](/).
+For a temporary trial, use the [Docker demo](/).
 
 ::: cards 2
 - [Docker Compose](/guide/install/docker)
@@ -19,13 +19,4 @@ Choose where to run Reef. For a temporary local trial, use the [Docker demo](/).
 :::
 
 > [!IMPORTANT]
-> Keep port 8085 private. To accept external requests, publish only the routes you need through a [reverse proxy](/guide/reverse-proxy).
-
-## After installation
-
-::: cards 2
-- [First workflow](/guide/getting-started)
-  Find the initial password and test a CSV export.
-- [Configuration](/guide/configuration)
-  Set paths, configure a proxy and plan backups.
-:::
+> Keep port 8085 private. Use a [reverse proxy](/guide/reverse-proxy) to accept external requests.

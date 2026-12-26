@@ -56,7 +56,7 @@ internal static class DatabaseStartup
         if (tables.Count == 0)
             return true;
 
-        // Databases from before saved secrets get the table on this start
+        // Startup adds the secrets table
         var workflows = tables.SetEquals(CurrentTables) || tables.SetEquals(WorkflowTables);
         if (!workflows && !tables.SetEquals(BaseTables))
             return false;

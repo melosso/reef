@@ -26,6 +26,14 @@ public class WorkflowRunStore(DatabaseConfig config)
             """, run, cancellationToken: ct));
     }
 
+    // A saved request has its run row before the run starts
+    public async Task StartSavedAsync(WorkflowExecution run, CancellationToken ct)
+    {
+        await using var db = new SqliteConnection(config.ConnectionString);
+        run.TriggerJson = await db.ExecuteScalarAsync<string?>(new CommandDefinition(
+            "UPDATE WorkflowExecutions SET WorkflowVersion = @WorkflowVersion, Status = @Status, StartedAt = @StartedAt WHERE Id = @Id RETURNING TriggerJson", run, cancellationToken: ct));
+    }
+
     public async Task CompleteAsync(WorkflowExecution run)
     {
         await using var db = new SqliteConnection(config.ConnectionString);
@@ -93,7 +101,7 @@ public class WorkflowRunStore(DatabaseConfig config)
         await using var db = new SqliteConnection(config.ConnectionString);
         await db.OpenAsync();
         await using var tx = await db.BeginTransactionAsync();
-        await db.ExecuteAsync("DELETE FROM NodeRuns WHERE WorkflowExecutionId = @id; DELETE FROM WorkflowHolds WHERE WorkflowExecutionId = @id; DELETE FROM WorkflowExecutions WHERE Id = @id", new { id }, tx);
+        await db.ExecuteAsync("DELETE FROM NodeRuns WHERE WorkflowExecutionId = @id; DELETE FROM WorkflowHolds WHERE WorkflowExecutionId = @id; DELETE FROM WorkflowExecutions WHERE Id = @id;", new { id }, tx);
         await tx.CommitAsync();
     }
 

@@ -1,5 +1,6 @@
 using Reef.Core.Database.Records;
 using Microsoft.AspNetCore.Mvc;
+using Reef.Core.Messaging;
 using Reef.Core.Models;
 using Reef.Core.Security;
 using Reef.Core.Services;
@@ -59,6 +60,7 @@ public static class ConnectionsEndpoints
         [FromServices] AuditService auditService,
         [FromServices] PublicIdMap ids,
         [FromServices] PrivilegedSettingsGuard guard,
+        [FromServices] MessageBrokers brokers,
         HttpContext context)
     {
         if (RequiredName.Check(connection.Name) is { } blank) return blank;
@@ -71,7 +73,7 @@ public static class ConnectionsEndpoints
             var userIdClaim = context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
             var userId = int.TryParse(userIdClaim, out var uid) ? (int?)uid : null;
 
-            if (ValidateRecordConnection(connection) is { } invalid) return invalid;
+            if (Invalid(connection, brokers) is { } invalid) return invalid;
             var id = await service.CreateAsync(connection, userId);
 
             await auditService.LogAsync("Connection", id, "Created", username, null, null);
@@ -96,6 +98,7 @@ public static class ConnectionsEndpoints
         [FromServices] ConnectionService service,
         [FromServices] AuditService auditService,
         [FromServices] PrivilegedSettingsGuard guard,
+        [FromServices] MessageBrokers brokers,
         HttpContext context)
     {
         if (RequiredName.Check(connection.Name) is { } blank) return blank;
@@ -104,11 +107,11 @@ public static class ConnectionsEndpoints
         if (stored is null) return Results.NotFound();
         if (string.IsNullOrEmpty(connection.ConnectionString))
         {
-            if (connection.Type != stored.Type && (RecordConnection.Supports(connection.Type) || RecordConnection.Supports(stored.Type)))
+            if (connection.Type != stored.Type && (HasOwnFormat(connection.Type, brokers) || HasOwnFormat(stored.Type, brokers)))
                 return InvalidConnectionString("Enter a new connection string when changing the type.");
             connection.ConnectionString = stored.ConnectionString;
         }
-        else if (ValidateRecordConnection(connection) is { } invalid)
+        else if (Invalid(connection, brokers) is { } invalid)
         {
             return invalid;
         }
@@ -215,12 +218,13 @@ public static class ConnectionsEndpoints
         }
     }
 
-    private static IResult? ValidateRecordConnection(Connection connection)
+    private static IResult? Invalid(Connection connection, MessageBrokers brokers)
     {
-        if (!RecordConnection.Supports(connection.Type)) return null;
         try
         {
-            RecordConnection.Parse(connection.Type, connection.ConnectionString);
+            if (RecordConnection.Supports(connection.Type))
+                RecordConnection.Parse(connection.Type, connection.ConnectionString);
+            brokers.Find(connection.Type)?.Validate(connection.ConnectionString);
             return null;
         }
         catch (ArgumentException ex)
@@ -228,6 +232,8 @@ public static class ConnectionsEndpoints
             return InvalidConnectionString(ex.Message);
         }
     }
+
+    private static bool HasOwnFormat(string type, MessageBrokers brokers) => RecordConnection.Supports(type) || brokers.Find(type) is not null;
 
     private static IResult InvalidConnectionString(string message) =>
         Results.BadRequest(new { message, errors = new[] { new { field = "ConnectionString", message } } });

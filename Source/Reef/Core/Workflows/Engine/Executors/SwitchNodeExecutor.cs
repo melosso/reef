@@ -13,7 +13,7 @@ public class SwitchNodeExecutor : INodeExecutor
         var cases = WorkflowNodeCatalog.Catalog.Find("switch")!.OutputPorts(context.Config).Where(p => p != WorkflowNodeCatalog.Fallback).ToList();
         var input = context.Input;
         var routed = input.Items.GroupBy(row =>
-            cases.FirstOrDefault(c => RowValues.Matches(row.GetValueOrDefault(column), "equals", c)) ?? WorkflowNodeCatalog.Fallback);
+            cases.FirstOrDefault(c => RowValues.Matches(RowValues.Get(row, column), "equals", c)) ?? WorkflowNodeCatalog.Fallback);
 
         var result = new NodeResult();
         foreach (var group in routed)

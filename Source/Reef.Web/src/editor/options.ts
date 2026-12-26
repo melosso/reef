@@ -1,6 +1,6 @@
 import { api } from '../lib/api';
 import type { OptionRecord } from '../models/OptionRecord';
-import { usesRecords } from '../models/Connection';
+import { usesMessages, usesRecords } from '../models/Connection';
 import { hostName } from '../models/Secret';
 import type { Options } from './types';
 
@@ -10,8 +10,10 @@ const SOURCES: Record<
 > = {
   connections: {
     url: '/api/connections',
+    filter: (c) => !usesMessages(c.type),
     map: (c) => ({ value: c.id, label: usesRecords(c.type) ? `${c.name} (${c.type})` : c.name, recordApi: usesRecords(c.type) }),
   },
+  queues: { url: '/api/connections', filter: (c) => usesMessages(c.type), map: (c) => ({ value: c.id, label: `${c.name} (${c.type})` }) },
   destinations: {
     url: '/api/destinations',
     filter: (d) => d.type !== 'Email',

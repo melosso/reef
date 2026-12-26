@@ -28,13 +28,13 @@ public class JobScheduler : BackgroundService
         // Validate configuration
         if (_checkIntervalSeconds < 5 || _checkIntervalSeconds > 300)
         {
-            Log.Warning("Reef:Jobs:CheckIntervalSeconds ({Value}) out of recommended range (5-300 seconds), using default: 10", _checkIntervalSeconds);
+            Log.Warning("JOBS_CHECK_INTERVAL_SECONDS ({Value}) out of recommended range (5-300 seconds), using default: 10", _checkIntervalSeconds);
             _checkIntervalSeconds = 10;
         }
 
         if (_maxConcurrentJobs < 1 || _maxConcurrentJobs > 100)
         {
-            Log.Warning("Reef:Jobs:MaxConcurrentJobs ({Value}) out of recommended range (1-100), using default: 10", _maxConcurrentJobs);
+            Log.Warning("JOBS_MAX_CONCURRENT_JOBS ({Value}) out of recommended range (1-100), using default: 10", _maxConcurrentJobs);
             _maxConcurrentJobs = 10;
         }
 
