@@ -15,9 +15,9 @@ description: Connect a chat client to Reef with Streamable HTTP and control whic
 
 ## Share a test workflow
 
-Under **Workflows**, turn on one workflow with sample data and select **Save settings**. Leave **Share new workflows** off to choose each workflow individually. Shared workflows can expose rows from previous runs.
+Under **Workflows**, turn on one workflow with sample data and select **Save settings**. Clients can read the rows of earlier runs of a shared workflow. **Share new workflows** shares each new workflow automatically.
 
-Ask your client to list available workflows. Check that the result includes the test workflow. If your client displays tool names, look for `list_workflows`.
+Ask your client to list the workflows. The result includes the test workflow.
 
 ## Choose permissions
 
@@ -27,8 +27,8 @@ Ask your client to list available workflows. Check that the result includes the 
 | Start a shared workflow | **Run and change workflows** on the client key |
 | Edit and test shared drafts | **Run and change workflows** and **Build workflows** on the server |
 
-Only a person can activate a workflow. Revoke a client under **Clients** when it no longer needs access.
+Clients cannot activate a workflow. Revoke a client under **Clients**.
 
 ::: details The client cannot connect
-Check that the client can reach the server URL. A remote client cannot use your computer's localhost address. A disabled MCP endpoint returns `404`. For `401`, check the client key. Clients that support custom headers can send the key in `X-Api-Key` instead of a bearer token.
+A remote client cannot use a `localhost` address. A `404` means MCP access is off. A `401` means the key is wrong. The key is also accepted in the `X-Api-Key` header.
 :::

@@ -5,47 +5,44 @@ description: Authenticate to the Reef API, find a workflow ID and inspect its ex
 
 # List and run workflows
 
-Use the Reef API to start a saved workflow from another application. To send rows with the request, use a [webhook](/workflows/triggers).
+The API starts a saved workflow from another application. To send rows with the request, use a [webhook](/workflows/triggers#receive-a-webhook).
 
-::: info Connecting a script to Reef?
+## Create a key
 
-1. Open **API keys** in **Admin** and create a read-only key.
-2. Set `REEF_API_KEY` in your shell to the key.
-3. Send it in the `X-Api-Key` header. For a chat client, follow [Connect an MCP client](/integrations/mcp).
-:::
-
-## Find a workflow
-
-Point `REEF_URL` at your instance and request the workflow list.
+Create an API key under **Admin → API keys**. Reading requires a read-only key. Starting a run requires write access.
 
 ```sh
 REEF_URL=http://localhost:8085
+REEF_API_KEY=your-key
+```
+
+## Find a workflow
+
+```sh
 curl --fail-with-body -H "X-Api-Key: $REEF_API_KEY" \
   "$REEF_URL/api/workflows"
 ```
 
-Find the test workflow by name. Copy its public `id` into the shell variable `WORKFLOW_ID`.
+Copy the `id` of the workflow to `WORKFLOW_ID`.
 
-## Start a manual run
+## Start a run
 
-Use a key with write access for this request. Choose a test workflow with a **Manual** trigger. The request runs the saved steps, including deliveries.
+The workflow requires a **Manual** trigger. The request runs all steps, including deliveries, and returns the run.
 
 ```sh
 curl --fail-with-body -X POST -H "X-Api-Key: $REEF_API_KEY" \
   "$REEF_URL/api/workflows/$WORKFLOW_ID/run"
 ```
 
-Inspect the returned run for step failures. Check [Executions](/workflows/executions) before repeating a request that timed out.
+If the request times out, check [Executions](/workflows/executions) before you repeat it.
 
-## Inspect workflows and runs
-
-Use the same header for each GET request. Replace each placeholder with the corresponding public ID.
+## Read workflows and runs
 
 | Path | Result |
 |---|---|
-| `/api/workflows/{id}` | Saved workflow definition |
+| `/api/workflows/{id}` | Workflow definition |
 | `/api/workflows/catalog` | Available steps and their settings |
-| `/api/workflows/{id}/executions` | Up to 50 recent runs for that workflow |
+| `/api/workflows/{id}/executions` | Up to 50 recent runs of the workflow |
 | `/api/workflow-executions/{executionId}` | Details of one run |
 
-For a `401`, check the key and the `X-Api-Key` header. If listing succeeds but starting a run returns `403`, check write access.
+A `401` means the key is missing or wrong. A `403` means the key has no write access.

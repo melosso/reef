@@ -5,13 +5,13 @@ description: Connect Reef to RabbitMQ or Kafka to receive and send messages.
 
 # Message queues
 
-A queue connection works with two steps: the [Message queue trigger](/workflows/triggers) and **Send to queue**. Queues and topics must already exist. Reef does not create them.
+The [Message queue trigger](/workflows/triggers#read-a-message-queue) receives messages and **Send to queue** sends them. Reef does not create queues or topics.
 
 ## Add a connection
 
 Open **Connections**, select **New connection** and choose the type.
 
-**RabbitMQ** uses an address. Use `amqps://` for an encrypted connection. A virtual host follows the port: `amqp://user:password@host:5672/sales`.
+**RabbitMQ** uses an address. `amqps://` encrypts the connection. A virtual host follows the port: `amqp://user:password@host:5672/sales`.
 
 ```text
 amqp://user:password@localhost:5672/
@@ -30,13 +30,13 @@ Servers=localhost:9092;Username=reef;Password=secret;Mechanism=PLAIN;Encryption=
 | `Mechanism` | `PLAIN` (default), `SCRAM-SHA-256` or `SCRAM-SHA-512` |
 | `Encryption` | `true` or `false` (default) |
 
-Encrypted connections use the certificates that the machine trusts. Reef has no setting for a private certificate file.
+Encrypted connections use the certificates that the machine trusts.
 
 ## Send rows
 
 Add **Send to queue** after the step that produces the rows. Each row becomes one JSON message. Choose **All rows in one message** to send a list.
 
-The step waits until the broker confirms each message. Rows that the broker refuses follow the **On error** setting. Messages sent before an error stay sent.
+Refused messages follow the **On error** setting. Messages sent before an error stay sent.
 
 - **Exchange (RabbitMQ)** sends to an exchange. The queue name becomes the routing key.
 - **Keep order by column (Kafka)** uses the column value as the message key.
@@ -44,4 +44,4 @@ The step waits until the broker confirms each message. Rows that the broker refu
 ## Limits
 
 - Kafka is not available on Windows ARM.
-- Schema Registry formats such as Avro are not supported. Messages are JSON, or text and files through **Whole message**.
+- Avro and other Schema Registry formats are not supported.

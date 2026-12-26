@@ -24,7 +24,7 @@ description: Choose how to connect an external service, database, file store or 
 
 ::: cards 2
 - [Reef API](/api/workflows)
-  Start a saved workflow from a script and check its result.
+  Start a workflow from a script.
 - [MCP clients](/integrations/mcp)
   Give a chat client access to selected workflows.
 :::

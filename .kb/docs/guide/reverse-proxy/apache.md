@@ -17,7 +17,7 @@ sudo a2enmod ssl headers rewrite proxy proxy_http
 
 ## Configure the virtual host
 
-Replace the hostname and both certificate paths. The rewrite rule sends unmatched requests to a local `404`. Keep `ProxyRequests Off` to disable forward proxying.
+Replace the hostname and both certificate paths. Unmatched requests return `404`.
 
 ```apache [/etc/apache2/sites-available/reef.conf]
 <VirtualHost *:443>
@@ -39,8 +39,6 @@ Replace the hostname and both certificate paths. The rewrite rule sends unmatche
 </VirtualHost>
 ```
 
-[ProxyAddHeaders](https://httpd.apache.org/docs/2.4/mod/mod_proxy.html#proxyaddheaders) is off because [RequestHeader](https://httpd.apache.org/docs/2.4/mod/mod_headers.html#requestheader) already sets the forwarding headers.
-
 ## Enable and verify
 
 ```sh
@@ -48,4 +46,4 @@ sudo a2ensite reef.conf
 sudo apache2ctl configtest && sudo systemctl reload apache2
 ```
 
-Run the [route checks](/guide/reverse-proxy#verify-the-routes). If you see another site's page, run `sudo apache2ctl -S` to check which virtual host handles the hostname on port 443. For a `503`, check Reef's local health endpoint and `/var/log/apache2/error.log`.
+Run the [route checks](/guide/reverse-proxy#verify-the-routes). If another site answers, run `sudo apache2ctl -S` to list the virtual hosts. For a `503`, check that Reef runs and read `/var/log/apache2/error.log`.

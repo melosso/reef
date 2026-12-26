@@ -5,11 +5,9 @@ description: Install Reef as a systemd service or run the standalone Linux archi
 
 # Linux
 
-The `.deb` and `.rpm` packages on [Releases](https://github.com/melosso/reef/releases) include the .NET runtime. Choose the package for your distribution and processor.
+The `.deb` and `.rpm` packages on [Releases](https://github.com/melosso/reef/releases) include the .NET runtime.
 
 ## Install the service
-
-Replace the example filename with the package you downloaded.
 
 ::: code-group
 ```bash [Debian or Ubuntu]
@@ -20,7 +18,7 @@ sudo dnf install ./reef-VERSION-1.x86_64.rpm
 ```
 :::
 
-The first install generates `ENCRYPTION_KEY` in `/opt/reef/.env`. Back up this file. Then start the service:
+The first install creates `ENCRYPTION_KEY` in `/opt/reef/.env`. Back up this file. Start the service and read the credentials:
 
 ```bash
 sudo systemctl enable --now reef
@@ -31,12 +29,12 @@ To upgrade, install the newer package. Removal keeps `.env`, the database, `.cor
 
 ## Run without installing
 
-The `linux` archives include the .NET runtime and run without installation. Install the ICU library (`libicu`) and OpenSSL. Extract the archive and run these commands from its folder.
+The `linux` archives require `libicu` and OpenSSL. Extract the archive and create the key in its folder:
 
 ```sh
 (umask 077; set -C; key=$(openssl rand -hex 32) && printf 'ENCRYPTION_KEY=%s\n' "$key" > .env)
 ```
 
-Start Reef with `./Reef`. Open `http://localhost:8085` and use the credentials in `Reef.db.bootstrap` beside the database.
+Start Reef with `./Reef`. Open `http://localhost:8085` and sign in with the credentials in `Reef.db.bootstrap`.
 
-[Build your first workflow](/guide/getting-started) or [configure Reef](/guide/configuration).
+Next: [first workflow](/guide/getting-started) or [configuration](/guide/configuration).

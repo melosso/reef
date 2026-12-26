@@ -5,11 +5,11 @@ description: "Publish the Reef API and webhooks through IIS"
 
 # IIS reverse proxy
 
-Start with [the shared Reef settings](/guide/reverse-proxy#configure-reef). Use an administrator account and a dedicated IIS site with its own folder, such as `C:\Apps\Reef Proxy`.
+Apply the [shared Reef settings](/guide/reverse-proxy#configure-reef). Create a separate IIS site with its own folder, such as `C:\Apps\Reef Proxy`.
 
 ## Install and enable ARR
 
-Install [URL Rewrite](https://www.iis.net/downloads/microsoft/url-rewrite) and [Application Request Routing](https://www.iis.net/downloads/microsoft/application-request-routing). Run the following in elevated Windows PowerShell to enable proxying and allow the site rules to set the three forwarded headers. These permissions apply to the IIS server.
+Install [URL Rewrite](https://www.iis.net/downloads/microsoft/url-rewrite) and [Application Request Routing](https://www.iis.net/downloads/microsoft/application-request-routing). Run this in Windows PowerShell as administrator. It enables proxying and allows the three forwarded headers for the whole IIS server.
 
 ```powershell
 Import-Module WebAdministration
@@ -26,7 +26,7 @@ foreach ($name in 'HTTP_X_FORWARDED_HOST', 'HTTP_X_FORWARDED_FOR', 'HTTP_X_FORWA
 
 ## Configure the site
 
-Bind a valid certificate to `reef.example.com` on port 443, enable **Require SSL** and remove the public HTTP binding. Save the following file in the site folder.
+Bind a certificate to `reef.example.com` on port 443, enable **Require SSL** and remove the public HTTP binding. Save the following file in the site folder.
 
 ```xml [web.config]
 <?xml version="1.0" encoding="utf-8"?>
@@ -65,10 +65,8 @@ Bind a valid certificate to `reef.example.com` on port 443, enable **Require SSL
 </configuration>
 ```
 
-IIS matches paths without the leading slash. For webhooks alone, change the match expression to `^webhooks/workflows/.+$`. To allow [MCP clients](/integrations/mcp) on a trusted network, add `|mcp` before the final `)$` in the original expression.
+IIS matches paths without the leading slash. For webhooks alone, use the expression `^webhooks/workflows/.+$`. To allow [MCP clients](/integrations/mcp) on a trusted network, add `|mcp` before the final `)$` in the original expression.
 
 ## Verify IIS
 
-Run the [Windows route checks](/guide/reverse-proxy#verify-the-routes). If IIS returns `500.19`, check that URL Rewrite is installed and the section is unlocked. For a server variable error, check the allowed variables at server level.
-
-See Microsoft's [ARR and URL Rewrite guide](https://learn.microsoft.com/en-us/iis/extensions/url-rewrite-module/reverse-proxy-with-url-rewrite-v2-and-application-request-routing).
+Run the [Windows route checks](/guide/reverse-proxy#verify-the-routes). For a `500.19`, check that URL Rewrite is installed.

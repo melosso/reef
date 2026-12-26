@@ -1,34 +1,30 @@
 ---
 title: Executions and errors
-description: Trace missing rows, handle step failures and check deliveries before retrying.
+description: Find missing rows, read step errors and run a workflow again.
 ---
 
 # Executions and errors
 
-Open **Executions** and choose the run by workflow and start time. Select the failed step to read its error. For a successful run with missing data, start at the destination and work backwards.
+**Executions** lists all runs. Open a run and select the failed step to read its error.
 
 ## Trace a missing row
 
-1. Find a record by its ID in the destination's **Input**.
-2. If the record is missing, check the previous step's **Output**. Follow the connection back until you find the record.
-3. Compare **Input** and **Output** on the step where it disappeared.
+Start at the destination and go back step by step until the row is in **Input** and missing from **Output**.
 
-| Observation | What to check |
+| Problem | Check |
 |---|---|
-| Fetch returns exactly one page | Check [pagination](/integrations/http) and the maximum page count. |
-| A column disappears | Check the target names and unmapped columns in [Map columns](/workflows/data). |
-| Smart Sync returns zero rows | Compare the input with the last successful run. Unchanged rows stop here. |
-| Only some rows reach a destination | Inspect the other [branch](/workflows/flow) and its condition. |
+| Fetch returns one page | [Pagination](/integrations/http#read-more-than-one-page) and **Max pages** |
+| A column is missing | The target names in [Map columns](/workflows/data) |
+| Smart Sync returns no rows | Unchanged rows stop here |
+| Some rows do not arrive | The other [branch](/workflows/flow) and its condition |
 
 ## Decide what happens on failure
 
-Open the step settings and check **On error**. Stop the workflow when incomplete output would cause problems. Where available, **Continue (using error output)** lets you connect a separate step to handle failures. Test that branch with a known bad record before scheduling the workflow.
+**On error** in the step settings stops the run or continues it. **Continue (using error output)** sends failed rows to a separate step.
 
 ## Retry a run
 
 > [!WARNING]
-> A retry starts the current saved workflow from the original trigger. Earlier steps run again. Check for files, messages and database writes that already succeeded.
+> **Run again** starts the current workflow from its trigger. All steps run again, including deliveries that succeeded.
 
-::: details Why can’t I retry this run?
-If the original trigger was removed, start a new run from an available trigger. A [webhook](/workflows/triggers) run needs a saved request. Turn on **Save each request** in the webhook step, then resend the request from the sender.
-:::
+A [webhook](/workflows/triggers#save-and-replay-requests) run requires a saved request.

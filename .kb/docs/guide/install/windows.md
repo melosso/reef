@@ -15,7 +15,7 @@ winget install --id Microsoft.DotNet.AspNetCore.11 -e
 
 ## Set the encryption key
 
-Run this once for a new installation. Back up the machine variable securely.
+Run this once for a new installation. Back up the value.
 
 ```powershell
 if ([Environment]::GetEnvironmentVariable("REEF_ENCRYPTION_KEY", "Machine")) { throw "REEF_ENCRYPTION_KEY already exists" }
@@ -31,7 +31,6 @@ $bytes = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Cr
 .\Reef.bat status
 ```
 
+Open `http://localhost:8085` on the server and sign in with the credentials in `Reef.db.bootstrap`. The file requires an administrator account.
 
-Open `http://localhost:8085` on the server. Find the initial credentials in `Reef.db.bootstrap` beside the database using an administrator account.
-
-[Build your first workflow](/guide/getting-started) or [configure Reef](/guide/configuration).
+Next: [first workflow](/guide/getting-started) or [configuration](/guide/configuration).
