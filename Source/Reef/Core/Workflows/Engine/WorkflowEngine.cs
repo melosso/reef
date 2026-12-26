@@ -192,12 +192,12 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                         record.OutputSampleJson = Sample(outputs, node.Type, result);
                     }
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+                catch (Exception ex)
                 {
                     ExecutionLogContext.Event("Node.Failed").Error(ex,
                         "{NodeType} failed after {DurationMs} ms. See the run for details",
                         node.Type, (long)(DateTime.UtcNow - record.StartedAt).TotalMilliseconds);
-                    record.ErrorMessage = StepErrors.Message(ex);
+                    record.ErrorMessage = ex is OperationCanceledException && ct.IsCancellationRequested ? "Stopped before it finished" : StepErrors.Message(ex);
                     outputs = new() { [WorkflowPorts.Main] = inputs.Values.First() };
                     record.Status = WorkflowRunStatus.Failed;
                     run.Status = WorkflowRunStatus.Failed;

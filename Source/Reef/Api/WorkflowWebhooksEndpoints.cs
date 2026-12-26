@@ -11,8 +11,6 @@ namespace Reef.Api;
 
 public static class WorkflowWebhooksEndpoints
 {
-    private const int MaxRequestsPerHour = 100;
-
     public static void Map(WebApplication app)
     {
         app.MapPost("/api/workflows/{id:ulid(Workflows)}/webhooks/{node}/token", CreateToken).RequireAuthorization();
@@ -49,19 +47,19 @@ public static class WorkflowWebhooksEndpoints
         WorkflowItems items;
         try
         {
-            items = await JsonItems.ReadAsync(request.Body, ct);
+            items = await WebhookForms.ReadAsync(request, ct) ?? await JsonItems.ReadAsync(request.Body, ct);
         }
-        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException)
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException or ArgumentException or InvalidDataException)
         {
-            return Results.BadRequest(new { error = "invalid_body", message = $"Request body is not valid JSON: {ex.Message}" });
+            return Results.BadRequest(new { error = "invalid_body", message = $"Reef cannot read the request body: {ex.Message}" });
         }
-        return await RunAsync(workflow!, node!, items, services, ct);
+        return await RunAsync(workflow!, node!, items, services);
     }
 
     public static async Task<IResult> RunAsync(string token, WorkflowItems items, IServiceProvider services, CancellationToken ct)
     {
         var (workflow, node, refused) = await AdmitAsync(token, services, ct);
-        return refused ?? await RunAsync(workflow!, node!, items, services, ct);
+        return refused ?? await RunAsync(workflow!, node!, items, services);
     }
 
     private static async Task<(WorkflowDocument? Workflow, WorkflowNode? Node, IResult? Refused)> AdmitAsync(string token, IServiceProvider services, CancellationToken ct)
@@ -70,16 +68,29 @@ public static class WorkflowWebhooksEndpoints
             return (null, null, Results.NotFound(new { error = "webhook_not_found", message = "Webhook token is invalid or does not exist" }));
         if (!workflow.Active)
             return (null, null, Results.Json(new { error = "workflow_inactive", message = "Enable the workflow to accept webhook calls" }, statusCode: StatusCodes.Status403Forbidden));
-        if (!services.GetRequiredService<WebhookService>().CheckRateLimit($"workflow_{workflow.Id}_{node.Id}", MaxRequestsPerHour, 1))
-            return (null, null, Results.Json(new { error = "rate_limit_exceeded", message = $"Webhook allows {MaxRequestsPerHour} calls per hour" }, statusCode: StatusCodes.Status429TooManyRequests));
+        var limit = WebhookSettings.MaxPerHour(node.Config ?? new());
+        if (!services.GetRequiredService<WebhookService>().CheckRateLimit($"workflow_{workflow.Id}_{node.Id}", limit, 1))
+            return (null, null, Results.Json(new { error = "rate_limit_exceeded", message = $"Webhook allows {limit} calls per hour" }, statusCode: StatusCodes.Status429TooManyRequests));
         return (workflow, node, null);
     }
 
-    private static async Task<IResult> RunAsync(WorkflowDocument workflow, WorkflowNode node, WorkflowItems items, IServiceProvider services, CancellationToken ct)
+    // Independent of the request abort token
+    private static async Task<IResult> RunAsync(WorkflowDocument workflow, WorkflowNode node, WorkflowItems items, IServiceProvider services)
     {
-        var run = await services.GetRequiredService<WorkflowEngine>().RunAsync(workflow.Id!.Value, node.Id, items, ct);
+        var stopping = services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
+        var run = await services.GetRequiredService<WorkflowEngine>().RunAsync(workflow.Id!.Value, node.Id, items, stopping);
         Log.Information("Webhook started workflow {WorkflowId} run {RunId}", workflow.Id, run.Id);
-        return Results.Ok(new { executionId = services.GetRequiredService<PublicIdMap>().ToUlid("WorkflowExecutions", run.Id), status = run.Status, error = run.ErrorMessage is null ? null : "The run failed" });
+        return Results.Json(new
+        {
+            executionId = services.GetRequiredService<PublicIdMap>().ToUlid("WorkflowExecutions", run.Id),
+            status = run.Status,
+            error = run.Status == WorkflowRunStatus.Failed ? "The run failed" : null
+        }, statusCode: run.Status switch
+        {
+            WorkflowRunStatus.Failed => StatusCodes.Status500InternalServerError,
+            WorkflowRunStatus.Waiting => StatusCodes.Status202Accepted,
+            _ => StatusCodes.Status200OK
+        });
     }
 
     private static async Task<IResult> RunUploadAsync(WorkflowDocument workflow, WorkflowNode node, HttpRequest request, IServiceScopeFactory scopes, IHostApplicationLifetime lifetime, CancellationToken ct)
@@ -92,9 +103,10 @@ public static class WorkflowWebhooksEndpoints
         try
         {
             var files = await uploads.SaveAsync(request, folder, ct);
-            if (files.Count == 0)
-                return Results.BadRequest(new { error = "invalid_body", message = "The request has no file" });
-            var (run, finish) = await scope.ServiceProvider.GetRequiredService<WorkflowEngine>().StartAsync(workflow.Id!.Value, node.Id, new WorkflowItems { Files = files }, ct);
+            var fields = request.HasFormContentType ? WebhookForms.Rows(await request.ReadFormAsync(ct)) : new WorkflowItems();
+            if (files.Count == 0 && fields.IsEmpty)
+                return Results.BadRequest(new { error = "invalid_body", message = "The request has no file and no fields" });
+            var (run, finish) = await scope.ServiceProvider.GetRequiredService<WorkflowEngine>().StartAsync(workflow.Id!.Value, node.Id, fields.WithFiles(files), ct);
             handedOver = true;
             _ = Task.Run(async () =>
             {

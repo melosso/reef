@@ -14,6 +14,8 @@ public static class WorkflowNodeCatalog
     public const string SmartSync = "deltasync";
     public const string Webhook = "webhook";
     public const string TokenHash = "TokenHash";
+    public const string MaxPerHour = "MaxPerHour";
+    public const int DefaultMaxPerHour = 100;
     public const string LoopBatch = "loop";
     public const string LoopDone = "done";
     public const string Approval = "approval";
@@ -70,7 +72,10 @@ public static class WorkflowNodeCatalog
                 new() { Key = "Cron", Label = "Cron expression", Required = true, Placeholder = "0 6 * * *", Options = Crons, ShowWhen = new("Repeat", Cron) },
                 new() { Key = "EveryMinutes", Label = "Interval in minutes", Kind = NodeFieldKinds.Number, Required = true, ShowWhen = new("Repeat", Interval) }
             ]),
-            Trigger(Webhook, "Webhook", "webhook", "Starts the workflow when a request reaches its webhook URL. The JSON body becomes the rows, an uploaded file goes to the next step", []),
+            Trigger(Webhook, "Webhook", "webhook", "Starts the workflow when a request reaches its webhook URL. The JSON body becomes the rows, an uploaded file goes to the next step",
+            [
+                new() { Key = MaxPerHour, Label = "Calls allowed per hour", Kind = NodeFieldKinds.Number, Default = DefaultMaxPerHour, Tooltip = "Refuses calls above this number" }
+            ]),
 
             Node("query", "Query", "database", WorkflowNodeGroups.Sources, "Reads rows from a database connection",
             [
