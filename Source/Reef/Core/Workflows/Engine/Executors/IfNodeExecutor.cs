@@ -12,7 +12,7 @@ public class IfNodeExecutor : INodeExecutor
         var op = NodeConfig.Text(context.Config, "Operator");
         var value = NodeConfig.Text(context.Config, "Value");
         var input = context.Input;
-        var matched = input.Items.ToLookup(row => RowValues.Matches(row.GetValueOrDefault(column), op, value));
+        var matched = input.Items.ToLookup(row => RowValues.Matches(RowValues.Get(row, column), op, value));
 
         var result = new NodeResult();
         if (matched[true].Any())
