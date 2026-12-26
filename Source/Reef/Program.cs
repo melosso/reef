@@ -373,7 +373,7 @@ public partial class Program
         services.AddScoped<Core.Workflows.Engine.NodeTester>();
         services.AddScoped<Core.Workflows.Engine.SyncPreviewer>();
         services.AddSingleton<Core.Workflows.Triggers.WebhookUploads>();
-        services.AddScoped<Core.Workflows.Triggers.WorkflowScheduler>();
+        services.AddSingleton<Core.Workflows.Triggers.WorkflowScheduler>();
         foreach (var executor in typeof(Core.Workflows.Engine.INodeExecutor).Assembly.GetTypes()
             .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(Core.Workflows.Engine.INodeExecutor).IsAssignableFrom(t)))
             services.AddScoped(typeof(Core.Workflows.Engine.INodeExecutor), executor);
