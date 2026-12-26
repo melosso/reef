@@ -199,7 +199,7 @@
                   <div class="empty-state">
                     <StrokeBackground subtle />
                     <h2>No runs</h2>
-                    <p>Workflow runs from the editor, schedules and webhooks are listed here.</p>
+                    <p>Runs from the editor, schedules, webhooks and queues are listed here.</p>
                     <button type="button" class="btn primary" onclick={() => navigate('/workflows')}>Open workflows</button>
                   </div>
                 {/if}

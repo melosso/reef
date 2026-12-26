@@ -48,6 +48,13 @@ public sealed class TriggerDeliveryStore(DatabaseConfig config, EncryptionServic
         return await db.QuerySingleOrDefaultAsync<TriggerDelivery>(new CommandDefinition("SELECT * FROM TriggerDeliveries WHERE Id = @id", new { id }, cancellationToken: ct));
     }
 
+    public async Task<int> CountAsync(int workflowId, string nodeId, string status, CancellationToken ct)
+    {
+        await using var db = new SqliteConnection(config.ConnectionString);
+        return await db.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(*) FROM TriggerDeliveries WHERE Status = @status AND WorkflowId = @workflowId AND NodeId = @nodeId", new { workflowId, nodeId, status }, cancellationToken: ct));
+    }
+
     public async Task<(int Id, string Status)?> LatestRunAsync(int id, CancellationToken ct)
     {
         await using var db = new SqliteConnection(config.ConnectionString);

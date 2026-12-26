@@ -11,6 +11,10 @@ export interface Connection {
   lastTestResult?: string | null;
 }
 
+export function usesMessages(type?: string) {
+  return type === 'RabbitMQ' || type === 'Kafka';
+}
+
 export function usesRecords(type?: string) {
   return type === 'Baseport' || type === 'TrailBase';
 }

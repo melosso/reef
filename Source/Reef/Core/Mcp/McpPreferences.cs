@@ -11,6 +11,7 @@ public static class McpPreferences
         ["destination"] = "Deliver output through an existing destination when one matches the task.",
         ["schedule"] = "Ask for the run interval before scheduling a workflow.",
         ["webhook"] = "Use a webhook trigger when an external service starts the workflow.",
+        ["queue"] = "Use a queue trigger when messages arrive through RabbitMQ or Kafka.",
         ["manual"] = "Include a manual trigger so I can test the workflow from the canvas."
     };
 

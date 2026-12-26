@@ -304,6 +304,11 @@
     };
   });
 
+  // Webhooks and queues can finish a run between two polls
+  $effect(() => {
+    if (doc?.id && runs.latest[doc.id]?.id && !live) untrack(follow).catch(() => {});
+  });
+
   async function showLatest() {
     setQuery('run', null);
     await loadRun();
@@ -313,6 +318,7 @@
   function summary(node: WorkflowNode, def: WorkflowNodeDefinition): string {
     if (node.type === 'manual') return '';
     if (node.type === 'webhook') return node.config.TokenHash ? 'Webhook URL is set' : 'No webhook URL yet';
+    if (node.type === 'queue' || node.type === 'publish') return textOf(node.config.Queue);
     if (node.type === 'schedule')
       return textOf(node.config.Repeat) === 'Interval'
         ? `Every ${textOf(node.config.EveryMinutes)} min`

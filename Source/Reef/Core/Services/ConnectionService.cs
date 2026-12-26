@@ -5,6 +5,9 @@ using Reef.Core.Models;
 using Reef.Core.Security;
 using Serilog;
 using System.Data.Common;
+using System.Diagnostics;
+using Reef.Core.Messaging;
+using Reef.Core.Messaging.Contracts;
 
 namespace Reef.Core.Services;
 
@@ -17,17 +20,20 @@ public class ConnectionService
     private readonly EncryptionService _encryptionService;
     private readonly HashValidator _hashValidator;
     private readonly DatabaseConnections _databases;
+    private readonly MessageBrokers _brokers;
 
     public ConnectionService(
         DatabaseConfig config,
         EncryptionService encryptionService,
         HashValidator hashValidator,
-        DatabaseConnections databases)
+        DatabaseConnections databases,
+        MessageBrokers brokers)
     {
         _connectionString = config.ConnectionString;
         _encryptionService = encryptionService;
         _hashValidator = hashValidator;
         _databases = databases;
+        _brokers = brokers;
     }
 
     /// <summary>
@@ -224,7 +230,21 @@ public class ConnectionService
 
     public Task<(bool Success, string? Message, long ResponseTimeMs)> TestConnectionAsync(
         string type, string connectionString, CancellationToken ct = default) =>
-        _databases.TestAsync(type, connectionString, ct);
+        _brokers.Find(type) is { } broker ? TestBrokerAsync(broker, _brokers.Settings(connectionString), ct) : _databases.TestAsync(type, connectionString, ct);
+
+    private static async Task<(bool Success, string? Message, long ResponseTimeMs)> TestBrokerAsync(IMessageBroker broker, string settings, CancellationToken ct)
+    {
+        var timer = Stopwatch.StartNew();
+        try
+        {
+            await broker.TestAsync(settings, ct);
+            return (true, "Connection successful", timer.ElapsedMilliseconds);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            return (false, ex.Message, timer.ElapsedMilliseconds);
+        }
+    }
 
     /// <summary>
     /// Update last test result; a test of unsaved changes says nothing about the saved connection and is not stored

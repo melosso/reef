@@ -4,7 +4,7 @@ namespace Reef.Core.Workflows.Engine.Executors;
 
 public class TriggerNodeExecutor : INodeExecutor
 {
-    public IReadOnlyCollection<string> Types { get; } = ["manual", "schedule", "webhook"];
+    public IReadOnlyCollection<string> Types { get; } = ["manual", "schedule", "webhook", "queue"];
 
     public Task<NodeResult> ExecuteAsync(NodeContext context, CancellationToken ct)
     {

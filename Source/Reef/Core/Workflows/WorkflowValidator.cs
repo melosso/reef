@@ -42,6 +42,13 @@ public static class WorkflowValidator
                 ValidateSchedule(node, errors);
             if (node.Type == WorkflowNodeCatalog.Webhook && WebhookSettings.MaxPerHour(node.Config ?? new JsonObject()) is < 1 or > 100_000)
                 errors.Add(new($"{node.Name ?? definition.Label}: Calls allowed per hour must be between 1 and 100000", node.Id, WorkflowNodeCatalog.MaxPerHour));
+            if (node.Type == WorkflowNodeCatalog.QueueTrigger)
+            {
+                if (QueueSettings.Tries(node.Config ?? new JsonObject()) is < 1 or > QueueSettings.MaxTries)
+                    errors.Add(new($"{node.Name ?? definition.Label}: Times to try must be between 1 and {QueueSettings.MaxTries}", node.Id, WorkflowNodeCatalog.Tries));
+                if (QueueSettings.RetrySeconds(node.Config ?? new JsonObject()) is < 1 or > QueueSettings.MaxRetrySeconds)
+                    errors.Add(new($"{node.Name ?? definition.Label}: Seconds between tries must be between 1 and {QueueSettings.MaxRetrySeconds}", node.Id, WorkflowNodeCatalog.RetrySeconds));
+            }
             if (node.Type == "wait" && WaitNodeExecutor.Duration(node.Config ?? new JsonObject()) is null)
                 errors.Add(new($"{node.Name ?? definition.Label}: Wait must be above 0 and at most 1 hour", node.Id, "Amount"));
         }

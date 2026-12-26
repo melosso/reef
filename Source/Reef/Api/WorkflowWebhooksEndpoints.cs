@@ -11,6 +11,7 @@ public static class WorkflowWebhooksEndpoints
     {
         app.MapPost("/api/workflows/{id:ulid(Workflows)}/webhooks/{node}/token", CreateToken).RequireAuthorization();
         app.MapGet("/api/workflows/{id:ulid(Workflows)}/webhooks/{node}/rejections", (int id, string node, [FromServices] TriggerRejections rejections) => rejections.List(id, node)).RequireAuthorization();
+        app.MapGet("/api/workflows/{id:ulid(Workflows)}/queues/{node}/status", (int id, string node, [FromServices] QueueListenerService listeners, CancellationToken ct) => listeners.StatusAsync(id, node, ct)).RequireAuthorization();
         app.MapPost("/webhooks/workflows/{token}", (string token, HttpRequest request, [FromServices] WebhookReceiver receiver, CancellationToken ct) => receiver.ReceiveAsync(token, request, ct));
     }
 

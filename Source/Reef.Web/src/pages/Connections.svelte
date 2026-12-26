@@ -24,12 +24,16 @@
     Sqlite: 'SQLite',
     Baseport: 'Baseport',
     TrailBase: 'TrailBase',
+    RabbitMQ: 'RabbitMQ',
+    Kafka: 'Kafka',
   };
   const EXAMPLES: Record<string, string> = {
     SqlServer: 'Server=localhost;Database=mydb;User Id=sa;Password=***;TrustServerCertificate=True;',
     MySQL: 'Server=localhost;Port=3306;Database=mydb;User=root;Password=***;',
     PostgreSQL: 'Host=localhost;Database=mydb;Username=postgres;Password=***;',
     Sqlite: 'Data Source=/path/to/staging.db',
+    RabbitMQ: 'amqp://user:password@localhost:5672/',
+    Kafka: 'Servers=localhost:9092;Username=reef;Password=***;Mechanism=PLAIN;Encryption=true',
   };
 
   interface Form {
@@ -330,7 +334,7 @@
                   <div class="empty-state">
                     <StrokeBackground subtle />
                     <h2>No connections</h2>
-                    <p>A connection stores the database address and credentials that workflow steps query.</p>
+                    <p>A connection stores the address and sign-in of a database or message queue.</p>
                     <button type="button" class="btn primary" onclick={() => records.open('new')}>New connection</button>
                   </div>
                 {:else}No connection matches the search.{/if}

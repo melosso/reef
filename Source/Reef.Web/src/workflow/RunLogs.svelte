@@ -148,7 +148,9 @@
               <span class="muted">{runOutcome(step)}</span>
               <div class="sides" role="group" aria-label="Step data">
                 {#if hasRequest}
-                  <button type="button" aria-pressed={shownSide === 'request'} onclick={() => (side = 'request')}>Request</button>
+                  <button type="button" aria-pressed={shownSide === 'request'} onclick={() => (side = 'request')}>
+                    {typeOf(step.nodeId) === 'queue' ? 'Message' : 'Request'}
+                  </button>
                 {/if}
                 <button type="button" aria-pressed={shownSide === 'input'} disabled={!hasInput} onclick={() => (side = 'input')}>
                   Input

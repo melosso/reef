@@ -24,6 +24,7 @@
   import type { WorkflowNodeDefinition } from '../models/WorkflowNodeDefinition';
   import PanelGrip from '../components/PanelGrip.svelte';
   import ItemsTable from './ItemsTable.svelte';
+  import QueueState from './QueueState.svelte';
   import WebhookRejections from './WebhookRejections.svelte';
   import SmartSyncState from './SmartSyncState.svelte';
   import { lastPass, samples, stepKind } from './graph';
@@ -291,6 +292,7 @@
   </div>
   {#snippet settingsView()}
     <div class="fields">
+      {#if def.type === 'queue' && workflow.id}<QueueState workflowId={workflow.id} nodeId={node.id} />{/if}
       {#if def.type === 'webhook'}
         <div class="field">
           <span class="label">Webhook URL</span>

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Reef.Core.Services;
 using Reef.Core.Workflows.Catalogs;
@@ -24,7 +25,7 @@ public sealed class TriggerRequestReader(WebhookUploads uploads)
                 throw new InvalidDataException("The request has no file and no fields");
         }
         else
-            items = await WebhookForms.ReadAsync(request, ct) ?? await JsonItems.ReadAsync(request.Body, ct);
+            items = await WebhookForms.ReadAsync(request, ct) ?? await JsonAsync(request.Body, ct);
 
         if (WebhookSettings.List(config, WorkflowNodeCatalog.RequiredFields).Find(path => items.Items.Count == 0 || items.Items.Exists(row => RowValues.Text(RowValues.Get(row, path)).Length == 0)) is { } missing)
             throw new InvalidDataException($"Required field {missing} is missing");
@@ -36,6 +37,18 @@ public sealed class TriggerRequestReader(WebhookUploads uploads)
         .ToDictionary(h => h.Key, h => h.Value.ToString(), StringComparer.OrdinalIgnoreCase);
 
     public static Dictionary<string, string> Query(HttpRequest request) => request.Query.ToDictionary(q => q.Key, q => q.Value.ToString());
+
+    private static async Task<WorkflowItems> JsonAsync(Stream body, CancellationToken ct)
+    {
+        try
+        {
+            return await JsonItems.ReadAsync(body, ct);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException($"The body is not valid JSON. Check line {ex.LineNumber + 1}", ex);
+        }
+    }
 
     private static async Task<WorkflowItems> WholeAsync(HttpRequest request, JsonObject config, WorkflowItems items, CancellationToken ct)
     {

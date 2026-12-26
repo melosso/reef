@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Reef.Core.PublicIds;
 using Reef.Core.Services;
@@ -36,10 +35,6 @@ public sealed class WebhookReceiver(WorkflowService workflows, WebhookService li
         catch (BadHttpRequestException ex)
         {
             return Refuse(workflow, node, ex.StatusCode, "invalid_body", ex.Message);
-        }
-        catch (JsonException ex)
-        {
-            return Refuse(workflow, node, StatusCodes.Status400BadRequest, "invalid_body", $"The body is not valid JSON. Check line {ex.LineNumber + 1}");
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or InvalidDataException)
         {
