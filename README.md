@@ -60,6 +60,8 @@ Read the first account with `docker compose exec reef cat /app/data/Reef.db.boot
 
 The [install guide](https://melosso.github.io/reef/guide/install/) describes Linux packages, Windows Server and macOS.
 
+![A brief preview of Reef](.github/images/reef.gif)
+
 ## License
 
 Reef is licensed under the **EUPL 1.2**. Commercial use, modification and distribution are permitted. Distributed modifications are released under EUPL-compatible terms. See [LICENSE](LICENSE).
