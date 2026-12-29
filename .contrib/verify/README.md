@@ -53,26 +53,27 @@ Date: 2026-12-29. Not applicable: 3. Blocked: 0. Flaky: 0. Hops: dev (HEAD), sta
 
 | Script | Total | Passed | Failed |
 | --- | --- | --- | --- |
-| chain | 288 | 288 | 0 |
+| chain | 300 | 300 | 0 |
 | pages | 2263 | 2263 | 0 |
 | forms | 235 | 235 | 0 |
-| flows | 144 | 144 | 0 |
+| flows | 149 | 149 | 0 |
 | sweep | 672 | 672 | 0 |
+| export | 21 | 21 | 0 |
 
 ## Controls per route
 
 The sweep used every control once.
 
-- [x] `/workflows`: a Reef, button New workflow, button Search or run a command, a Overview, a Inbox, button Collapse sidebar, a Admin, button Account menu, a #, a Workflows, a Executions, a Connections, a Secrets, a Destinations, a Templates, input Search workflows, select Last run, button Select …, button Name, button Triggers, button Last run, button Updated, button Status, input Select …, a Failed just now, button Run …, a Success just now
+- [x] `/workflows/new`: a Reef, button New workflow, button Search or run a command, a Overview, a Inbox, button Expand sidebar, a Admin, button Account menu, a Workflows, input Name, input Active, button Workflow settings, button Save, button Run …, button Disable, button Duplicate, button Delete, div Handle, button Add or connect a step after success, button Fit, button Zoom in, button Zoom out, button #%, button Tidy up, button Add step, button Add note, button Setup, button Logs
 - [x] `/secrets`: button New secret, a #, a Workflows, a Executions, a Connections, a Secrets, a Destinations, a Templates, input Search secrets, button Name, button Type, button Allowed host, button Updated, button Edit …, button Delete …
-- [x] `/connections/:id`: button Close panel, input Name, select Type, textarea Connection string, input Tags, button Delete, button Disable, button Test connection, button Save
 - [x] `/connections`: button New connection, a #, a Workflows, a Executions, a Connections, a Secrets, a Destinations, a Templates, input Search connections, select Tag, button Name, button Type, button Tags, button Last test, button Status, button erp, button test, button Edit …, button Delete …, button &lt;b>x&lt;/b>
+- [x] `/connections/:id`: button Close panel, input Name, select Type, textarea Connection string, input Tags, button Delete, button Disable, button Test connection, button Save
 - [x] `/connections/new`: button Close panel, input Name, select Type, button Insert example, textarea Connection string Insert example, input Tags, button Test connection, button Save
-- [x] `/workflows/new`: a Workflows, input Name, input Active, button Workflow settings, button Save, button Run …, button Disable, button Duplicate, button Delete, div Handle, button Add or connect a step after success, button Fit, button Zoom in, button Zoom out, button #%, button Tidy up, button Add step, button Add note, button Setup, button Logs
+- [x] `/workflows`: a #, a Workflows, a Executions, a Connections, a Secrets, a Destinations, a Templates, input Search workflows, select Last run, button Select …, button Name, button Triggers, button Last run, button Updated, button Status, input Select …, a Failed just now, button Run …, a Success just now
 - [x] `/workflows/:id webhook`: a Workflows, span Webhook orders, input Active, button Workflow settings, button Insert a step here, button Delete …, button Open webhook, button Disable, button Duplicate, button Delete, div Handle, button Add or connect a step after success, button Run …, button Add or connect a step after true, button Add or connect a step after false, button Editor, button Executions, button Fit, button Zoom in, button Zoom out, button #%, button Tidy up, button Add step, button Add note, button Setup, button Logs
 - [x] `/workflows/:id 30 steps`: a Workflows, span Thirty steps, input Active, button Workflow settings, button Insert a step here, button Delete …, button Run …, button Disable, button Duplicate, button Delete, div Handle, button Add or connect a step after success, button Editor, button Executions, button Fit, button Zoom in, button Zoom out, button #%, button Tidy up, button Add step, button Add note, button Setup, button Logs
-- [x] `/workflows/:id`: a Workflows, span Good orders, input Active, button Workflow settings, button Insert a step here, button Delete …, button Run …, button Disable, button Duplicate, button Delete, div Handle, button Add or connect a step after success, button Add or connect a step after true, button Add or connect a step after false, button Editor, button Executions, button Fit, button Zoom in, button Zoom out, button #%, button Tidy up, button Add step, button Add note, button Setup, button Logs
 - [x] `/workflows/:id failing`: a Workflows, span Failing orders, input Active, button Workflow settings, button Insert a step here, button Delete …, button Run …, button Disable, button Duplicate, button Delete, div Handle, button Add or connect a step after success, button Editor, button Executions, button Fit, button Zoom in, button Zoom out, button #%, button Tidy up, button Add step, button Add note, button Setup, button Logs
+- [x] `/workflows/:id`: a Workflows, span Good orders, input Active, button Workflow settings, button Insert a step here, button Delete …, button Run …, button Disable, button Duplicate, button Delete, div Handle, button Add or connect a step after success, button Add or connect a step after true, button Add or connect a step after false, button Editor, button Executions, button Fit, button Zoom in, button Zoom out, button #%, button Tidy up, button Add step, button Add note, button Setup, button Logs
 - [x] `/secrets/new`: button Close panel, input Name, select Type, input Value, input Allowed host, button Save
 - [x] `/secrets/:id`: button Close panel, input Name, select Type, input Value, input Allowed host, button Delete, button Save
 - [x] `/destinations`: button New destination, a #, a Workflows, a Executions, a Connections, a Secrets, a Destinations, a Templates, input Search destinations, select Type, button Name, button Type, button Description, button Tags, button Status, button Edit …, button Delete …
@@ -82,8 +83,8 @@ The sweep used every control once.
 - [x] `/templates/new`: button Close panel, input Name, select Type, input Description, div Template, button Validate, button Preview, select Output format, input Tags, input Active template, button Cancel, button Save
 - [x] `/templates/:id`: button Close panel, input Name, select Type, input Description, div Template, button Validate, button Preview, select Output format, input Tags, input Active template, button Cancel, button Save
 - [x] `/jobs`: a System, a Logs, a Audit log, a Users, a API keys, a OIDC, a MCP, a Context, a Notifications, a Email templates, a Interpreters, a Jobs, a Danger zone, button New job, input Search jobs, select Health, select Status, button Job, button Schedule, button Status, button Health, button Runs, button Run …, button History of …, button Edit …, button Delete …
-- [x] `/executions`: button Refresh, a #, a Workflows, a Executions, a Connections, a Secrets, a Destinations, a Templates, select Workflow, select Status, button Workflow, button Trigger, button Status, button Reason, button Started, button Duration, a Failing orders, a Thirty steps, a Mail with approval, a Good orders, select Rows per page, button Next page
 - [x] `/executions/:id`: button Close panel, a System logs, button Open in editor, button Run …
+- [x] `/executions`: button Refresh, a #, a Workflows, a Executions, a Connections, a Secrets, a Destinations, a Templates, select Workflow, select Status, button Workflow, button Trigger, button Status, button Reason, button Started, button Duration, a Failing orders, a Thirty steps, a Mail with approval, a Good orders, select Rows per page, button Next page
 - [x] `/inbox`: button Resize inbox list, button Pending #, button Approved #, button History #, input Select …, button Order # just now Mail with approval
 - [x] `/inbox/history`: button Resize inbox list, button Pending #, button Approved #, button History #
 - [x] `/admin`: a System, a Logs, a Audit log, a Users, a API keys, a OIDC, a MCP, a Context, a Notifications, a Email templates, a Interpreters, a Jobs, a Danger zone, a Release notes, a # of #, a #
@@ -105,17 +106,17 @@ The sweep used every control once.
 ## Step types
 
 - [x] manual
-- [x] webhook
 - [x] schedule
+- [x] webhook
 - [x] queue
 - [x] query
 - [x] fetch
 - [x] parse
-- [x] mapping
 - [x] set
+- [x] mapping
 - [x] sort
-- [x] deltasync
 - [x] split
+- [x] deltasync
 - [x] splitout
 - [x] template
 - [x] if

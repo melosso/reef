@@ -54,9 +54,11 @@ for (const [kind, f] of Object.entries(FORMS)) {
   run('hostile text, saved twice, then edited and deleted', async (p, ok) => {
     const name = `${NASTY} ${kind}`;
     let posts = 0;
+    let release;
+    const held = new Promise((done) => (release = done));
     p.on('request', (r) => r.method() === 'POST' && new URL(r.url()).pathname === f.api && posts++);
     await p.route(`**${f.api}`, async (r) => {
-      if (r.request().method() === 'POST') await new Promise((s) => setTimeout(s, 500));
+      if (r.request().method() === 'POST') await held;
       await r.continue();
     });
     await f.fill(p);
@@ -67,6 +69,7 @@ for (const [kind, f] of Object.entries(FORMS)) {
     await saveButton(p).click({ timeout: 1000 }).catch(() => {});
     await p.focus(f.name);
     await p.keyboard.press('Enter');
+    release();
     await p.waitForSelector('.sheet', { state: 'detached', timeout: 6000 });
     await settle(p);
     ok('Repeated save sends one request', posts === 1, posts);
