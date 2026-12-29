@@ -41,6 +41,12 @@ for (const [route, path] of Object.entries(ROUTES))
         check(area, 'No broken values', !a.broken, a.broken);
         a.links.forEach((l) => links.add(l));
         if (w === 1440 && theme === 'light') {
+          let asked = 0;
+          const count = (r) => (asked += r.url().includes('/api/'));
+          page.on('request', count);
+          await page.waitForTimeout(800);
+          page.off('request', count);
+          check(area, 'An idle page sends few requests', asked <= 8, `${asked} in 800 ms`);
           inventory[route] = a.controls;
           const url = page.url();
           await page.reload();

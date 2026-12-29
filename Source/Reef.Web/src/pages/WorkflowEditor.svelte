@@ -307,8 +307,10 @@
   });
 
   // Webhooks and queues can finish a run between two polls
+  // The id alone, because every poll replaces the list of runs
+  const latestId = $derived(doc?.id && runs.latest[doc.id]?.id);
   $effect(() => {
-    if (doc?.id && runs.latest[doc.id]?.id && !live) untrack(follow).catch(() => {});
+    if (latestId && !live) untrack(follow).catch(() => {});
   });
 
   async function showLatest() {
