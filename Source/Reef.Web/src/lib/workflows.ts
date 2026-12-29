@@ -31,7 +31,7 @@ export function sendsEmail(workflow: Workflow): boolean {
 }
 
 // Email steps without approval ask first
-export async function runWorkflow(workflow: Workflow, trigger?: string): Promise<WorkflowExecution | null> {
+export async function runWorkflow(workflow: Workflow, trigger?: string, retryOf?: string): Promise<WorkflowExecution | null> {
   if (
     sendsEmail(workflow) &&
     !(await confirm({
@@ -45,7 +45,8 @@ export async function runWorkflow(workflow: Workflow, trigger?: string): Promise
   const key = `run-${workflow.id}`;
   notify.info(`${workflow.name} queued`, { key });
   const query = trigger ? `?trigger=${encodeURIComponent(trigger)}` : '';
-  const run = await trackRun(workflow.id!, () => api.post<WorkflowExecution>(`/api/workflows/${workflow.id}/run${query}`));
+  const url = retryOf ? `/api/workflow-executions/${retryOf}/retry` : `/api/workflows/${workflow.id}/run${query}`;
+  const run = await trackRun(workflow.id!, () => api.post<WorkflowExecution>(url));
   const editor = `/workflows/${workflow.id}`;
   if (run.status === 'Failed')
     notify.error(`${workflow.name}: ${run.errorMessage ?? 'Run failed'}`, {

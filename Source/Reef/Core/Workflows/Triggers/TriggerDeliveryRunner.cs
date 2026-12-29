@@ -87,7 +87,7 @@ public sealed class TriggerDeliveryRunner(WorkflowService workflows, WorkflowEng
 
     public async Task<WorkflowExecution> FinishAsync(TriggerDelivery delivery, WorkflowExecution run, int backoffSeconds = 0)
     {
-        var status = await deliveries.FinishAsync(delivery, run.Status == WorkflowRunStatus.Failed ? run.ErrorMessage ?? "The run failed" : null, backoffSeconds: backoffSeconds);
+        var status = await deliveries.FinishAsync(delivery, run.Status == WorkflowRunStatus.Failed ? run.ErrorMessage ?? "The run failed" : null, canRetry: !run.Stopped, backoffSeconds: backoffSeconds);
         if (status != TriggerDeliveryStatus.Done)
             ExecutionLogContext.Event(status == TriggerDeliveryStatus.Failed ? "Trigger.Failed" : "Trigger.Retried")
                 .Warning("Delivery {DeliveryId} is {Status} after attempt {Attempt}", delivery.Id, status, delivery.Attempts);

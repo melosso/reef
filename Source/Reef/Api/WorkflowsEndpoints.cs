@@ -45,6 +45,7 @@ public static class WorkflowsEndpoints
         app.MapGet("/api/workflow-executions/{id:ulid(WorkflowExecutions)}", async (int id, [FromServices] WorkflowRunStore runs, CancellationToken ct) =>
             await runs.GetAsync(id, ct) is { } run ? Results.Ok(run) : Results.NotFound()).RequireAuthorization();
         app.MapPost("/api/workflow-executions/{id:ulid(WorkflowExecutions)}/retry", Retry).RequireAuthorization();
+        app.MapPost("/api/workflow-executions/{id:ulid(WorkflowExecutions)}/stop", Stop).RequireAuthorization();
         app.MapDelete("/api/workflow-executions/{id:ulid(WorkflowExecutions)}", DeleteRun).RequireAuthorization();
     }
 
@@ -70,6 +71,16 @@ public static class WorkflowsEndpoints
         if (trigger.Type == WorkflowNodeCatalog.Webhook)
             return Results.BadRequest(new { message = "This request was not saved. Turn on Save each request in the webhook step" });
         return await Run(old.WorkflowId, old.TriggerNodeId, context, engine, audit);
+    }
+
+    private static async Task<IResult> Stop(int id, HttpContext context, [FromServices] WorkflowRunStore runs, [FromServices] RunningWorkflows running, [FromServices] AuditService audit, CancellationToken ct)
+    {
+        if (await runs.GetAsync(id, ct) is not { } run)
+            return Results.NotFound();
+        if (!await running.StopAsync(id))
+            return Results.Conflict(new { message = "This run is not running" });
+        await audit.LogAsync("Workflow", run.WorkflowId, "StopRun", context.User.Identity?.Name ?? "Unknown", (string?)null, context);
+        return Results.NoContent();
     }
 
     private static async Task<IResult> DeleteRun(int id, HttpContext context, [FromServices] WorkflowRunStore runs, [FromServices] AuditService audit, CancellationToken ct)

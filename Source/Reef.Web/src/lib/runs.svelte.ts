@@ -1,4 +1,5 @@
 import { api } from './api';
+import { confirm } from './confirm.svelte';
 import type { WorkflowExecution } from '../models/WorkflowExecution';
 
 const URL = '/api/workflow-executions/latest';
@@ -11,6 +12,11 @@ export const isRunning = (id: string): boolean => runs.started.includes(id) || r
 export async function refreshRuns(): Promise<void> {
   const list = await api.get<WorkflowExecution[]>(URL);
   runs.latest = Object.fromEntries(list.map((r) => [r.workflowId, r]));
+}
+
+export async function stopRun(runId: string): Promise<void> {
+  if (await confirm({ title: 'Stop this run?', message: 'Steps that finished are not undone.', confirm: 'Stop run', danger: true }))
+    await api.post(`/api/workflow-executions/${runId}/stop`);
 }
 
 // the run endpoints answer when the run ends, a short run stays marked long enough to notice

@@ -348,6 +348,7 @@ public partial class Program
         services.AddSingleton<Core.Workflows.Engine.WorkflowHoldStore>();
         services.AddSingleton<Core.Workflows.Engine.WorkflowCheckpointCodec>();
         services.AddScoped<ExecutionLogContext>();
+        services.AddSingleton<Core.Workflows.Engine.RunningWorkflows>();
         services.AddScoped<Core.Workflows.Engine.WorkflowEngine>();
         services.AddScoped<Core.Workflows.Engine.NodeInvoker>();
         services.AddScoped<Core.Workflows.Engine.NodeTester>();

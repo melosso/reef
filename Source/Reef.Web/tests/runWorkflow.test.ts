@@ -29,6 +29,12 @@ describe('runWorkflow', () => {
     expect(post).toHaveBeenNthCalledWith(2, `/api/workflows/${doc.id}/run`);
   });
 
+  it('repeats a run with its own request', async () => {
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ status: 'Success' });
+    await runWorkflow(workflow(null), undefined, 'run1');
+    expect(post).toHaveBeenCalledExactlyOnceWith('/api/workflow-executions/run1/retry');
+  });
+
   it('sends no request for an email run the user declines', async () => {
     const post = vi.spyOn(api, 'post').mockResolvedValue({ status: 'Success' });
     const run = runWorkflow(workflow({}));

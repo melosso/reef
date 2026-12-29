@@ -8,7 +8,7 @@ using Reef.Core.Workflows.Triggers;
 namespace Reef.Core.Workflows.Engine;
 
 public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, NodeInvoker invoker, NotificationService notifications,
-    WorkflowHoldStore holds, WorkflowCheckpointCodec checkpoints, DatabaseConfig database, ExecutionLogContext logs, DeltaSyncService deltas)
+    WorkflowHoldStore holds, WorkflowCheckpointCodec checkpoints, DatabaseConfig database, ExecutionLogContext logs, DeltaSyncService deltas, RunningWorkflows running)
 {
     // Run ids restart per database, so two Reef instances on one host would share and delete each other's folders
     private readonly string _folderKey = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(database.ConnectionString)))[..8];
@@ -109,8 +109,11 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         return run;
     }
 
-    private async Task<WorkflowExecution> ContinueAsync(WorkflowRunState state, CancellationToken ct)
+    private async Task<WorkflowExecution> ContinueAsync(WorkflowRunState state, CancellationToken outer)
     {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(outer);
+        var ct = stop.Token;
+        bool Stopped() => ct.IsCancellationRequested && !outer.IsCancellationRequested;
         var (workflow, run, graph, pending, waiting, latest, states, passes) = (state.Workflow, state.Run, state.Graph, state.Pending, state.Waiting, state.Latest, state.States, state.Passes);
         using var runScope = logs.Run(run);
         var hidden = HiddenFields.Of(workflow, state.TriggerNodeId);
@@ -125,11 +128,19 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         ApprovalRequest? request = null;
         string? checkpoint = null;
         var workFolder = Directory.CreateDirectory(WorkFolder(run.Id)).FullName;
+        running.Add(run.Id, stop);
         try
         {
             while (Next(pending, waiting) is { } step)
             {
                 var (node, inputs) = step;
+                if (Stopped())
+                {
+                    run.Status = WorkflowRunStatus.Failed;
+                    failedNode = node.Id;
+                    run.ErrorMessage = $"Stopped before {Title(node)}";
+                    break;
+                }
                 var pass = passes.GetValueOrDefault(node.Id);
                 using var nodeScope = ExecutionLogContext.Node(node, pass + 1);
                 if (pass >= workflow.MaxPasses)
@@ -245,9 +256,11 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         }
         finally
         {
+            running.Remove(run.Id);
             Directory.Delete(workFolder, recursive: true);
         }
 
+        run.Stopped = run.Status == WorkflowRunStatus.Failed && Stopped();
         if (paused is null && run.Status != WorkflowRunStatus.Failed)
         {
             foreach (var node in workflow.Nodes.Where(n => graph.Reachable.Contains(n.Id) && !passes.ContainsKey(n.Id)))

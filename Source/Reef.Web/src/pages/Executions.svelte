@@ -3,7 +3,7 @@
   import { isAdmin } from '../lib/session.svelte';
   import { peek } from '../lib/responseCache';
   import { overviewTabs } from '../lib/nav';
-  import { Pencil, Play, RefreshCw } from '@lucide/svelte';
+  import { Pencil, Play, RefreshCw, Square } from '@lucide/svelte';
   import StrokeBackground from '../components/StrokeBackground.svelte';
   import Page from '../components/Page.svelte';
   import Pager from '../components/Pager.svelte';
@@ -20,6 +20,7 @@
   import { shownStatus } from '../lib/runOutcome';
   import { statusKind, statusLabel } from '../lib/status';
   import { tooltip } from '../lib/tooltip';
+  import { stopRun } from '../lib/runs.svelte';
   import { listWorkflows, runWorkflow } from '../lib/workflows';
   import type { PagedResult } from '../models/PagedResult';
   import type { Workflow } from '../models/Workflow';
@@ -102,6 +103,16 @@
         .catch((e) => notify.fail(e, 'execution'));
   });
 
+  $effect(() => {
+    if (detail?.status !== 'Running' && detail?.status !== 'Queued') return;
+    const id = detail.id;
+    const timer = setInterval(async () => {
+      const next = await api.get<WorkflowExecution>(`/api/workflow-executions/${id}`).catch(() => null);
+      if (next && detailId === id) detail = next;
+    }, 2000);
+    return () => clearInterval(timer);
+  });
+
   function filter(key: string, value: string) {
     setQuery('page', null);
     setQuery(key, value || null);
@@ -117,10 +128,10 @@
   }
 
   async function rerun() {
-    if (!detailWorkflow) return;
+    if (!detailWorkflow || !detail) return;
     rerunning = true;
     try {
-      const started = await runWorkflow(detailWorkflow);
+      const started = await runWorkflow(detailWorkflow, undefined, detail.id);
       if (started) navigate(`/executions/${started.id}`);
       await load();
     } catch (e) {
@@ -272,9 +283,15 @@
       >
         <Pencil size={14} />Open in editor
       </button>
-      <button type="button" class="btn primary" aria-busy={rerunning} disabled={!detailWorkflow || rerunning} onclick={rerun}>
-        <Play size={14} />Run again
-      </button>
+      {#if detail?.status === 'Running'}
+        <button type="button" class="btn danger" onclick={() => stopRun(detail!.id).catch((e) => notify.fail(e, 'execution'))}>
+          <Square size={14} />Stop
+        </button>
+      {:else}
+        <button type="button" class="btn primary" aria-busy={rerunning} disabled={!detailWorkflow || rerunning} onclick={rerun}>
+          <Play size={14} />Run again
+        </button>
+      {/if}
     {/snippet}
   </Sheet>
 {/if}

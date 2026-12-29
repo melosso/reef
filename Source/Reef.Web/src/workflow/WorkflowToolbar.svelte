@@ -1,7 +1,20 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { MiniMap, Panel, useNodesInitialized, useSvelteFlow, type XYPosition } from '@xyflow/svelte';
-  import { BroomSparkles, ListChecks, LoaderCircle, Maximize, Play, Plus, Redo2, StickyNote, Undo2, ZoomIn, ZoomOut } from '@lucide/svelte';
+  import {
+    BroomSparkles,
+    ListChecks,
+    LoaderCircle,
+    Maximize,
+    Play,
+    Plus,
+    Redo2,
+    StickyNote,
+    Undo2,
+    ZoomIn,
+    ZoomOut,
+    Square,
+  } from '@lucide/svelte';
   import { tooltip } from '../lib/tooltip';
   import type { WorkflowNodeDefinition } from '../models/WorkflowNodeDefinition';
   import type { StepLink } from '../models/StepLink';
@@ -25,6 +38,7 @@
     onadd,
     onnote,
     onrun,
+    onstop,
     onundo,
     onredo,
     ontidy,
@@ -47,6 +61,7 @@
     onadd: (type: string) => void;
     onnote: () => void;
     onrun: () => void;
+    onstop?: () => void;
     onundo: () => void;
     onredo: () => void;
     ontidy: () => void;
@@ -195,6 +210,11 @@
       >
         {#if live}<LoaderCircle size={14} />{:else}<Play size={14} />{/if}<span class="label">Run workflow</span>
       </button>
+      {#if live && onstop}
+        <button type="button" class="tb icon" aria-label="Stop run" {@attach tooltip(() => 'Stop run')} onclick={onstop}>
+          <Square size={14} />
+        </button>
+      {/if}
     </div>
     <StepPicker {catalog} {links} {onlink} {onadd} {onclose} />
   </Panel>{/if}

@@ -21,7 +21,7 @@
   import { copyText, notify } from '../lib/notify';
   import { match, navigate, route, setLeaveGuard, setQuery } from '../lib/router.svelte';
   import { remember } from '../lib/recent.svelte';
-  import { isRunning, refreshRuns, runs, trackRun } from '../lib/runs.svelte';
+  import { isRunning, refreshRuns, runs, stopRun, trackRun } from '../lib/runs.svelte';
   import { runOutcome } from '../lib/runOutcome';
   import { tooltip } from '../lib/tooltip';
   import { runWorkflow } from '../lib/workflows';
@@ -472,6 +472,11 @@
     } catch (e) {
       notify.fail(e, 'workflow-run');
     }
+  }
+
+  async function stopLatest() {
+    const latest = runs.latest[doc?.id ?? ''];
+    if (latest?.status === 'Running') await stopRun(latest.id).catch((e) => notify.fail(e, 'workflow-run'));
   }
 
   async function deleteRun() {
@@ -1318,6 +1323,7 @@
             runHint={dirty ? 'Save and run from the manual trigger' : 'Run from the manual trigger'}
             onnote={() => addNote()}
             onrun={() => runNow()}
+            onstop={runs.latest[doc.id ?? '']?.status === 'Running' ? stopLatest : undefined}
             canUndo={revision >= 0 && history.canUndo}
             canRedo={revision >= 0 && history.canRedo}
             {links}
