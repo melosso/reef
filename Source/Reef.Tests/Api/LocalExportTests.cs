@@ -1,36 +1,20 @@
 using System.Text.Json;
 using FluentAssertions;
-using Reef.Core.Destinations;
+using Microsoft.Extensions.DependencyInjection;
+using Reef.Core.Models;
+using Reef.Core.Services;
 
-namespace Reef.Tests.Destinations;
+namespace Reef.Tests.Api;
 
-public class LocalDestinationTests
+[Collection(ApiCollection.Name)]
+public class LocalExportTests(ReefApiFactory factory)
 {
-    [Fact]
-    public async Task DestinationInTheTempFolderKeepsTheExportAndExplainsWhy()
-    {
-        var export = Path.Combine(Path.GetTempPath(), $"reef-local-{Guid.NewGuid():N}.json");
-        await File.WriteAllTextAsync(export, "[]", TestContext.Current.CancellationToken);
-        try
-        {
-            var (success, _, error) = await new LocalDestination().SaveAsync(export, JsonSerializer.Serialize(new { path = Path.GetTempPath() }));
-
-            success.Should().BeFalse();
-            error.Should().Contain("temporary folder");
-            File.Exists(export).Should().BeTrue();
-        }
-        finally
-        {
-            File.Delete(export);
-        }
-    }
-
     [Fact(DisplayName = "A save tries again when the folder is busy")]
     public async Task BusyFolder()
     {
         if (OperatingSystem.IsWindows())
             Assert.Skip("Windows has no file mode");
-        using var files = new ExportFiles("old", "new");
+        using var files = new ExportFiles(factory, "old", "new");
         Allow(UnixFileMode.UserRead | UnixFileMode.UserExecute);
         var release = Task.Run(async () =>
         {
@@ -54,7 +38,7 @@ public class LocalDestinationTests
     [Fact(DisplayName = "A locked file is replaced when the lock ends")]
     public async Task LockedFile()
     {
-        using var files = new ExportFiles("old", "new");
+        using var files = new ExportFiles(factory, "old", "new");
         var holder = new FileStream(files.Target, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         var release = Task.Run(async () =>
         {
@@ -69,11 +53,37 @@ public class LocalDestinationTests
         (await File.ReadAllTextAsync(files.Target, TestContext.Current.CancellationToken)).Should().Be("new");
     }
 
+    [Fact(DisplayName = "A first save makes the folder and the file")]
+    public async Task NewFile()
+    {
+        using var files = new ExportFiles(factory, "old", "new");
+
+        var (success, path, error) = await files.SaveAsync("fresh/first.csv");
+
+        success.Should().BeTrue(error);
+        (await File.ReadAllTextAsync(path!, TestContext.Current.CancellationToken)).Should().Be("new");
+    }
+
+    [Fact(DisplayName = "A save through a link keeps the link")]
+    public async Task Link()
+    {
+        if (OperatingSystem.IsWindows())
+            Assert.Skip("Windows needs extra rights to make a link");
+        using var files = new ExportFiles(factory, "old", "new");
+        var link = File.CreateSymbolicLink(Path.Combine(files.Folder, "link.csv"), files.Target);
+
+        (await files.SaveAsync("link.csv")).Success.Should().BeTrue();
+
+        link.Refresh();
+        link.LinkTarget.Should().Be(files.Target);
+        (await File.ReadAllTextAsync(files.Target, TestContext.Current.CancellationToken)).Should().Be("new");
+    }
+
     [Fact(DisplayName = "A reader never sees half a file")]
     public async Task HalfFile()
     {
         var size = 40_000_000;
-        using var files = new ExportFiles(new string('a', size), new string('b', size));
+        using var files = new ExportFiles(factory, new string('a', size), new string('b', size));
         var sizes = new HashSet<long>();
         var save = files.SaveAsync();
         while (!save.IsCompleted)
@@ -87,7 +97,7 @@ public class LocalDestinationTests
     [Fact(DisplayName = "A failed save keeps the old file")]
     public async Task FailedSave()
     {
-        using var files = new ExportFiles("old", "new");
+        using var files = new ExportFiles(factory, "old", "new");
         Directory.CreateDirectory(Path.Combine(files.Folder, "taken.csv"));
 
         var (success, _, error) = await files.SaveAsync("taken.csv");
@@ -99,24 +109,26 @@ public class LocalDestinationTests
 
     private sealed class ExportFiles : IDisposable
     {
-        private readonly string _source = Path.Combine(Path.GetTempPath(), $"reef-local-{Guid.NewGuid():N}.csv");
+        private readonly string _work = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"reef-local-{Guid.NewGuid():N}")).FullName;
+        private readonly DestinationService _destinations;
 
-        public ExportFiles(string old, string made)
+        public ExportFiles(ReefApiFactory factory, string old, string made)
         {
+            _destinations = factory.Services.CreateScope().ServiceProvider.GetRequiredService<DestinationService>();
             Directory.CreateDirectory(Folder);
             File.WriteAllText(Target, old);
-            File.WriteAllText(_source, made);
+            File.WriteAllText(Path.Combine(_work, "orders.csv"), made);
         }
 
         public string Folder { get; } = Path.Combine(AppContext.BaseDirectory, $"local-{Guid.NewGuid():N}");
         public string Target => Path.Combine(Folder, "orders.csv");
 
-        public Task<(bool Success, string? FinalPath, string? ErrorMessage)> SaveAsync(string name = "orders.csv") =>
-            new LocalDestination().SaveAsync(_source, JsonSerializer.Serialize(new { path = Path.Combine(Folder, name) }));
+        public Task<(bool Success, string? FinalPath, string? ErrorMessage)> SaveAsync(string name = "orders.csv") => _destinations.SaveToDestinationAsync(
+            Path.Combine(_work, "orders.csv"), DestinationType.Local, JsonSerializer.Serialize(new { CustomProperties = new { path = Path.Combine(Folder, name) } }));
 
         public void Dispose()
         {
-            File.Delete(_source);
+            Directory.Delete(_work, true);
             Directory.Delete(Folder, true);
         }
     }

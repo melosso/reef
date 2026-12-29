@@ -5,7 +5,9 @@ public static class FileReplacer
 {
     public static async Task ReplaceAsync(string source, string target, int attempts, TimeSpan wait)
     {
-        target = File.ResolveLinkTarget(target, returnFinalTarget: true)?.FullName ?? target;
+        // A link keeps pointing at the same file
+        if (File.Exists(target))
+            target = File.ResolveLinkTarget(target, returnFinalTarget: true)?.FullName ?? target;
         var part = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(target))!, $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.part");
         for (var attempt = 1; ; attempt++)
         {
