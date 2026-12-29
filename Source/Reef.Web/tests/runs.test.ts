@@ -37,7 +37,7 @@ it('shows a run in progress on the list and in recent until it ends', async () =
 
   latest = [{ id: 'r', workflowId: 'w', status: 'Failed', startedAt: '2026-12-20T09:00:00Z' }];
   finish();
-  expect(await screen.findByText(/^Failed ./)).toBeTruthy();
+  expect(await screen.findByText(/^Failed [^(]/)).toBeTruthy();
   expect(screen.queryByText('Running')).toBeNull();
   expect(sidebar.container.querySelector('.recent .status.err')).toBeTruthy();
 });

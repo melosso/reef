@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RetryLoad from '../RetryLoad.svelte';
   import { unsavedChanges } from '../../lib/unsavedChanges.svelte';
   import { Pencil, Plus, Trash2 } from '@lucide/svelte';
   import Sheet from '../Sheet.svelte';
@@ -9,6 +10,7 @@
   import type { User } from '../../models/User';
   import { confirm } from '../../lib/confirm.svelte';
   import { formatDateTime, formatRelative } from '../../lib/format';
+  import { fieldErrors } from '../../lib/fieldErrors.svelte';
   import { notify } from '../../lib/notify';
   import { session } from '../../lib/session.svelte';
   import { tooltip } from '../../lib/tooltip';
@@ -28,12 +30,20 @@
   let form = $state<Form | null>(null);
   const changes = unsavedChanges(() => form);
   let busy = $state(false);
+  const problems = fieldErrors();
+
+  let loaded = $state(false);
+  let failed = $state(false);
 
   async function load() {
-    users = await api.get<User[]>('/api/admin/users').catch((e) => {
+    try {
+      users = await api.get<User[]>('/api/admin/users');
+      loaded = true;
+      failed = false;
+    } catch (e) {
+      failed = !loaded;
       notify.fail(e, 'users');
-      return [];
-    });
+    }
   }
 
   $effect(() => {
@@ -41,6 +51,7 @@
   });
 
   function create() {
+    problems.clear();
     form = { username: '', newUsername: '', displayName: '', password: '', role: 'User', isActive: true };
     changes.markSaved();
   }
@@ -50,6 +61,7 @@
   }
 
   function edit(u: User) {
+    problems.clear();
     form = {
       id: u.id,
       isFirstAdmin: u.isFirstAdmin,
@@ -66,6 +78,7 @@
   async function save(e: SubmitEvent) {
     e.preventDefault();
     if (!form) return;
+    problems.clear();
     busy = true;
     try {
       if (!form.id) {
@@ -85,6 +98,7 @@
       form = null;
       await load();
     } catch (err) {
+      problems.read(err);
       notify.fail(err, 'user-save');
     } finally {
       busy = false;
@@ -176,7 +190,13 @@
           </td>
         </tr>
       {:else}
-        <tr><td colspan="6" class="empty">No users</td></tr>
+        <tr>
+          <td colspan="6" class="empty">
+            {#if failed}<RetryLoad what="users" onretry={load} />
+            {:else if !loaded}Loading users
+            {:else}No users{/if}
+          </td>
+        </tr>
       {/each}
     </tbody>
   </table>
@@ -187,12 +207,24 @@
     <form id="user-form" class="fields" onsubmit={save}>
       {#if form.id}
         <div class="field">
-          <label for="u-name">Username</label><input id="u-name" bind:value={form.newUsername} autocomplete="off" autocapitalize="none" />
+          <label for="u-name">Username</label><input
+            id="u-name"
+            bind:value={form.newUsername}
+            autocomplete="off"
+            autocapitalize="none"
+            aria-invalid={problems.invalid('Username')}
+          />
         </div>
         <div class="field"><label for="u-display">Display name</label><input id="u-display" bind:value={form.displayName} /></div>
       {:else}
         <div class="field">
-          <label for="u-name">Username</label><input id="u-name" bind:value={form.username} autocomplete="off" autocapitalize="none" />
+          <label for="u-name">Username</label><input
+            id="u-name"
+            bind:value={form.username}
+            autocomplete="off"
+            autocapitalize="none"
+            aria-invalid={problems.invalid('Username')}
+          />
         </div>
       {/if}
       <div class="field">
@@ -204,14 +236,20 @@
         >
           Role
         </label>
-        <select id="u-role" bind:value={form.role} disabled={form.isFirstAdmin}>
+        <select id="u-role" bind:value={form.role} disabled={form.isFirstAdmin} aria-invalid={problems.invalid('Role')}>
           <option value="User">User</option><option value="Admin">Admin</option>
         </select>
       </div>
       <div class="field">
         <label for="u-pass" {@attach tooltip(() => (form?.id ? 'Leave empty to keep the current password' : null))}>
           {form.id ? 'New password' : 'Password'}
-        </label><input id="u-pass" type="password" autocomplete="new-password" bind:value={form.password} />
+        </label><input
+          id="u-pass"
+          type="password"
+          autocomplete="new-password"
+          bind:value={form.password}
+          aria-invalid={problems.invalid('Password')}
+        />
       </div>
       {#if form.id}<label class="check"><input type="checkbox" role="switch" bind:checked={form.isActive} />Active account</label>{/if}
     </form>

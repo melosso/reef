@@ -1,7 +1,20 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { MiniMap, Panel, useNodesInitialized, useSvelteFlow, type XYPosition } from '@xyflow/svelte';
-  import { BroomSparkles, ListChecks, LoaderCircle, Maximize, Play, Plus, Redo2, StickyNote, Undo2, ZoomIn, ZoomOut } from '@lucide/svelte';
+  import {
+    BroomSparkles,
+    ListChecks,
+    LoaderCircle,
+    Maximize,
+    Play,
+    Plus,
+    Redo2,
+    StickyNote,
+    Undo2,
+    ZoomIn,
+    ZoomOut,
+    Square,
+  } from '@lucide/svelte';
   import { tooltip } from '../lib/tooltip';
   import type { WorkflowNodeDefinition } from '../models/WorkflowNodeDefinition';
   import type { StepLink } from '../models/StepLink';
@@ -25,6 +38,7 @@
     onadd,
     onnote,
     onrun,
+    onstop,
     onundo,
     onredo,
     ontidy,
@@ -47,6 +61,7 @@
     onadd: (type: string) => void;
     onnote: () => void;
     onrun: () => void;
+    onstop?: () => void;
     onundo: () => void;
     onredo: () => void;
     ontidy: () => void;
@@ -55,7 +70,7 @@
   } = $props();
 
   const flow = useSvelteFlow();
-  const fitPadding = $derived(readonly ? '48px' : ({ x: '48px', y: '48px', left: '80px' } as const));
+  const motion = (ms: number) => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms);
   // Keep the selected step clear of the panel
   function reveal(id: string, panel: number) {
     const node = flow.getNode(id);
@@ -68,7 +83,7 @@
     if (right > room - 32 || left < 32)
       flow.setCenter(node.position.x + (node.measured?.width ?? 220) / 2 + panel / 2 / scale, node.position.y + 40, {
         zoom: scale,
-        duration: 200,
+        duration: motion(200),
       });
   }
 
@@ -76,12 +91,23 @@
   const showMap = $derived(initialized.current && flow.getNodes().length > 8);
   let fitted = false;
 
+  // The overview covers the bottom right corner of a wide canvas
+  function fitPadding() {
+    const wide = (document.querySelector('.svelte-flow')?.clientWidth ?? 0) > 1000;
+    return { top: '48px', right: '48px', bottom: showMap && wide ? '180px' : '48px', left: readonly ? '48px' : '80px' } as const;
+  }
+
   onMount(() =>
     register(
       (p) => flow.screenToFlowPosition(p),
       reveal,
       () =>
-        flow.fitView({ padding: { top: '150px', right: '48px', bottom: '32px', left: '96px' }, maxZoom: 1, minZoom: 0.3, duration: 200 }),
+        flow.fitView({
+          padding: { top: '150px', right: '48px', bottom: '32px', left: '96px' },
+          maxZoom: 1,
+          minZoom: 0.3,
+          duration: motion(200),
+        }),
     ),
   );
 
@@ -89,7 +115,7 @@
     if (!initialized.current || fitted) return;
     fitted = true;
     setTimeout(() => {
-      flow.fitView({ padding: fitPadding, maxZoom: 1, minZoom: 0.45 }).then(() => {
+      flow.fitView({ padding: fitPadding(), maxZoom: 1, minZoom: 0.45 }).then(() => {
         const data = (n: { data: unknown }) => n.data as { trigger?: boolean; status?: string | null };
         const failed = flow.getNodes().find((n) => data(n).status === 'err');
         const start = flow.getNodes().find((n) => data(n).trigger);
@@ -102,7 +128,7 @@
   });
 </script>
 
-{#if catalog.length && showMap}<MiniMap position="bottom-right" pannable zoomable ariaLabel="Overview" />{/if}
+{#if catalog.length && showMap}<div class="map"><MiniMap position="bottom-right" pannable zoomable ariaLabel="Overview" /></div>{/if}
 <Panel position="bottom-left">
   <div class={['bar', { zoom: !readonly }]} role="toolbar" aria-label="Zoom">
     <button
@@ -110,7 +136,7 @@
       class="tb icon"
       aria-label="Fit"
       {@attach tooltip(() => 'Fit')}
-      onclick={() => flow.fitView({ padding: fitPadding, maxZoom: 1, minZoom: 0.4, duration: 200 })}
+      onclick={() => flow.fitView({ padding: fitPadding(), maxZoom: 1, duration: motion(200) })}
     >
       <Maximize size={15} />
     </button>
@@ -119,7 +145,7 @@
       class="tb icon"
       aria-label="Zoom in"
       {@attach tooltip(() => 'Zoom in')}
-      onclick={() => flow.zoomIn({ duration: 150 })}
+      onclick={() => flow.zoomIn({ duration: motion(150) })}
     >
       <ZoomIn size={15} />
     </button>
@@ -128,7 +154,7 @@
       class="tb icon"
       aria-label="Zoom out"
       {@attach tooltip(() => 'Zoom out')}
-      onclick={() => flow.zoomOut({ duration: 150 })}
+      onclick={() => flow.zoomOut({ duration: motion(150) })}
     >
       <ZoomOut size={15} />
     </button>
@@ -136,7 +162,7 @@
       type="button"
       class="tb num"
       {@attach tooltip(() => 'Reset zoom to 100%')}
-      onclick={() => flow.setViewport({ ...flow.getViewport(), zoom: 1 }, { duration: 200 })}
+      onclick={() => flow.setViewport({ ...flow.getViewport(), zoom: 1 }, { duration: motion(200) })}
     >
       {Math.round(zoom * 100)}%
     </button>
@@ -195,6 +221,11 @@
       >
         {#if live}<LoaderCircle size={14} />{:else}<Play size={14} />{/if}<span class="label">Run workflow</span>
       </button>
+      {#if live && onstop}
+        <button type="button" class="tb icon" aria-label="Stop run" {@attach tooltip(() => 'Stop run')} onclick={onstop}>
+          <Square size={14} />
+        </button>
+      {/if}
     </div>
     <StepPicker {catalog} {links} {onlink} {onadd} {onclose} />
   </Panel>{/if}
@@ -214,6 +245,9 @@
     anchor-name: --workflow-bar;
   }
   @container canvas (max-width: 1000px) {
+    .map {
+      display: none;
+    }
     .zoom {
       margin-bottom: 52px;
     }

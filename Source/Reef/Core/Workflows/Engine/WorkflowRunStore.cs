@@ -78,14 +78,19 @@ public class WorkflowRunStore(DatabaseConfig config)
         return run;
     }
 
-    public async Task<(List<WorkflowExecution> Runs, int Total)> PageAsync(int page, int pageSize, int? workflowId, string? status, string? sort = null, bool descending = false, CancellationToken ct = default)
+    public async Task<(List<WorkflowExecution> Runs, int Total)> PageAsync(int page, int pageSize, int? workflowId, string? status, string? sort = null, bool descending = false, string? search = null, int? hours = null, CancellationToken ct = default)
     {
         await using var db = new SqliteConnection(config.ConnectionString);
-        var filter = new { workflowId, status, pageSize, offset = (page - 1) * pageSize };
-        const string where = "WHERE (@workflowId IS NULL OR e.WorkflowId = @workflowId) AND (@status IS NULL OR e.Status = @status)";
+        var filter = new { workflowId, status, search, hours, pageSize, offset = (page - 1) * pageSize };
+        const string where = """
+            LEFT JOIN Workflows w ON w.Id = e.WorkflowId
+            WHERE (@workflowId IS NULL OR e.WorkflowId = @workflowId) AND (@status IS NULL OR e.Status = @status)
+            AND (COALESCE(@hours, 0) <= 0 OR julianday(e.StartedAt) >= julianday('now', '-' || @hours || ' hours'))
+            AND (COALESCE(@search, '') = '' OR instr(lower(COALESCE(w.Name, 'Deleted workflow')), lower(@search)) > 0 OR instr(lower(e.ErrorMessage), lower(@search)) > 0)
+            """;
         var total = await db.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) FROM WorkflowExecutions e {where}", filter, cancellationToken: ct));
         var runs = await db.QueryAsync<WorkflowExecution>(new CommandDefinition(
-            $"SELECT e.*, w.Name AS WorkflowName FROM WorkflowExecutions e LEFT JOIN Workflows w ON w.Id = e.WorkflowId {where} {SortClause.Build(sort, descending, SortColumns, "e.Id DESC")} LIMIT @pageSize OFFSET @offset", filter, cancellationToken: ct));
+            $"SELECT e.*, w.Name AS WorkflowName FROM WorkflowExecutions e {where} {SortClause.Build(sort, descending, SortColumns, "e.Id DESC")} LIMIT @pageSize OFFSET @offset", filter, cancellationToken: ct));
         return ([.. runs], total);
     }
 

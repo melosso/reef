@@ -51,6 +51,9 @@
   const loaded = $derived(result !== null);
   const current = $derived(result?.data ?? []);
   const counts = $derived(result?.counts ?? { pending: 0, approved: 0, history: 0 });
+  $effect(() => {
+    document.title = 'Inbox · Reef';
+  });
   let sequence = 0;
   let loadFailed = $state(false);
   const selected = new SvelteSet<string>();
@@ -212,20 +215,22 @@
     const index = current.findIndex((a) => a.guid === open);
     let ok = 0;
     let failed = 0;
+    let reason: string | undefined;
     for (const guid of guids) {
       try {
         await api.post(`/api/email-approvals/${guid}/${kind}`, { [text.field]: note.trim() || (guids.length > 1 ? `Bulk ${kind}` : null) });
         ok++;
         selected.delete(guid);
-      } catch {
+      } catch (error) {
         failed++;
+        reason ??= error instanceof Error ? error.message : undefined;
       }
     }
     busy = false;
     dialog.close();
     const verb = kind === 'approve' ? 'approved' : kind === 'reject' ? 'rejected' : 'skipped';
     if (ok) notify.success(`${ok} ${ok === 1 ? 'email' : 'emails'} ${verb}`);
-    if (failed) notify.error(`${failed} ${failed === 1 ? 'email' : 'emails'} could not be ${verb}.`);
+    if (failed) notify.error(`${failed} ${failed === 1 ? 'email' : 'emails'} could not be ${verb}`, { description: reason });
     if (open && guids.includes(open)) await advance(open, index);
     else {
       await load();
@@ -326,7 +331,7 @@
     {:else if loaded}
       <div class="hint">
         <InboxIcon size={40} strokeWidth={1.25} aria-hidden="true" />
-        <h2>It’s empty over here.</h2>
+        <h2>{current.length ? 'Nothing selected' : 'It’s empty over here.'}</h2>
         <p>{current.length ? 'Select an item to review it.' : EMPTY[tab]}</p>
       </div>
     {/if}
@@ -341,8 +346,16 @@
           {ACTION_TEXT[action.kind].title}{#if action.guids.length > 1}
             <span class="num">{action.guids.length}</span> emails{/if}
         </h2>
-        {#if action.kind === 'skip'}<p class="muted">The email is not sent. The sync hash is committed to prevent duplicates.</p>{/if}
-        {#if action.kind === 'approve'}<p class="muted">Approved emails are sent to their recipients.</p>{/if}
+        {#if action.kind === 'skip'}<p class="muted">This email will not be sent.</p>{/if}
+        {#if action.kind === 'approve'}<p class="muted">These emails are sent on approval.</p>{/if}
+        <ul class="targets">
+          {#each current.filter((item) => action!.guids.includes(item.guid)) as item (item.guid)}
+            <li>
+              {item.title}
+              <span class="muted">to {item.recipients === '[REDACTED]' ? 'Redacted' : (item.recipients ?? 'no recipient')}</span>
+            </li>
+          {/each}
+        </ul>
         <div class="field">
           <label for="act-note">{ACTION_TEXT[action.kind].label}</label><textarea id="act-note" rows="3" bind:value={note}></textarea>
         </div>
@@ -356,6 +369,14 @@
 </dialog>
 
 <style>
+  .targets {
+    max-height: 160px;
+    margin: 0;
+    padding: 0;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    list-style: none;
+  }
   .inbox {
     flex: 1;
     min-height: 0;

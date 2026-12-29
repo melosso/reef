@@ -55,7 +55,7 @@
   }
 
   $effect(() => {
-    document.title = 'Reef';
+    document.title = `${crumbs[crumbs.length - 1].label} · Reef`;
   });
 </script>
 
@@ -67,17 +67,20 @@
           {#each crumbs as crumb, i (i)}
             {#if i > 0}<span aria-hidden="true">/</span>{/if}
             {#if crumb.href && i < crumbs.length - 1}<a href={crumb.href}>{crumb.label}</a>
-            {:else if crumb.onrename && renaming}<input
-                class="rename"
-                aria-label="Name"
-                value={crumb.value ?? crumb.label}
-                {@attach autofocus}
-                onblur={(e) => commit(crumb, e.currentTarget)}
-                onkeydown={(e) => {
-                  if (e.key === 'Enter') commit(crumb, e.currentTarget);
-                  else if (e.key === 'Escape') renaming = false;
-                }}
-              />
+            {:else if crumb.onrename && renaming}<h1 class="title">
+                <span class="sr">{crumb.label}</span>
+                <input
+                  class="rename"
+                  aria-label="Name"
+                  value={crumb.value ?? crumb.label}
+                  {@attach autofocus}
+                  onblur={(e) => commit(crumb, e.currentTarget)}
+                  onkeydown={(e) => {
+                    if (e.key === 'Enter') commit(crumb, e.currentTarget);
+                    else if (e.key === 'Escape') renaming = false;
+                  }}
+                />
+              </h1>
             {:else if crumb.onrename}<h1 class="title">
                 <span
                   class="current editable"
@@ -88,7 +91,9 @@
                   {@attach tooltip(() => 'Double-click to rename')}
                   ondblclick={() => (renaming = true)}
                   onkeydown={(e) => {
-                    if (e.key === 'F2') renaming = true;
+                    if (!['F2', 'Enter', ' '].includes(e.key)) return;
+                    e.preventDefault();
+                    renaming = true;
                   }}
                 >
                   {crumb.label}
@@ -168,6 +173,7 @@
   }
   .editable {
     cursor: text;
+    line-height: 24px;
   }
   .title {
     display: flex;

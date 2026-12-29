@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import {
     Background,
     BackgroundVariant,
@@ -14,14 +14,15 @@
   } from '@xyflow/svelte';
   import { Copy, RotateCcw, Settings2, Trash2 } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
+  import RetryLoad from '../components/RetryLoad.svelte';
   import { api, ApiError, type FieldError } from '../lib/api';
   import { confirm } from '../lib/confirm.svelte';
   import { connection } from '../lib/connectivity.svelte';
   import { formatMoment, formatNumber } from '../lib/format';
   import { copyText, notify } from '../lib/notify';
   import { match, navigate, route, setLeaveGuard, setQuery } from '../lib/router.svelte';
-  import { remember } from '../lib/recent.svelte';
-  import { isRunning, refreshRuns, runs, trackRun } from '../lib/runs.svelte';
+  import { forget, remember } from '../lib/recent.svelte';
+  import { isRunning, refreshRuns, runs, stopRun, trackRun } from '../lib/runs.svelte';
   import { runOutcome } from '../lib/runOutcome';
   import { tooltip } from '../lib/tooltip';
   import { runWorkflow } from '../lib/workflows';
@@ -127,6 +128,8 @@
   const history = new History();
   let baseline = '';
   let savedJson = '';
+  let blankJson = '';
+  let failed = $state(false);
   let revision = $state(0);
 
   const definition = (type: string) => catalog.find((d) => d.type === type);
@@ -159,10 +162,12 @@
   const name = $derived(doc?.name || 'Untitled workflow');
   const edgeId = (e: { from: string; fromPort: string; to: string; toPort: string }) => `${e.from}:${e.fromPort}>${e.to}:${e.toPort}`;
 
+  const untouched = () => !!blankJson && JSON.stringify(doc) === blankJson;
+
   onMount(() => {
     load();
     const beforeUnload = (e: BeforeUnloadEvent) => {
-      if (dirty) e.preventDefault();
+      if (dirty && !untouched()) e.preventDefault();
     };
     const refreshOptions = () => loadOptions().then((o) => (options = o));
     window.addEventListener('beforeunload', beforeUnload);
@@ -178,6 +183,7 @@
     setLeaveGuard(
       dirty
         ? () =>
+            untouched() ||
             confirm({
               title: 'Leave without saving?',
               message: 'Unsaved changes to this workflow are discarded.',
@@ -201,14 +207,17 @@
       doc = loaded;
       baseline = JSON.stringify(doc);
       savedJson = baseline;
+      failed = false;
       if (isNew) {
         savedJson = '';
+        blankJson = baseline;
         dirty = true;
       } else {
         remember({ id: doc.id!, name: doc.name });
         await loadRun();
       }
     } catch (e) {
+      failed = !doc;
       notify.fail(e, 'workflow-load');
     }
   }
@@ -247,6 +256,8 @@
   let followed = false;
   let previous: string | null = null;
   let watching = false;
+  let closed = false;
+  onDestroy(() => (closed = true));
   let settled: ReturnType<typeof setTimeout>;
   let arrived = $state.raw<Record<string, number>>({});
 
@@ -266,11 +277,11 @@
     if (!id) return;
     await refreshRuns();
     const latest = runs.latest[id];
-    if (!latest || (pinnedRun && pinnedRun !== latest.id)) return;
+    if (closed || !latest || (pinnedRun && pinnedRun !== latest.id)) return;
     if (live && latest.id === previous) return;
     const next = await api.get<WorkflowExecution>(`/api/workflow-executions/${latest.id}`);
     // a slow answer never puts an ended run back to running
-    if (doc?.id !== id || (run?.id === next.id && run.completedAt && !next.completedAt)) return;
+    if (closed || doc?.id !== id || (run?.id === next.id && run.completedAt && !next.completedAt)) return;
     if (progress(next) !== progress(run)) show(next);
   }
 
@@ -305,8 +316,10 @@
   });
 
   // Webhooks and queues can finish a run between two polls
+  // The id alone, because every poll replaces the list of runs
+  const latestId = $derived(doc?.id && runs.latest[doc.id]?.id);
   $effect(() => {
-    if (doc?.id && runs.latest[doc.id]?.id && !live) untrack(follow).catch(() => {});
+    if (latestId && !live) untrack(follow).catch(() => {});
   });
 
   async function showLatest() {
@@ -468,6 +481,11 @@
     } catch (e) {
       notify.fail(e, 'workflow-run');
     }
+  }
+
+  async function stopLatest() {
+    const latest = runs.latest[doc?.id ?? ''];
+    if (latest?.status === 'Running') await stopRun(latest.id).catch((e) => notify.fail(e, 'workflow-run'));
   }
 
   async function deleteRun() {
@@ -774,13 +792,38 @@
     } catch (e) {
       errors = e instanceof ApiError ? e.errors : [];
       revision++;
-      notify.fail(e, 'workflow-save');
+      if (e instanceof ApiError && e.status === 0)
+        notify.error('Not saved. Keep this tab open and save again when Reef is back.', { key: 'workflow-save' });
+      else notify.fail(e, 'workflow-save');
       const first = errors.find((x) => x.nodeId);
       if (first?.nodeId) select(first.nodeId);
       else if (errors.some((x) => x.field === 'MaxPasses')) settings?.showPopover();
       return false;
     } finally {
       saving = false;
+    }
+  }
+
+  async function removeWorkflow() {
+    if (!doc?.id) return;
+    const { id, name } = doc;
+    settings?.hidePopover();
+    const ok = await confirm({
+      title: `Delete ${name}?`,
+      message: 'The workflow, its run history and its Smart Sync state are deleted.',
+      confirm: 'Delete workflow',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.del(`/api/workflows/${id}`);
+      forget(id!);
+      dirty = false;
+      setLeaveGuard(null);
+      notify.success(`${name} deleted`, { key: 'workflow-delete' });
+      navigate('/workflows');
+    } catch (e) {
+      notify.fail(e, 'workflow-delete');
     }
   }
 
@@ -1159,6 +1202,7 @@
             changed('passes');
           }}
         />
+        {#if doc.id}<button type="button" class="btn danger" onclick={removeWorkflow}>Delete workflow</button>{/if}
       </div>
     {/if}
     <button
@@ -1167,7 +1211,7 @@
       aria-busy={saving}
       disabled={!dirty || saving}
       {@attach tooltip(() =>
-        connection.state === 'offline' ? 'Unable to reach backend. Changes will be saved locally until it is back online.' : 'Ctrl S',
+        connection.state === 'offline' ? 'Reef is offline. Keep this tab open and save again when it is back.' : 'Ctrl S',
       )}
       onclick={save}
     >
@@ -1208,7 +1252,7 @@
           bind:edges
           {nodeTypes}
           {edgeTypes}
-          deleteKey={null}
+          deleteKey={[]}
           nodesDraggable={!readonly}
           nodesConnectable={!readonly}
           selectionOnDrag={!readonly}
@@ -1314,6 +1358,7 @@
             runHint={dirty ? 'Save and run from the manual trigger' : 'Run from the manual trigger'}
             onnote={() => addNote()}
             onrun={() => runNow()}
+            onstop={runs.latest[doc.id ?? '']?.status === 'Running' ? stopLatest : undefined}
             canUndo={revision >= 0 && history.canUndo}
             canRedo={revision >= 0 && history.canRedo}
             {links}
@@ -1409,6 +1454,8 @@
           onresize={resizePanel}
         />
       {/if}
+    {:else if failed}
+      <div class="failed"><RetryLoad what="workflow" onretry={load} /></div>
     {/if}
   </div>
 </Page>
@@ -1418,6 +1465,9 @@
     position: relative;
     flex: 1;
     min-height: 0;
+  }
+  .failed {
+    padding: 48px 16px;
   }
   .canvas {
     container: canvas / inline-size;

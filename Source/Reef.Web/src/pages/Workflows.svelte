@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RetryLoad from '../components/RetryLoad.svelte';
   import { peek } from '../lib/responseCache';
   import { overviewTabs } from '../lib/nav';
   import { Play, Plus } from '@lucide/svelte';
@@ -27,19 +28,19 @@
   let workflows = $state<Workflow[]>(peek('/api/workflows') ?? []);
   const lastRuns = $derived(runs.latest);
   let loaded = $state(peek('/api/workflows') !== undefined);
+  let failed = $state(false);
   let search = $state('');
   let busy = $state<string | null>(null);
 
   async function load() {
-    const [list] = await Promise.all([
-      listWorkflows().catch((e) => {
-        notify.fail(e, 'workflows');
-        return [];
-      }),
-      refreshRuns().catch(() => {}),
-    ]);
-    workflows = list;
-    loaded = true;
+    try {
+      [workflows] = await Promise.all([listWorkflows(), refreshRuns().catch(() => {})]);
+      loaded = true;
+      failed = false;
+    } catch (e) {
+      failed = !loaded;
+      notify.fail(e, 'workflows');
+    }
   }
 
   $effect(() => {
@@ -47,7 +48,6 @@
   });
 
   let selected = $state<string[]>([]);
-  const chosen = $derived(workflows.filter((w) => selected.includes(w.id!)));
 
   function toggle(id: string) {
     selected = selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id];
@@ -55,7 +55,7 @@
 
   async function setActive(active: boolean) {
     busy = 'bulk';
-    const verb = active ? 'activated' : 'deactivated';
+    const verb = active ? 'turned on' : 'turned off';
     const results = await Promise.allSettled(chosen.filter((w) => w.active !== active).map((w) => setWorkflowActive(w, active)));
     const failed = results.filter((r) => r.status === 'rejected').length;
     if (failed) notify.error(`${failed} ${failed === 1 ? 'workflow' : 'workflows'} could not be ${verb}`, { key: 'bulk' });
@@ -67,9 +67,11 @@
 
   async function removeChosen() {
     const count = chosen.length;
+    const names = chosen.slice(0, 5).map((w) => w.name);
+    if (count > names.length) names.push(`${count - names.length} more`);
     const ok = await confirm({
       title: `Delete ${count} ${count === 1 ? 'workflow' : 'workflows'}?`,
-      message: 'The workflows, their run history and their Smart Sync state are deleted.',
+      message: `${names.join(', ')}. The run history and Smart Sync state are deleted too.`,
       confirm: 'Delete',
       danger: true,
     });
@@ -99,6 +101,7 @@
       status: (w) => Number(!w.active),
     });
   });
+  const chosen = $derived(visible.filter((w) => selected.includes(w.id!)));
   const paging = urlPaging(50);
   const pages = $derived(Math.max(1, Math.ceil(visible.length / paging.size)));
   const rows = $derived(visible.slice((Math.min(paging.page, pages) - 1) * paging.size, Math.min(paging.page, pages) * paging.size));
@@ -139,10 +142,10 @@
       </select>
       {#if chosen.length}
         {#if chosen.some((w) => !w.active)}
-          <button type="button" class="btn" disabled={busy === 'bulk'} onclick={() => setActive(true)}>Activate</button>
+          <button type="button" class="btn" disabled={busy === 'bulk'} onclick={() => setActive(true)}>Turn on</button>
         {/if}
         {#if chosen.some((w) => w.active)}
-          <button type="button" class="btn" disabled={busy === 'bulk'} onclick={() => setActive(false)}>Deactivate</button>
+          <button type="button" class="btn" disabled={busy === 'bulk'} onclick={() => setActive(false)}>Turn off</button>
         {/if}
         <button type="button" class="btn danger" disabled={busy === 'bulk'} onclick={removeChosen}>Delete</button>
         <span class="muted"><span class="num">{chosen.length}</span> selected</span>
@@ -189,7 +192,7 @@
                   <input type="checkbox" aria-label="Select {w.name}" checked={selected.includes(w.id!)} onchange={() => toggle(w.id!)} />
                 </label>
               </td>
-              <td class="strong">{w.name}</td>
+              <td class="strong name"><a class="run" href="/workflows/{w.id}" {@attach tooltip(() => w.name)}>{w.name}</a></td>
               <td class="nowrap">{triggers(w)}</td>
               <td>
                 {#if runs.started.includes(w.id!) && lastStatus(w) !== 'Running'}
@@ -207,7 +210,7 @@
               <td class="secondary"><span {@attach tooltip(() => formatDateTime(w.updatedAt))}>{formatRelative(w.updatedAt)}</span></td>
               <td>
                 <span {@attach tooltip(() => triggerHint(w))}>
-                  <StatusMark kind={w.active ? 'on' : 'off'} label={w.active ? 'Active' : 'Inactive'} />
+                  <StatusMark kind={w.active ? 'on' : 'off'} label={w.active ? 'On' : 'Off'} />
                 </span>
               </td>
               <td class="actions">
@@ -227,7 +230,8 @@
           {:else}
             <tr>
               <td colspan="8" class="empty">
-                {#if !loaded}Loading workflows
+                {#if failed}<RetryLoad what="workflows" onretry={load} />
+                {:else if !loaded}Loading workflows
                 {:else if workflows.length === 0}
                   <div class="empty-state">
                     <StrokeBackground subtle />
@@ -259,6 +263,7 @@
   .sel label {
     position: absolute;
     inset: 0;
+    margin: 0;
     display: grid;
     place-items: center;
     cursor: pointer;

@@ -206,6 +206,7 @@ public class EmailExportService
             var failures = new List<(string Recipient, string Error, List<Dictionary<string, object>> Rows)>();
 
             var attachmentConfig = AttachmentConfig.Parse(profile.EmailAttachmentConfig);
+            var rejected = new List<(string Recipient, string Error, List<Dictionary<string, object>> Rows)>();
 
             // For email exports with EmailGroupBySplitKey: group by split key and send one email per group
             // For email exports without EmailGroupBySplitKey: use default behavior (check if same recipient)
@@ -228,7 +229,8 @@ public class EmailExportService
                         emailTemplate.Template,
                         group.ToList(),
                         smtp,
-                        attachmentConfig);
+                        attachmentConfig,
+                        rejected);
 
                     var splitKey = group.Key;
                     if (result.Success)
@@ -300,7 +302,8 @@ public class EmailExportService
                         emailTemplate.Template,
                         queryResults,
                         smtp,
-                        attachmentConfig);
+                        attachmentConfig,
+                        rejected);
 
                     var recipient = useHardcodedRecipient
                         ? (profile.EmailRecipientsHardcoded ?? "unknown")
@@ -309,7 +312,10 @@ public class EmailExportService
 
                     if (result.Success)
                     {
-                        successCount++;
+                        // A template can make one email per row, so some may be refused
+                        successCount += rejected.Count > 0 ? queryResults.Count - rejected.Count : 1;
+                        failureCount += rejected.Count;
+                        failures.AddRange(rejected);
                         splits.Add(new ProfileExecutionSplit
                         {
                             SplitKey = splitKey,
@@ -351,7 +357,8 @@ public class EmailExportService
                             emailTemplate.Template,
                             new List<Dictionary<string, object>> { row },
                             smtp,
-                            attachmentConfig);
+                            attachmentConfig,
+                            rejected);
 
                         // Use row index or email address (masked) as split key when no split key column is set
                         var recipient = SafeGetValue(row, profile.EmailRecipientsColumn ?? string.Empty)?.ToString() ?? "unknown";
@@ -406,6 +413,46 @@ public class EmailExportService
         }
     }
 
+    // The subject reads the first row as json, like every other step setting, and by column name
+    private async Task<string> SubjectAsync(EmailExportConfig profile, List<Dictionary<string, object>> rows, string? fallback = null)
+    {
+        string? subject = null;
+        if (profile.UseHardcodedSubject && !string.IsNullOrEmpty(profile.EmailSubjectHardcoded))
+        {
+            var now = DateTime.Now;
+            var context = new Dictionary<string, object>
+            {
+                ["json"] = rows[0],
+                ["system"] = new Dictionary<string, object>
+                {
+                    ["profileId"] = profile.Id,
+                    ["profileNumber"] = profile.Id,
+                    ["profileName"] = profile.Name,
+                    ["date"] = now.ToString("yyyy-MM-dd"),
+                    ["time"] = now.ToString("HH:mm:ss"),
+                    ["datetime"] = now.ToString("yyyy-MM-dd HH:mm:ss"),
+                    ["timestamp"] = now.ToString("O"),
+                    ["now"] = now
+                }
+            };
+            foreach (var column in context.Keys.Where(rows[0].ContainsKey).ToList())
+                context.Remove(column);
+            try
+            {
+                subject = await _templateEngine.TransformAsync(rows, profile.EmailSubjectHardcoded, context);
+            }
+            catch (Exception ex)
+            {
+                Log.Warning("Failed to process subject template {Subject}: {Error}", profile.EmailSubjectHardcoded, ex.Message);
+                subject = profile.EmailSubjectHardcoded;
+            }
+        }
+        else if (!string.IsNullOrEmpty(profile.EmailSubjectColumn))
+            subject = SafeGetValue(rows[0], profile.EmailSubjectColumn)?.ToString();
+
+        return string.IsNullOrWhiteSpace(subject) ? fallback ?? $"Reef Export from {profile.Name}" : subject.Trim();
+    }
+
     /// <summary>
     /// Send email for a batch of rows (typically one row or one split group)
     /// </summary>
@@ -415,7 +462,8 @@ public class EmailExportService
         string emailBodyTemplate,
         List<Dictionary<string, object>> rows,
         SmtpSender smtp,
-        AttachmentConfig? attachmentConfig = null)
+        AttachmentConfig? attachmentConfig,
+        List<(string Recipient, string Error, List<Dictionary<string, object>> Rows)> rejected)
     {
         try
         {
@@ -451,49 +499,7 @@ public class EmailExportService
                     ? null
                     : SafeGetValue(firstRow, profile.EmailCcColumn)?.ToString());
 
-            // Extract subject from hardcoded value, column, or use default
-            string? subject = null;
-            if (profile.UseHardcodedSubject && !string.IsNullOrEmpty(profile.EmailSubjectHardcoded))
-            {
-                // Process hardcoded subject through Scriban template engine to support variables
-                try
-                {
-                    // Create system context with profile metadata and current date/time
-                    var now = DateTime.Now;
-
-                    var systemContext = new Dictionary<string, object>
-                    {
-                        { "system", new Dictionary<string, object>
-                        {
-                            { "profileId", profile.Id },
-                            { "profileNumber", profile.Id },
-                            { "profileName", profile.Name },
-                            { "date", now.ToString("yyyy-MM-dd") },
-                            { "time", now.ToString("HH:mm:ss") },
-                            { "datetime", now.ToString("yyyy-MM-dd HH:mm:ss") },
-                            { "timestamp", now.ToString("O") }, // ISO 8601 format
-                            { "now", now }
-                        }}
-                    };
-
-                    subject = await _templateEngine.TransformAsync(new List<Dictionary<string, object>> { firstRow }, profile.EmailSubjectHardcoded, systemContext);
-                    subject = subject?.Trim();
-                }
-                catch (Exception ex)
-                {
-                    Log.Warning("Failed to process hardcoded subject template: {Subject}: {Error}", profile.EmailSubjectHardcoded, ex.Message);
-                    subject = profile.EmailSubjectHardcoded?.Trim();
-                }
-            }
-            else if (!string.IsNullOrEmpty(profile.EmailSubjectColumn))
-            {
-                subject = SafeGetValue(firstRow, profile.EmailSubjectColumn)?.ToString()?.Trim();
-            }
-
-            if (string.IsNullOrEmpty(subject))
-            {
-                subject = $"Reef Export from {profile.Name}";
-            }
+            var subject = await SubjectAsync(profile, rows);
 
             // Render email body from Scriban template
             string emailBody;
@@ -528,174 +534,65 @@ public class EmailExportService
                 Log.Information("Template rendered {HtmlCount} documents for {RowCount} rows. Sending separate emails.",
                     htmlDocuments.Count, rows.Count);
 
+                var emailProvider = emailConfig.EmailProvider?.ToLower() is { } name and not "smtp" ? EmailDestination.ProviderFor(name) : null;
                 var sendCount = 0;
-
-                // Check if using non-SMTP provider
-                var provider = emailConfig.EmailProvider?.ToLower() ?? "smtp";
-                if (provider != "smtp")
+                for (var i = 0; i < rows.Count; i++)
                 {
-                    var emailProvider = EmailDestination.ProviderFor(provider);
-
-                    for (int i = 0; i < htmlDocuments.Count && i < rows.Count; i++)
+                    var row = rows[i];
+                    var recipient = profile.UseHardcodedRecipients
+                        ? profile.EmailRecipientsHardcoded
+                        : SafeGetValue(row, profile.EmailRecipientsColumn ?? string.Empty)?.ToString();
+                    var error = await SendDocumentAsync(row, recipient, htmlDocuments[i]);
+                    if (error is null)
                     {
-                        var row = rows[i];
-                        var html = htmlDocuments[i];
-
-                        var recipient = profile.UseHardcodedRecipients
-                            ? profile.EmailRecipientsHardcoded
-                            : SafeGetValue(row, profile.EmailRecipientsColumn ?? string.Empty)?.ToString();
-                        if (string.IsNullOrEmpty(recipient))
-                        {
-                            Log.Warning("Row {RowNumber} has no recipient in column '{ColumnName}'", i, profile.EmailRecipientsColumn);
-                            continue;
-                        }
-
-                        var cc = profile.UseHardcodedCc
-                            ? profile.EmailCcHardcoded
-                            : (string.IsNullOrEmpty(profile.EmailCcColumn)
-                                ? null
-                                : SafeGetValue(row, profile.EmailCcColumn)?.ToString());
-
-                        var rowSubject = subject;
-                        if (!string.IsNullOrEmpty(profile.EmailSubjectColumn))
-                        {
-                            var subjectValue = SafeGetValue(row, profile.EmailSubjectColumn)?.ToString();
-                            if (!string.IsNullOrEmpty(subjectValue))
-                            {
-                                rowSubject = subjectValue.Trim();
-                            }
-                        }
-
-                        var message = new MimeMessage();
-                        message.From.Add(new MailboxAddress(emailConfig.FromName ?? "Reef", emailConfig.FromAddress));
-
-                        try
-                        {
-                            message.To.Add(ParseEmailWithAlias(recipient));
-                        }
-                        catch (ArgumentException ex)
-                        {
-                            Log.Error("Invalid recipient email format for row {RowNumber}: {Error}", i, ex.Message);
-                            continue;
-                        }
-
-                        if (!string.IsNullOrEmpty(cc))
-                        {
-                            try
-                            {
-                                message.Cc.Add(ParseEmailWithAlias(cc));
-                            }
-                            catch (ArgumentException ex)
-                            {
-                                Log.Error("Invalid CC email format for row {RowNumber}: {Error}", i, ex.Message);
-                                continue;
-                            }
-                        }
-
-                        message.Subject = rowSubject;
-                        var builder = new BodyBuilder { HtmlBody = html };
-                        AttachFilesToMessage(builder, attachments);
-                        message.Body = builder.ToMessageBody();
-
-                        var result = await emailProvider.SendEmailAsync(message, emailConfig);
-                        if (result.Success)
-                        {
-                            sendCount++;
-                            Log.Information("Email {Number} sent to {Recipient}",
-                                i + 1, MaskEmailForLog(recipient));
-                        }
-                        else
-                        {
-                            Log.Warning("Failed to send email {Number} to {Recipient}: {Error}",
-                                i + 1, MaskEmailForLog(recipient), result.ErrorMessage);
-                        }
+                        sendCount++;
+                        Log.Information("Email {Number} sent to {Recipient}", i + 1, MaskEmailForLog(recipient!));
+                        continue;
                     }
-
-                    Log.Information("{Count} email(s) sent successfully from split HTML rendering", sendCount);
-                    return (sendCount > 0, sendCount == htmlDocuments.Count ? null : $"Sent {sendCount} of {htmlDocuments.Count} emails");
-                }
-
-                // SMTP provider with multiple HTML documents
-                {
-                    // Send one email per HTML document
-                    for (int i = 0; i < htmlDocuments.Count && i < rows.Count; i++)
-                    {
-                        var row = rows[i];
-                        var html = htmlDocuments[i];
-
-                        var recipient = profile.UseHardcodedRecipients
-                            ? profile.EmailRecipientsHardcoded
-                            : SafeGetValue(row, profile.EmailRecipientsColumn ?? string.Empty)?.ToString();
-                        if (string.IsNullOrEmpty(recipient))
-                        {
-                            Log.Warning("Row {RowNumber} has no recipient in column '{ColumnName}'", i, profile.EmailRecipientsColumn);
-                            continue;
-                        }
-
-                        var cc = profile.UseHardcodedCc
-                            ? profile.EmailCcHardcoded
-                            : (string.IsNullOrEmpty(profile.EmailCcColumn)
-                                ? null
-                                : SafeGetValue(row, profile.EmailCcColumn)?.ToString());
-
-                        var rowSubject = subject;
-                        if (!string.IsNullOrEmpty(profile.EmailSubjectColumn))
-                        {
-                            var subjectValue = SafeGetValue(row, profile.EmailSubjectColumn)?.ToString();
-                            if (!string.IsNullOrEmpty(subjectValue))
-                            {
-                                rowSubject = subjectValue.Trim();
-                            }
-                        }
-
-                        var message = new MimeMessage();
-                        message.From.Add(new MailboxAddress(emailConfig.FromName ?? "Reef", emailConfig.FromAddress));
-
-                        try
-                        {
-                            message.To.Add(ParseEmailWithAlias(recipient));
-                        }
-                        catch (ArgumentException ex)
-                        {
-                            Log.Error("Invalid recipient email format for row {RowNumber}: {Error}", i, ex.Message);
-                            continue;
-                        }
-
-                        if (!string.IsNullOrEmpty(cc))
-                        {
-                            try
-                            {
-                                message.Cc.Add(ParseEmailWithAlias(cc));
-                            }
-                            catch (ArgumentException ex)
-                            {
-                                Log.Error("Invalid CC email format for row {RowNumber}: {Error}", i, ex.Message);
-                                continue;
-                            }
-                        }
-
-                        message.Subject = rowSubject;
-
-                        var builder = new BodyBuilder { HtmlBody = html };
-                        AttachFilesToMessage(builder, attachments);
-                        message.Body = builder.ToMessageBody();
-
-                        try
-                        {
-                            await smtp.SendAsync(message);
-                            sendCount++;
-                            Log.Information("Email {Number} sent to {Recipient}",
-                                i + 1, MaskEmailForLog(recipient));
-                        }
-                        catch (SmtpCommandException ex)
-                        {
-                            Log.Warning("Email {Number} to {Recipient} was rejected: {Error}", i + 1, MaskEmailForLog(recipient), ex.Message);
-                        }
-                    }
+                    Log.Warning("Email {Number} to {Recipient} was not sent: {Error}", i + 1, MaskEmailForLog(recipient ?? ""), error);
+                    rejected.Add((recipient ?? "unknown", error, [row]));
                 }
 
                 Log.Information("{Count} email(s) sent successfully from split HTML rendering", sendCount);
-                return (sendCount > 0, sendCount == htmlDocuments.Count ? null : $"Sent {sendCount} of {htmlDocuments.Count} emails");
+                return (sendCount > 0, sendCount > 0 ? null : rejected[0].Error);
+
+                async Task<string?> SendDocumentAsync(Dictionary<string, object> row, string? recipient, string html)
+                {
+                    if (string.IsNullOrEmpty(recipient))
+                        return $"No recipient found in column '{profile.EmailRecipientsColumn}'";
+                    var cc = profile.UseHardcodedCc
+                        ? profile.EmailCcHardcoded
+                        : (string.IsNullOrEmpty(profile.EmailCcColumn) ? null : SafeGetValue(row, profile.EmailCcColumn)?.ToString());
+
+                    var message = new MimeMessage();
+                    message.From.Add(new MailboxAddress(emailConfig.FromName ?? "Reef", emailConfig.FromAddress));
+                    try
+                    {
+                        message.To.Add(ParseEmailWithAlias(recipient));
+                        if (!string.IsNullOrEmpty(cc))
+                            message.Cc.Add(ParseEmailWithAlias(cc));
+                    }
+                    catch (ArgumentException ex)
+                    {
+                        return ex.Message;
+                    }
+                    message.Subject = await SubjectAsync(profile, [row]);
+                    var builder = new BodyBuilder { HtmlBody = html };
+                    AttachFilesToMessage(builder, attachments);
+                    message.Body = builder.ToMessageBody();
+
+                    if (emailProvider is not null)
+                        return await emailProvider.SendEmailAsync(message, emailConfig) is { Success: false } result ? result.ErrorMessage ?? "Sending failed" : null;
+                    try
+                    {
+                        await smtp.SendAsync(message);
+                        return null;
+                    }
+                    catch (SmtpCommandException ex)
+                    {
+                        return ex.Message;
+                    }
+                }
             }
             else
             {
@@ -858,7 +755,7 @@ public class EmailExportService
             }
             catch (Exception ex)
             {
-                Log.Warning("Error resolving attachments for row in profile '{ProfileName}': {Error}", profile.Name, ex.Message);
+                Log.Warning("Error resolving attachments for row in workflow '{WorkflowName}': {Error}", profile.Name, ex.Message);
                 // Continue with other rows
             }
         }
@@ -1430,6 +1327,7 @@ public class EmailExportService
                         if (string.IsNullOrEmpty(recipients))
                         {
                             Log.Warning("No recipients found for group with split key '{SplitKey}'", group.Key);
+                            errors.Add($"No recipient found for '{group.Key}'");
                             continue;
                         }
 
@@ -1438,49 +1336,7 @@ public class EmailExportService
                             ? profile.EmailCcHardcoded
                             : (string.IsNullOrEmpty(profile.EmailCcColumn) ? null : SafeGetValue(firstRow, profile.EmailCcColumn)?.ToString());
 
-                        // Extract and process subject
-                        string? subject = null;
-                        if (profile.UseHardcodedSubject && !string.IsNullOrEmpty(profile.EmailSubjectHardcoded))
-                        {
-                            // Process hardcoded subject through Scriban template engine to support variables
-                            try
-                            {
-                                // Create system context with profile metadata and current date/time
-                                var now = DateTime.Now;
-
-                                var systemContext = new Dictionary<string, object>
-                                {
-                                    { "system", new Dictionary<string, object>
-                                    {
-                                        { "profileId", profile.Id },
-                                        { "profileNumber", profile.Id },
-                                        { "profileName", profile.Name },
-                                        { "date", now.ToString("yyyy-MM-dd") },
-                                        { "time", now.ToString("HH:mm:ss") },
-                                        { "datetime", now.ToString("yyyy-MM-dd HH:mm:ss") },
-                                        { "timestamp", now.ToString("O") }, // ISO 8601 format
-                                        { "now", now }
-                                    }}
-                                };
-
-                                subject = await _templateEngine.TransformAsync(groupRows, profile.EmailSubjectHardcoded, systemContext);
-                                subject = subject?.Trim();
-                            }
-                            catch (Exception ex)
-                            {
-                                Log.Warning("Failed to process hardcoded subject template for approval: {Subject}: {Error}", profile.EmailSubjectHardcoded, ex.Message);
-                                subject = profile.EmailSubjectHardcoded?.Trim();
-                            }
-                        }
-                        else if (!string.IsNullOrEmpty(profile.EmailSubjectColumn))
-                        {
-                            subject = SafeGetValue(firstRow, profile.EmailSubjectColumn)?.ToString()?.Trim();
-                        }
-
-                        if (string.IsNullOrEmpty(subject))
-                        {
-                            subject = "[No Subject]";
-                        }
+                        var subject = await SubjectAsync(profile, groupRows, "[No Subject]");
 
                         // Render HTML body using Scriban template with ALL rows in the group
                         var htmlBody = await _templateEngine.TransformAsync(groupRows, emailTemplate.Template);
@@ -1545,6 +1401,7 @@ public class EmailExportService
                         if (string.IsNullOrEmpty(recipients))
                         {
                             Log.Warning("No recipients found for row");
+                            errors.Add($"No recipient found in column '{profile.EmailRecipientsColumn}'");
                             continue;
                         }
 
@@ -1553,44 +1410,7 @@ public class EmailExportService
                             ? profile.EmailCcHardcoded
                             : (string.IsNullOrEmpty(profile.EmailCcColumn) ? null : SafeGetValue(row, profile.EmailCcColumn)?.ToString());
 
-                        // Extract subject and parse if hardcoded (may contain Scriban variables)
-                        string subject;
-                        if (profile.UseHardcodedSubject && !string.IsNullOrEmpty(profile.EmailSubjectHardcoded))
-                        {
-                            try
-                            {
-                                // Create system context with profile metadata and current date/time
-                                var now = DateTime.Now;
-
-                                var systemContext = new Dictionary<string, object>
-                            {
-                                { "system", new Dictionary<string, object>
-                                {
-                                    { "profileId", profile.Id },
-                                    { "profileNumber", profile.Id },
-                                    { "profileName", profile.Name },
-                                    { "date", now.ToString("yyyy-MM-dd") },
-                                    { "time", now.ToString("HH:mm:ss") },
-                                    { "datetime", now.ToString("yyyy-MM-dd HH:mm:ss") },
-                                    { "timestamp", now.ToString("O") }, // ISO 8601 format
-                                    { "now", now }
-                                }}
-                            };
-
-                                subject = await _templateEngine.TransformAsync(new List<Dictionary<string, object>> { row }, profile.EmailSubjectHardcoded, systemContext);
-                            }
-                            catch (Exception ex)
-                            {
-                                Log.Warning("Failed to parse hardcoded subject template in approval flow (per-row), using raw value: {Error}", ex.Message);
-                                subject = profile.EmailSubjectHardcoded;
-                            }
-                        }
-                        else
-                        {
-                            subject = string.IsNullOrEmpty(profile.EmailSubjectColumn)
-                                ? "[No Subject]"
-                                : SafeGetValue(row, profile.EmailSubjectColumn)?.ToString() ?? "[No Subject]";
-                        }
+                        var subject = await SubjectAsync(profile, [row], "[No Subject]");
 
                         // Render HTML body using Scriban template
                         var htmlBody = await _templateEngine.TransformAsync(

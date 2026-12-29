@@ -19,6 +19,7 @@
   let sheet: HTMLElement;
 
   $effect(() => {
+    const opener = document.activeElement;
     const inerted: HTMLElement[] = [];
     for (let node: HTMLElement = sheet; node.parentElement && node !== document.body; node = node.parentElement) {
       for (const sibling of node.parentElement.children) {
@@ -28,18 +29,25 @@
         inerted.push(sibling);
       }
     }
-    return () => inerted.forEach((el) => (el.inert = false));
+    (sheet.querySelector<HTMLElement>('.sheet-body :is(input, select, textarea)') ?? sheet).focus({ preventScroll: true });
+    return () => {
+      inerted.forEach((el) => (el.inert = false));
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
+    };
   });
 
   function onkeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape' && !document.querySelector('dialog[open]')) onclose();
+    if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+    // Escape would also close the dialog that asks about unsaved changes
+    e.preventDefault();
+    onclose();
   }
 </script>
 
 <svelte:window {onkeydown} />
 
 <div class="sheet-scrim" aria-hidden="true"></div>
-<aside bind:this={sheet} class={['sheet', { wide }]} aria-label={title}>
+<aside bind:this={sheet} tabindex="-1" class={['sheet', { wide }]} aria-label={title}>
   <div class="sheet-head">
     <h2>{title}</h2>
     <button type="button" class="btn ghost icon" aria-label="Close panel" onclick={onclose}><X size={16} /></button>
@@ -49,6 +57,9 @@
 </aside>
 
 <style>
+  .sheet:focus {
+    outline: none;
+  }
   .wide {
     width: min(760px, 100vw);
   }

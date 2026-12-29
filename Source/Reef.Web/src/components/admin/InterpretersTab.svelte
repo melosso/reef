@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RetryLoad from '../RetryLoad.svelte';
   import SortButton from '../SortButton.svelte';
   import { sorting } from '../../lib/sorting.svelte';
   import StatusMark from '../StatusMark.svelte';
@@ -9,11 +10,18 @@
   let list = $state<Interpreter[]>([]);
   let busy = $state<string | null>(null);
 
+  let loaded = $state(false);
+  let failed = $state(false);
+
   async function load() {
-    list = await api.get<Interpreter[]>('/api/admin/interpreters').catch((e) => {
+    try {
+      list = await api.get<Interpreter[]>('/api/admin/interpreters');
+      loaded = true;
+      failed = false;
+    } catch (e) {
+      failed = !loaded;
       notify.fail(e);
-      return [];
-    });
+    }
   }
 
   $effect(() => {
@@ -63,7 +71,13 @@
           <td class="actions"><button type="button" class="btn" aria-busy={busy === i.name} onclick={() => test(i.name)}>Test</button></td>
         </tr>
       {:else}
-        <tr><td colspan="4" class="empty">No interpreters</td></tr>
+        <tr>
+          <td colspan="4" class="empty">
+            {#if failed}<RetryLoad what="interpreters" onretry={load} />
+            {:else if !loaded}Loading interpreters
+            {:else}No interpreters{/if}
+          </td>
+        </tr>
       {/each}
     </tbody>
   </table>

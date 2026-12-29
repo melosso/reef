@@ -232,27 +232,15 @@ public class PdfGenerator : IDocumentGenerator
     {
         container.Column(column =>
         {
-            // Parse and render tables
-            var tables = HtmlTableParser.ParseTables(html);
-
-            // Get text content before/between/after tables
-            var parts = SplitHtmlByTables(html);
-
-            for (int i = 0; i < parts.Count; i++)
+            foreach (var block in HtmlTableParser.Blocks(html))
             {
-                // Render text content
-                if (!string.IsNullOrWhiteSpace(parts[i].Text))
-                {
-                    column.Item().Element(c => RenderFormattedText(c, parts[i].Text));
-                }
+                if (block.Text is { } text)
+                    column.Item().Element(c => RenderFormattedText(c, text));
 
-                // Render table if exists at this position
-                if (i < tables.Count)
+                if (block.Table is { } tableData)
                 {
                     column.Item().PaddingVertical(5).Table(table =>
                     {
-                        var tableData = tables[i];
-
                         // Define columns
                         table.ColumnsDefinition(columns =>
                         {
@@ -322,42 +310,5 @@ public class PdfGenerator : IDocumentGenerator
                     span.FontSize(segment.Style.FontSize);
             }
         });
-    }
-
-    private List<HtmlPart> SplitHtmlByTables(string html)
-    {
-        var parts = new List<HtmlPart>();
-        var remainingHtml = html;
-
-        while (remainingHtml.Contains("<table"))
-        {
-            var tableStart = remainingHtml.IndexOf("<table");
-
-            // Add text before table
-            if (tableStart > 0)
-            {
-                parts.Add(new HtmlPart { Text = remainingHtml.Substring(0, tableStart) });
-            }
-
-            // Find table end
-            var tableEnd = remainingHtml.IndexOf("</table>", tableStart);
-            if (tableEnd == -1) break;
-
-            tableEnd += "</table>".Length;
-            remainingHtml = remainingHtml.Substring(tableEnd);
-        }
-
-        // Add remaining text
-        if (!string.IsNullOrWhiteSpace(remainingHtml))
-        {
-            parts.Add(new HtmlPart { Text = remainingHtml });
-        }
-
-        return parts;
-    }
-
-    private class HtmlPart
-    {
-        public string Text { get; set; } = string.Empty;
     }
 }

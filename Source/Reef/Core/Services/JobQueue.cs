@@ -10,18 +10,19 @@ namespace Reef.Core.Services;
 public class JobQueue
 {
     private readonly PriorityQueue<Job, int> _queue = new();
+    private readonly int _maxConcurrentJobs;
     private readonly SemaphoreSlim _concurrencyLimit;
     private readonly SemaphoreSlim _queueLock = new(1, 1);
     private readonly ConcurrentDictionary<int, bool> _enqueuedJobs = new();
     private int _totalEnqueued;
     private int _totalDequeued;
-    private int _totalDropped;
 
     public JobQueue(int maxConcurrentJobs = 10)
     {
         if (maxConcurrentJobs < 1)
             throw new ArgumentException("Max concurrent jobs must be at least 1", nameof(maxConcurrentJobs));
 
+        _maxConcurrentJobs = maxConcurrentJobs;
         _concurrencyLimit = new SemaphoreSlim(maxConcurrentJobs, maxConcurrentJobs);
         Log.Debug("JobQueue initialized with max {MaxConcurrent} concurrent jobs", maxConcurrentJobs);
     }
@@ -43,13 +44,8 @@ public class JobQueue
         await _queueLock.WaitAsync();
         try
         {
-            // Priority calculation:
-            // Lower number = higher priority in PriorityQueue
-            // Priority 0 (Critical) → priority value 0
-            // Priority 1 (High) → priority value 1
-            // Priority 2 (Normal) → priority value 2
-            // Priority 3 (Low) → priority value 3
-            var priorityValue = job.Priority;
+            // The queue takes the lowest value first, Critical is 3 and Low is 0
+            var priorityValue = -job.Priority;
 
             _queue.Enqueue(job, priorityValue);
             _totalEnqueued++;
@@ -86,13 +82,13 @@ public class JobQueue
         await _queueLock.WaitAsync(ct);
         try
         {
-            if (_queue.TryDequeue(out var job, out var priority))
+            if (_queue.TryDequeue(out var job, out _))
             {
                 _enqueuedJobs.TryRemove(job.Id, out _);
                 _totalDequeued++;
 
                 Log.Debug("Dequeued job {JobId} ({JobName}) with priority {Priority} - Queue depth: {QueueDepth}, Available slots: {Available}",
-                    job.Id, job.Name, priority, _queue.Count, _concurrencyLimit.CurrentCount);
+                    job.Id, job.Name, job.Priority, _queue.Count, _concurrencyLimit.CurrentCount);
 
                 return job;
             }
@@ -115,37 +111,6 @@ public class JobQueue
     }
 
     /// <summary>
-    /// Try to dequeue a job without waiting for a slot (non-blocking check); used for polling scenarios
-    /// </summary>
-    public async Task<(bool HasSlot, Job? Job)> TryDequeueAsync()
-    {
-        // Check if there's an available slot (non-blocking)
-        if (!await _concurrencyLimit.WaitAsync(0))
-        {
-            return (false, null); // No slots available
-        }
-
-        await _queueLock.WaitAsync();
-        try
-        {
-            if (_queue.TryDequeue(out var job, out _))
-            {
-                _enqueuedJobs.TryRemove(job.Id, out _);
-                _totalDequeued++;
-                return (true, job);
-            }
-
-            // No job in queue, release the slot
-            _concurrencyLimit.Release();
-            return (true, null); // Slot available but no jobs
-        }
-        finally
-        {
-            _queueLock.Release();
-        }
-    }
-
-    /// <summary>
     /// Release an execution slot after job completes CRITICAL: Must be called after every successful dequeue
     /// </summary>
     public void ReleaseSlot()
@@ -154,30 +119,6 @@ public class JobQueue
         _concurrencyLimit.Release();
         Log.Debug("Released execution slot - Available slots: {Before} → {After}",
             availableBefore, _concurrencyLimit.CurrentCount);
-    }
-
-    /// <summary>
-    /// Remove a specific job from the queue (e.g., if job was disabled)
-    /// </summary>
-    public async Task<bool> RemoveAsync(int jobId)
-    {
-        await _queueLock.WaitAsync();
-        try
-        {
-            // Since PriorityQueue doesn't support removal, we mark it as removed
-            // and filter it out during dequeue
-            if (_enqueuedJobs.TryRemove(jobId, out _))
-            {
-                _totalDropped++;
-                Log.Debug("Removed job {JobId} from queue tracking", jobId);
-                return true;
-            }
-            return false;
-        }
-        finally
-        {
-            _queueLock.Release();
-        }
     }
 
     /// <summary>
@@ -210,27 +151,16 @@ public class JobQueue
             {
                 QueueDepth = _queue.Count,
                 AvailableSlots = _concurrencyLimit.CurrentCount,
-                MaxConcurrentJobs = _concurrencyLimit.CurrentCount + GetActiveJobsCount(),
-                ActiveJobs = GetActiveJobsCount(),
+                MaxConcurrentJobs = _maxConcurrentJobs,
+                ActiveJobs = _maxConcurrentJobs - _concurrencyLimit.CurrentCount,
                 TotalEnqueued = _totalEnqueued,
-                TotalDequeued = _totalDequeued,
-                TotalDropped = _totalDropped
+                TotalDequeued = _totalDequeued
             };
         }
         finally
         {
             _queueLock.Release();
         }
-    }
-
-    private int GetActiveJobsCount()
-    {
-        // Active jobs = Max concurrency - Available slots
-        var maxConcurrency = _concurrencyLimit.CurrentCount;
-        // To get the initial max, we need to track it separately
-        // For now, calculate it as current + what's taken
-        // This is a simplification - in production you'd store the initial max
-        return _enqueuedJobs.Count(kvp => kvp.Value);
     }
 
     /// <summary>
@@ -260,6 +190,5 @@ public class JobQueueMetrics
     public int ActiveJobs { get; set; }
     public int TotalEnqueued { get; set; }
     public int TotalDequeued { get; set; }
-    public int TotalDropped { get; set; }
     public DateTime Timestamp { get; set; } = DateTime.UtcNow;
 }

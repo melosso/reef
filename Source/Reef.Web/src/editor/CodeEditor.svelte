@@ -8,6 +8,7 @@
 
   let {
     id,
+    label,
     value,
     language = 'plain',
     placeholder = '',
@@ -16,6 +17,7 @@
     onchange,
   }: {
     id: string;
+    label: string;
     value: string;
     language?: 'sql' | 'plain';
     placeholder?: string;
@@ -56,7 +58,7 @@
         theme,
         syntaxHighlighting(highlight),
         hint(placeholder),
-        EditorView.contentAttributes.of({ id, 'aria-multiline': 'true', spellcheck: 'false' }),
+        EditorView.contentAttributes.of({ id, 'aria-label': label, 'aria-multiline': 'true', spellcheck: 'false' }),
         ...(language === 'sql' ? [sql()] : []),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) onchange(update.state.doc.toString());

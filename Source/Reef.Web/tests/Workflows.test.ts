@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import Workflows from '../src/pages/Workflows.svelte';
 import { forget } from '../src/lib/responseCache';
 import { navigate } from '../src/lib/router.svelte';
+import { pending, settle } from '../src/lib/confirm.svelte';
 
 afterEach(() => {
   forget();
@@ -35,7 +36,7 @@ it('keeps selection controls out of the header and selects only the filtered pag
   expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
 });
 
-it('offers only the activate actions that fit the selection and marks failed and inactive rows', async () => {
+it('offers only the turn on and off actions that fit the selection and marks failed and inactive rows', async () => {
   await navigate('/workflows');
   const workflows = [
     { id: 'live', name: 'Orders', nodes: [], active: true },
@@ -57,13 +58,13 @@ it('offers only the activate actions that fit the selection and marks failed and
   expect(live.className).not.toMatch(/failed|inactive/);
 
   await fireEvent.click(screen.getByRole('checkbox', { name: 'Select Orders' }));
-  expect(screen.getByRole('button', { name: 'Deactivate' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Activate' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Turn off' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Turn on' })).toBeNull();
 
   await fireEvent.click(screen.getByRole('checkbox', { name: 'Select Orders' }));
   await fireEvent.click(screen.getByRole('checkbox', { name: 'Select Backup' }));
-  expect(screen.queryByRole('button', { name: 'Deactivate' })).toBeNull();
-  await fireEvent.click(screen.getByRole('button', { name: 'Activate' }));
+  expect(screen.queryByRole('button', { name: 'Turn off' })).toBeNull();
+  await fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
   await vi.waitFor(() => expect(saved).toEqual([['/api/workflows/draft/active', '{"active":true,"version":7}']]));
 });
 
@@ -108,4 +109,24 @@ it('reserves the decorative background for a genuinely empty workflow list', asy
   await screen.findByText('No workflows');
   expect(container.querySelector('canvas[aria-hidden="true"]')).toBeTruthy();
   expect(within(screen.getByRole('table')).getByRole('button', { name: 'New workflow' })).toBeTruthy();
+});
+
+it('deletes only the selected rows that the filter shows and names them', async () => {
+  await navigate('/workflows');
+  const workflows = ['Orders', 'Backup'].map((name) => ({ id: name, name, nodes: [], active: false }));
+  const removed: string[] = [];
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method === 'DELETE') removed.push(url);
+    return Response.json(url === '/api/workflows' ? workflows : url === '/api/workflow-executions/latest' ? [] : null);
+  });
+  render(Workflows);
+
+  await fireEvent.click(await screen.findByRole('checkbox', { name: 'Select Orders' }));
+  await fireEvent.click(screen.getByRole('checkbox', { name: 'Select Backup' }));
+  await fireEvent.input(screen.getByRole('searchbox', { name: 'Search workflows' }), { target: { value: 'orders' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  expect(pending.request?.message).toContain('Orders');
+  expect(pending.request?.message).not.toContain('Backup');
+  settle(true);
+  await vi.waitFor(() => expect(removed).toEqual(['/api/workflows/Orders']));
 });

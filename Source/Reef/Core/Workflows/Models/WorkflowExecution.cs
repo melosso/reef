@@ -15,6 +15,9 @@ public class WorkflowExecution
     public DateTime StartedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
     public string? ErrorMessage { get; set; }
+    // A person stopped this run
+    [JsonIgnore]
+    public bool Stopped { get; set; }
     public string? WorkflowName { get; set; }
     public List<NodeRun> Nodes { get; set; } = new();
 }

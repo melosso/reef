@@ -33,14 +33,6 @@ public class JwtTokenService
     }
 
     /// <summary>
-    /// Get the current startup token
-    /// </summary>
-    public static string? GetCurrentStartupToken()
-    {
-        return _currentStartupToken;
-    }
-
-    /// <summary>
     /// Generate JWT token for a user
     /// </summary>
     public const string PasswordStampClaim = "pwd_stamp";
@@ -133,21 +125,4 @@ public class JwtTokenService
         }
     }
 
-    /// <summary>
-    /// Extract username from token
-    /// </summary>
-    public string? GetUsernameFromToken(string token)
-    {
-        var principal = ValidateToken(token);
-        return principal?.Identity?.Name;
-    }
-
-    /// <summary>
-    /// Extract role from token
-    /// </summary>
-    public string? GetRoleFromToken(string token)
-    {
-        var principal = ValidateToken(token);
-        return principal?.FindFirst(ClaimTypes.Role)?.Value;
-    }
 }

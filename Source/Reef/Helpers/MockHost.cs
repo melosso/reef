@@ -1,6 +1,6 @@
 namespace Reef.Helpers;
 
-// Local stand-in for the shop API, the CRM, the checkout API, the HubSpot contacts API and the Kafka REST Proxy the demo workflows call
+// Local stand-in for the shop API, the CRM, the checkout API, the HubSpot contacts API, Home Assistant and the Kafka REST Proxy the demo workflows call
 public static class MockHost
 {
     public static readonly int Port = int.TryParse(Environment.GetEnvironmentVariable("REEF_MOCK_PORT"), out var port) ? port : 8086;
@@ -41,6 +41,7 @@ public static class MockHost
             await Task.Delay(Math.Clamp(delayMs ?? 0, 0, 5000), ct);
             return Results.Json(new { status = "ok" });
         });
+        app.MapPost("/api/webhook/{id}", (System.Text.Json.Nodes.JsonObject body) => received?.Invoke($"{body["message"]}"));
         MapHubSpot(app, received);
         app.MapGet("/assets/logo.png", () => Results.File(Logo, "image/png"));
         await app.StartAsync();

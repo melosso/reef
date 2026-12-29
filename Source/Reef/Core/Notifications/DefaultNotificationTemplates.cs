@@ -25,19 +25,19 @@ public static class DefaultNotificationTemplates
         var (subject, cta, body) = templateType switch
         {
             "ProfileSuccess" => (
-                "[Reef] {{ ProfileName }} ran successfully",
+                "[Reef] {{ WorkflowName }} ran successfully",
                 "View execution",
-                L.Build("{{ ProfileName | html.escape }} ran successfully.", "Workflow", L.Ok,
+                L.Build("{{ WorkflowName | html.escape }} ran successfully.", "Workflow", L.Ok,
                     "Workflow run succeeded",
-                    "<strong style=\"color:#14213D;\">{{ ProfileName | html.escape }}</strong> finished without errors.",
+                    "<strong style=\"color:#14213D;\">{{ WorkflowName | html.escape }}</strong> finished without errors.",
                     L.Details(("Execution", "{{ ExecutionId }}", true), ("Duration", "{{ ExecutionTime }}", true),
                         ("Rows", "{{ RowCount }}", true), ("File size", "{{ FileSize }}", true)))),
             "ProfileFailure" => (
-                "[Reef] {{ ProfileName }} failed",
+                "[Reef] {{ WorkflowName }} failed",
                 "View execution",
-                L.Build("{{ ProfileName | html.escape }} failed.", "Workflow", L.Err,
+                L.Build("{{ WorkflowName | html.escape }} failed.", "Workflow", L.Err,
                     "Workflow run failed",
-                    "<strong style=\"color:#14213D;\">{{ ProfileName | html.escape }}</strong> stopped with an error.",
+                    "<strong style=\"color:#14213D;\">{{ WorkflowName | html.escape }}</strong> stopped with an error.",
                     L.Error("{{ ErrorMessage | html.escape }}") + L.Details(("Execution", "{{ ExecutionId }}", true)))),
             "JobSuccess" => (
                 "[Reef] Job {{ JobName }} completed",

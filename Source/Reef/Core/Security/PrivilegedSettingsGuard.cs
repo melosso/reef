@@ -37,8 +37,6 @@ public sealed class PrivilegedSettingsGuard(IHttpContextAccessor accessor)
     public void Check(Connection connection, Connection? stored) =>
         Require("SQLite connections", Connection(connection), stored is null ? null : Connection(stored));
 
-    public void RequireAdministrator(string what) => Require(what, what, null);
-
     private void Require(string what, string? requested, string? current)
     {
         if (requested is null || requested == current || IsTrusted()) return;

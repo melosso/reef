@@ -100,7 +100,8 @@ public class JobExecutorService
         }
 
         // Set job status to Running immediately
-        await _jobService.UpdateStatusAsync(job.Id, JobStatus.Running);
+        if (!await _jobService.TryStartAsync(job.Id))
+            throw new InvalidOperationException($"Job {job.Id} is already running and does not allow concurrent execution");
 
         // Create execution record
         var execution = new JobExecution

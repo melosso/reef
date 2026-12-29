@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RetryLoad from '../components/RetryLoad.svelte';
   import { peek } from '../lib/responseCache';
   import { overviewTabs } from '../lib/nav';
   import { Pencil, Plus, Trash2 } from '@lucide/svelte';
@@ -14,6 +15,7 @@
   import { notify } from '../lib/notify';
   import { detailRoute } from '../lib/detailRoute.svelte';
   import { tooltip } from '../lib/tooltip';
+  import { unsavedChanges } from '../lib/unsavedChanges.svelte';
   import { usesRecords, type Connection } from '../models/Connection';
   import type { ConnectionTestResult } from '../models/ConnectionTestResult';
 
@@ -50,17 +52,22 @@
 
   let connections = $state<Connection[]>(peek('/api/connections') ?? []);
   let loaded = $state(peek('/api/connections') !== undefined);
+  let failed = $state(false);
   let search = $state('');
   let tag = $state('');
   let form = $state<Form | null>(null);
+  const changes = unsavedChanges(() => form);
   let busy = $state<string | null>(null);
 
   async function load() {
-    connections = await api.get<Connection[]>('/api/connections').catch((e) => {
+    try {
+      connections = await api.get<Connection[]>('/api/connections');
+      loaded = true;
+      failed = false;
+    } catch (e) {
+      failed = !loaded;
       notify.fail(e, 'connections');
-      return [];
-    });
-    loaded = true;
+    }
   }
 
   $effect(() => {
@@ -99,6 +106,7 @@
 
   function create() {
     form = { url: '', table: '', token: '', name: '', type: 'SqlServer', connectionString: '', tags: '', isActive: true };
+    changes.markSaved();
   }
 
   async function edit(id: string) {
@@ -115,6 +123,7 @@
         tags: c.tags ?? '',
         isActive: c.isActive,
       };
+      changes.markSaved();
     } catch (e) {
       notify.fail(e);
     }
@@ -122,12 +131,16 @@
 
   function dismiss() {
     form = null;
+    errors = [];
   }
 
   function close() {
-    errors = [];
-    dismiss();
     records.close();
+  }
+
+  function finish() {
+    changes.markSaved();
+    close();
   }
 
   function connectionString(f: Form) {
@@ -182,7 +195,7 @@
       notify.success(`${form.name} saved`, { key: 'conn-save' });
       const created = !form.id;
       const snapshot = { ...form, id: saved?.id ?? form.id };
-      close();
+      finish();
       await load();
       if (created) test(snapshot, true);
     } catch (err) {
@@ -198,11 +211,11 @@
     const off = form.isActive;
     if (
       !(await confirm({
-        title: `${off ? 'Disable' : 'Enable'} ${form.name}?`,
+        title: `Turn ${off ? 'off' : 'on'} ${form.name}?`,
         message: off
-          ? 'Workflows that use this connection fail until the connection is turned on.'
+          ? 'Workflows that use this connection will fail until you turn it on.'
           : 'The connection becomes available to workflows.',
-        confirm: off ? 'Disable' : 'Enable',
+        confirm: off ? 'Turn off' : 'Turn on',
         danger: off,
       }))
     )
@@ -211,7 +224,7 @@
       const current = await api.get<Connection>(`/api/connections/${form.id}`);
       await api.put(`/api/connections/${form.id}`, { ...current, isActive: !off });
       notify.success(`${form.name} turned ${off ? 'off' : 'on'}`);
-      close();
+      finish();
       await load();
     } catch (e) {
       notify.fail(e);
@@ -231,7 +244,7 @@
     try {
       await api.del(`/api/connections/${c.id}`);
       notify.success(`${c.name} deleted`);
-      if (form?.id === c.id) close();
+      if (form?.id === c.id) finish();
       await load();
     } catch (e) {
       notify.fail(e);
@@ -329,7 +342,8 @@
           {:else}
             <tr>
               <td colspan="6" class="empty">
-                {#if !loaded}Loading connections
+                {#if failed}<RetryLoad what="connections" onretry={load} />
+                {:else if !loaded}Loading connections
                 {:else if connections.length === 0}
                   <div class="empty-state">
                     <StrokeBackground subtle />
@@ -432,7 +446,7 @@
     {#snippet footer()}
       {#if form?.id}
         <button type="button" class="btn danger" onclick={() => remove({ id: form!.id!, name: form!.name })}>Delete</button>
-        <button type="button" class="btn" onclick={toggle}>{form.isActive ? 'Disable' : 'Enable'}</button>
+        <button type="button" class="btn" onclick={toggle}>{form.isActive ? 'Turn off' : 'Turn on'}</button>
       {/if}
       <span class="grow"></span>
       <button type="button" class="btn" aria-busy={busy === 'test'} onclick={() => test(form!)}>Test connection</button>

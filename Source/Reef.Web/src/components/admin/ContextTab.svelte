@@ -77,7 +77,7 @@
     if (
       !(await confirm({
         title: 'Delete this preference?',
-        message: 'Clients stop receiving it.',
+        message: 'MCP clients will no longer receive this preference.',
         confirm: 'Delete preference',
         danger: true,
       }))
@@ -87,7 +87,14 @@
   }
 
   async function removeSkill(name: string) {
-    if (!(await confirm({ title: `Delete ${name}?`, message: 'Clients can no longer load it.', confirm: 'Delete skill', danger: true })))
+    if (
+      !(await confirm({
+        title: `Delete ${name}?`,
+        message: 'MCP clients will no longer be able to load this skill.',
+        confirm: 'Delete skill',
+        danger: true,
+      }))
+    )
       return;
     await settings.save({ skills: Object.fromEntries(Object.entries(settings.current!.skills).filter(([key]) => key !== name)) });
   }

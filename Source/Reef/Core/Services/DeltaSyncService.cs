@@ -1,8 +1,11 @@
+using System.Data.Common;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Reef.Core.Models;
+using Reef.Core.Workflows.Models;
 using Serilog;
 
 namespace Reef.Core.Services;
@@ -32,6 +35,7 @@ public class DeltaSyncService(DatabaseConfig config, DeltaSyncIdentityService id
 
         var previousHashes = await GetPreviousHashStateAsync(profileId, scope);
         var result = new DeltaSyncResult();
+        Dictionary<object, (string? Id, string Hash)>? older = null;
         foreach (var (row, reefId, hash) in identities.ResolveRows(rows, columns, config))
         {
             if (reefId is null)
@@ -49,20 +53,41 @@ public class DeltaSyncService(DatabaseConfig config, DeltaSyncIdentityService id
             }
 
             result.TotalRowsProcessed++;
-            if (!previousHashes.TryGetValue(reefId, out var previousHash))
+            var known = previousHashes.TryGetValue(reefId, out var previousHash);
+            if (previousHash != hash && previousHashes.Count > 0)
+            {
+                var old = (older ??= Older(rows, columns, config))[row];
+                if (!known && old.Id is not null && old.Id != reefId && previousHashes.Remove(old.Id, out previousHash))
+                {
+                    known = true;
+                    previousHashes[reefId] = previousHash;
+                    result.ReplacedReefIds.Add(old.Id);
+                }
+                if (previousHash == old.Hash)
+                    previousHash = hash;
+            }
+            if (!known)
                 result.NewRows.Add(row);
             else if (previousHash == hash || legacyImportHashes && LegacyImportHash(row, config.HashAlgorithm) == previousHash)
                 result.UnchangedRows.Add(row);
             else
+            {
                 result.ChangedRows.Add(row);
+                result.PreviousHashes[reefId] = previousHash!;
+            }
         }
 
-        result.DeletedReefIds = previousHashes.Keys.Except(result.NewHashState.Keys).ToList();
+        // Without a single readable id the source itself may be wrong, so nothing counts as deleted
+        var missing = previousHashes.Keys.Except(result.NewHashState.Keys).ToList();
+        if (config.IncludeDeleted && result.NewHashState.Count > 0)
+            result.DeletedReefIds = missing;
+        else
+            result.NotMatchedReefIds = missing;
 
         ExecutionLogContext.Event("DeltaSync.Compared").Write(
             result.SkippedRows.Count > 0 ? Serilog.Events.LogEventLevel.Warning : Serilog.Events.LogEventLevel.Information,
-            "Smart Sync compared {New} new, {Changed} changed, {Deleted} deleted, {Unchanged} unchanged and {Skipped} skipped rows",
-            result.NewRows.Count, result.ChangedRows.Count, result.DeletedReefIds.Count, result.UnchangedRows.Count, result.SkippedRows.Count);
+            "Smart Sync compared {New} new, {Changed} changed, {Deleted} deleted, {NotMatched} not matched, {Unchanged} unchanged and {Skipped} skipped rows",
+            result.NewRows.Count, result.ChangedRows.Count, result.DeletedReefIds.Count, result.NotMatchedReefIds.Count, result.UnchangedRows.Count, result.SkippedRows.Count);
 
         return result;
     }
@@ -76,16 +101,34 @@ public class DeltaSyncService(DatabaseConfig config, DeltaSyncIdentityService id
         DeltaSyncResult deltaSyncResult,
         string? scope = null)
     {
-        // Update hash state for all current rows
-        await UpdateHashStateAsync(profileId, executionId, deltaSyncResult.NewHashState, scope);
-
-        // Mark deleted rows
-        if (deltaSyncResult.DeletedReefIds.Any())
-        {
-            await MarkDeletedRowsAsync(profileId, executionId, deltaSyncResult.DeletedReefIds, scope);
-        }
+        // One transaction, so a run that breaks here leaves the old state
+        await using var db = new SqliteConnection(_connectionString);
+        await db.OpenAsync();
+        await using var transaction = await db.BeginTransactionAsync();
+        await UpdateHashStateAsync(db, transaction, profileId, executionId, deltaSyncResult.NewHashState, scope);
+        await MarkDeletedRowsAsync(db, transaction, profileId, executionId, deltaSyncResult.DeletedReefIds.Concat(deltaSyncResult.ReplacedReefIds), scope);
+        await transaction.CommitAsync();
 
         ExecutionLogContext.Event("DeltaSync.Committed").Debug("Saved state for {RowCount} rows", deltaSyncResult.NewHashState.Count);
+    }
+
+    // Puts back what a paused run saved, unless a later run saved something newer
+    public async Task ReleaseAsync(string scope, IEnumerable<KeyValuePair<string, SyncReservedRow>> rows)
+    {
+        await using var db = new SqliteConnection(_connectionString);
+        await db.OpenAsync();
+        await using var transaction = await db.BeginTransactionAsync();
+        foreach (var (id, row) in rows)
+        {
+            var sql = row switch
+            {
+                { Hash: null } => "UPDATE DeltaSyncState SET IsDeleted = 0, DeletedAt = NULL WHERE Scope = @scope AND ReefId = @id AND IsDeleted = 1",
+                { PreviousHash: null } => "DELETE FROM DeltaSyncState WHERE Scope = @scope AND ReefId = @id AND RowHash = @Hash AND IsDeleted = 0",
+                _ => "UPDATE DeltaSyncState SET RowHash = @PreviousHash WHERE Scope = @scope AND ReefId = @id AND RowHash = @Hash AND IsDeleted = 0"
+            };
+            await db.ExecuteAsync(sql, new { scope, id, row.Hash, row.PreviousHash }, transaction);
+        }
+        await transaction.CommitAsync();
     }
 
     /// <summary>
@@ -107,81 +150,44 @@ public class DeltaSyncService(DatabaseConfig config, DeltaSyncIdentityService id
     /// <summary>
     /// Update hash state after execution
     /// </summary>
-    public async Task UpdateHashStateAsync(
+    private static async Task UpdateHashStateAsync(
+        SqliteConnection db,
+        DbTransaction transaction,
         int profileId,
         int executionId,
         Dictionary<string, string> newHashState,
-        string? scope = null)
+        string? scope)
     {
-        using var db = new SqliteConnection(_connectionString);
-        await db.OpenAsync();
-
-        using var transaction = await db.BeginTransactionAsync();
-        try
+        foreach (var (reefId, hash) in newHashState)
         {
-            // Process in batches for large datasets
-            const int batchSize = 1000;
-            var entries = newHashState.ToList();
-
-            for (int i = 0; i < entries.Count; i += batchSize)
-            {
-                var batch = entries.Skip(i).Take(batchSize).ToList();
-
-                foreach (var (reefId, hash) in batch)
-                {
-                    // Check if row exists
-                    var existingId = await db.ExecuteScalarAsync<long?>(
-                        @"SELECT Id FROM DeltaSyncState 
-                          WHERE ProfileId IS @ProfileId AND Scope IS @Scope AND ReefId = @ReefId",
-                        new { ProfileId = Owner(profileId, scope), Scope = scope, ReefId = reefId }, transaction);
-
-                    if (existingId.HasValue)
-                    {
-                        // Update existing row
-                        await db.ExecuteAsync(
-                            @"UPDATE DeltaSyncState 
-                              SET RowHash = @Hash, 
-                                  LastSeenExecutionId = @ExecutionId,
-                                  LastSeenAt = datetime('now'),
-                                  IsDeleted = 0,
-                                  DeletedAt = NULL
-                              WHERE Id = @Id",
-                            new { Id = existingId.Value, Hash = hash, ExecutionId = scope is null ? executionId : (int?)null },
-                            transaction);
-                    }
-                    else
-                    {
-                        // Insert new row
-                        await db.ExecuteAsync(
-                            @"INSERT INTO DeltaSyncState 
-                              (ProfileId, Scope, ReefId, RowHash, LastSeenExecutionId, FirstSeenAt, LastSeenAt)
-                              VALUES (@ProfileId, @Scope, @ReefId, @Hash, @ExecutionId, datetime('now'), datetime('now'))",
-                            new { ProfileId = Owner(profileId, scope), Scope = scope, ReefId = reefId, Hash = hash, ExecutionId = scope is null ? executionId : (int?)null },
-                            transaction);
-                    }
-                }
-            }
-
-            await transaction.CommitAsync();
-        }
-        catch
-        {
-            await transaction.RollbackAsync();
-            throw;
+            var values = new { ProfileId = Owner(profileId, scope), Scope = scope, ReefId = reefId, Hash = hash, ExecutionId = scope is null ? executionId : (int?)null };
+            var updated = await db.ExecuteAsync(
+                @"UPDATE DeltaSyncState 
+                  SET RowHash = @Hash, 
+                      LastSeenExecutionId = @ExecutionId,
+                      LastSeenAt = datetime('now'),
+                      IsDeleted = 0,
+                      DeletedAt = NULL
+                  WHERE ProfileId IS @ProfileId AND Scope IS @Scope AND ReefId = @ReefId", values, transaction);
+            if (updated == 0)
+                await db.ExecuteAsync(
+                    @"INSERT INTO DeltaSyncState 
+                      (ProfileId, Scope, ReefId, RowHash, LastSeenExecutionId, FirstSeenAt, LastSeenAt)
+                      VALUES (@ProfileId, @Scope, @ReefId, @Hash, @ExecutionId, datetime('now'), datetime('now'))", values, transaction);
         }
     }
 
     /// <summary>
     /// Mark rows as deleted
     /// </summary>
-    public async Task MarkDeletedRowsAsync(
+    private static async Task MarkDeletedRowsAsync(
+        SqliteConnection db,
+        DbTransaction transaction,
         int profileId,
         int executionId,
         IEnumerable<string> deletedReefIds,
-        string? scope = null)
+        string? scope)
     {
-        using var db = new SqliteConnection(_connectionString);
-
         foreach (var reefId in deletedReefIds)
         {
             await db.ExecuteAsync(
@@ -190,15 +196,14 @@ public class DeltaSyncService(DatabaseConfig config, DeltaSyncIdentityService id
                       DeletedAt = datetime('now'),
                       LastSeenExecutionId = @ExecutionId
                   WHERE ProfileId IS @ProfileId AND Scope IS @Scope AND ReefId = @ReefId",
-                new { ProfileId = Owner(profileId, scope), Scope = scope, ReefId = reefId, ExecutionId = scope is null ? executionId : (int?)null });
+                new { ProfileId = Owner(profileId, scope), Scope = scope, ReefId = reefId, ExecutionId = scope is null ? executionId : (int?)null }, transaction);
         }
     }
-
 
     /// <summary>
     /// Clean up old hash state based on retention policy
     /// </summary>
-    public async Task CleanupOldStateAsync(int profileId, int retentionDays, string? scope = null)
+    public async Task CleanupOldStateAsync(int profileId, int retentionDays, string? scope = null, bool deletedOnly = true)
     {
         using var db = new SqliteConnection(_connectionString);
 
@@ -208,14 +213,25 @@ public class DeltaSyncService(DatabaseConfig config, DeltaSyncIdentityService id
             @"DELETE FROM DeltaSyncState 
               WHERE ProfileId IS @ProfileId AND Scope IS @Scope 
               AND LastSeenAt < @CutoffDate
-              AND IsDeleted = 1",
-            new { ProfileId = Owner(profileId, scope), Scope = scope, CutoffDate = cutoffDate.ToString("yyyy-MM-dd HH:mm:ss") });
+              AND (IsDeleted = 1 OR NOT @DeletedOnly)",
+            new { DeletedOnly = deletedOnly, ProfileId = Owner(profileId, scope), Scope = scope, CutoffDate = cutoffDate.ToString("yyyy-MM-dd HH:mm:ss") });
 
         if (deleted > 0)
         {
             Log.Information("Cleaned up {Count} old delta sync records for profile {ProfileId}",
                 deleted, profileId);
         }
+    }
+
+    // Ids and hashes as saved before they stopped following the server language
+    private Dictionary<object, (string? Id, string Hash)> Older(List<Dictionary<string, object>> rows, string[] columns, DeltaSyncConfig config)
+    {
+        var copies = rows.Select(r => new Dictionary<string, object>(r.Where(c => c.Key != DeltaSyncIdentityService.RowHashColumn))).ToList();
+        var sources = copies.Zip(rows).ToDictionary(p => (object)p.First, p => p.Second, ReferenceEqualityComparer.Instance);
+        var older = new Dictionary<object, (string? Id, string Hash)>(ReferenceEqualityComparer.Instance);
+        foreach (var (copy, id, hash) in identities.ResolveRows(copies, columns, config, CultureInfo.CurrentCulture))
+            older[sources[copy]] = (id, hash);
+        return older;
     }
 
     private static string LegacyImportHash(Dictionary<string, object> row, string algorithm)

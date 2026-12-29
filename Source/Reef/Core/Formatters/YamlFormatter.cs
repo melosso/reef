@@ -100,6 +100,6 @@ public class YamlFormatter : IFormatter
         }
 
         // Default: convert to string
-        return value.ToString();
+        return FileText.Of(value, "o");
     }
 }

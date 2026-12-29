@@ -45,7 +45,20 @@ public class WorkflowHoldStore(DatabaseConfig config)
     {
         await using var db = new SqliteConnection(config.ConnectionString);
         return await db.ExecuteAsync(
-            "UPDATE WorkflowHolds SET Status = @status, DecidedBy = @decidedBy, DecidedAt = @now, Payload = '' WHERE Guid = @guid AND Status = @pending",
+            "UPDATE WorkflowHolds SET Status = @status, DecidedBy = @decidedBy, DecidedAt = @now WHERE Guid = @guid AND Status = @pending",
             new { guid, status, decidedBy, now = DateTime.UtcNow, pending = WorkflowHoldStatus.Pending }) == 1;
+    }
+
+    // The payload stays until the run ends, so a restart can still read which rows it saved
+    public async Task ClearAsync(string guid)
+    {
+        await using var db = new SqliteConnection(config.ConnectionString);
+        await db.ExecuteAsync("UPDATE WorkflowHolds SET Payload = '' WHERE Guid = @guid", new { guid });
+    }
+
+    public async Task<List<WorkflowHold>> InterruptedAsync()
+    {
+        await using var db = new SqliteConnection(config.ConnectionString);
+        return [.. await db.QueryAsync<WorkflowHold>("SELECT Guid, Payload FROM WorkflowHolds WHERE Status <> @pending AND Payload <> ''", new { pending = WorkflowHoldStatus.Pending })];
     }
 }

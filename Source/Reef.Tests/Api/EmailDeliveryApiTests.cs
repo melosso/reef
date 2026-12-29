@@ -41,6 +41,37 @@ public class EmailDeliveryApiTests(ReefApiFactory factory)
         smtp.Messages.Should().ContainSingle().Which.Should().Contain("user1@example.com user2@example.com user3@example.com");
     }
 
+    [Fact(DisplayName = "Each email subject uses its own row")]
+    public async Task SubjectUsesTheRowOfTheEmail()
+    {
+        await using var smtp = new FakeSmtpServer();
+        var admin = await factory.CreateAdminClientAsync();
+        const string page = "{{ for row in rows }}<!doctype html><p>{{ row.Id }}</p>{{ end }}";
+        var ownRecipients = await EmailProfiles.CreateAsync(admin, factory.DataFolder, Smtp(smtp.Port), EmailProfiles.Rows(2), new() { ["Subject"] = "Order {{ json.Id }} for {{ Email }}" });
+        var oneRecipient = await EmailProfiles.CreateAsync(admin, factory.DataFolder, Smtp(smtp.Port), EmailProfiles.Rows(3),
+            new() { ["RecipientsFrom"] = "Fixed", ["Recipients"] = "ops@example.com", ["Subject"] = "Invoice {{ json.Id }}" }, page);
+
+        await EmailProfiles.RunAsync(admin, ownRecipients);
+        await EmailProfiles.RunAsync(admin, oneRecipient);
+
+        smtp.Messages.SelectMany(m => m.Split('\n')).Where(l => l.StartsWith("Subject:")).Select(l => l.Trim()).Should().Equal(
+            "Subject: Order 1 for user1@example.com", "Subject: Order 2 for user2@example.com", "Subject: Invoice 1", "Subject: Invoice 2", "Subject: Invoice 3");
+    }
+
+    [Fact(DisplayName = "Emails waiting for approval report missing recipients")]
+    public async Task ApprovalReportsRowsWithoutRecipient()
+    {
+        var admin = await factory.CreateAdminClientAsync();
+        const string query = "SELECT 1 AS Id, 'a@example.com' AS Email UNION ALL SELECT 2, NULL";
+        var id = await EmailProfiles.CreateAsync(admin, factory.DataFolder, Smtp(1), query, new() { ["RequireApproval"] = true, ["Subject"] = "Order {{ json.Id }}" });
+
+        var run = await EmailProfiles.RunAsync(admin, id);
+
+        TestWorkflows.NodeRun(run, "mail")!["errorMessage"]!.GetValue<string>().Should().Contain("1 emails wait").And.Contain("1 could not be rendered");
+        var pending = (await admin.GetFromJsonAsync<System.Text.Json.Nodes.JsonObject>("/api/email-approvals?status=Pending&pageSize=100", TestContext.Current.CancellationToken))!;
+        pending["data"]!.AsArray().Should().ContainSingle(a => a!["subject"]!.GetValue<string>() == "Order 1");
+    }
+
     [Fact]
     public async Task SilentServerFailsWithinTheDestinationTimeout()
     {
@@ -64,13 +95,15 @@ public class EmailDeliveryApiTests(ReefApiFactory factory)
         var recipients = 0;
         await using var smtp = new FakeSmtpServer(line => line.StartsWith("RCPT", StringComparison.OrdinalIgnoreCase) && Interlocked.Increment(ref recipients) == 2 ? "550 5.1.1 mailbox unavailable" : null);
         var admin = await factory.CreateAdminClientAsync();
-        var mail = new System.Text.Json.Nodes.JsonObject { ["RecipientsFrom"] = "Fixed", ["Recipients"] = "ops@example.com" };
+        var mail = new System.Text.Json.Nodes.JsonObject { ["RecipientsFrom"] = "Fixed", ["Recipients"] = "ops@example.com", ["SuccessPercent"] = 80 };
         var profileId = await EmailProfiles.CreateAsync(admin, factory.DataFolder, Smtp(smtp.Port, new { SmtpServer = "127.0.0.1" }), EmailProfiles.Rows(5), mail,
             "{{ for row in rows }}<!doctype html><html><body>{{ row.Id }}</body></html>{{ end }}");
 
-        await EmailProfiles.RunAsync(admin, profileId);
+        var run = await EmailProfiles.RunAsync(admin, profileId);
 
         smtp.Messages.Should().HaveCount(4);
+        run["status"]!.GetValue<string>().Should().Be("Success");
+        TestWorkflows.NodeRun(run, "mail")!["errorMessage"]!.GetValue<string>().Should().Contain("1 of 5 emails failed").And.Contain("mailbox unavailable");
     }
 
     [Fact]

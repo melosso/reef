@@ -8,6 +8,9 @@ namespace Reef.Core.Workflows.Engine.Executors;
 
 public class DeltaSyncNodeExecutor(DeltaSyncService deltas) : INodeExecutor
 {
+    public const string NotMatched = "not matched";
+    public const string Deleted = "deleted";
+
     public IReadOnlyCollection<string> Types { get; } = ["deltasync"];
 
     public static string Scope(int workflowId, string nodeId) => $"workflow:{workflowId}:{nodeId}";
@@ -37,19 +40,33 @@ public class DeltaSyncNodeExecutor(DeltaSyncService deltas) : INodeExecutor
         var columns = settings.KeyColumns;
         var scope = Scope(context.Workflow.Id ?? 0, context.Node.Id, columns);
         var rows = input.Items.Select(r => r.ToDictionary(c => c.Key, c => RowValues.Flat(c.Value) ?? DBNull.Value)).ToList();
+        var sources = rows.Zip(input.Items).ToDictionary(p => (object)p.First, p => p.Second, ReferenceEqualityComparer.Instance);
         var result = await deltas.ProcessDeltaAsync(0, rows, settings, scope, NodeConfig.Flag(config, "LegacyImportHashes"));
 
-        var passed = result.NewRows.Concat(result.ChangedRows).Select(r => r.ToDictionary(c => c.Key, c => (object?)c.Value)).ToList();
+        string[] keys = settings.MatchEntireRow ? [DeltaSyncIdentityService.RowHashColumn] : columns;
+        var reserved = new SyncReservation { NodeId = context.Node.Id, Scope = scope, Keys = keys, Normalization = settings.ReefIdNormalization };
+        var passed = result.NewRows.Concat(result.ChangedRows).Select(r =>
+        {
+            var row = context.Origins.Link(r.ToDictionary(c => c.Key, c => (object?)c.Value), sources[r]);
+            var id = reserved.Ids[row] = reserved.Id(row)!;
+            reserved.Rows[id] = new(result.NewHashState[id], result.PreviousHashes.GetValueOrDefault(id));
+            return row;
+        }).ToList();
         var groups = new Dictionary<string, WorkflowItems> { ["new"] = Group(result.NewRows), ["changed"] = Group(result.ChangedRows), ["unchanged"] = Group(result.UnchangedRows) };
         if (settings.IncludeDeleted)
         {
             var deleted = Group(result.DeletedReefIds.Select(id => DeltaSyncIdentityService.DeletedRow(id, columns)));
-            groups["deleted"] = deleted;
-            passed.AddRange(deleted.Items.Select(row => new Dictionary<string, object?>(row)
+            groups[Deleted] = deleted;
+            passed.AddRange(deleted.Items.Zip(result.DeletedReefIds).Select(p =>
             {
-                ["_ReefDeleted"] = true, ["_ReefDeletedAt"] = DateTime.UtcNow
+                var row = new Dictionary<string, object?>(p.First) { ["_ReefDeleted"] = true, ["_ReefDeletedAt"] = DateTime.UtcNow };
+                reserved.Ids[row] = p.Second;
+                reserved.Rows[p.Second] = new(null, null);
+                return row;
             }));
         }
+        if (result.NotMatchedReefIds.Count > 0)
+            groups[NotMatched] = Group(result.NotMatchedReefIds.Select(id => DeltaSyncIdentityService.DeletedRow(id, columns)));
         var outputColumns = input.Columns.ToList();
         if (settings.MatchEntireRow)
             outputColumns.Add(new(DeltaSyncIdentityService.RowHashColumn, "string"));
@@ -64,24 +81,21 @@ public class DeltaSyncNodeExecutor(DeltaSyncService deltas) : INodeExecutor
             groups["skipped"] = Group(result.SkippedRows.Select(s => new Dictionary<string, object>(s.Row) { ["_ReefSkipReason"] = s.Reason }));
 
         var retention = int.TryParse(NodeConfig.Text(config, "RetentionDays"), out var days) ? days : (int?)null;
+        context.Reservations.Add(reserved);
         return new NodeResult
         {
             Outputs = { [WorkflowPorts.Main] = input.WithRows(passed, outputColumns) },
             Groups = groups,
             OnRunSuccess = async () =>
             {
-                string[] keys = settings.MatchEntireRow ? [DeltaSyncIdentityService.RowHashColumn] : columns;
-                foreach (var failure in context.RunFailures)
-                {
-                    var values = keys.Select(key => failure.Row.FirstOrDefault(c => c.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value).ToArray();
-                    if (values.Any(v => v is null or DBNull)) continue;
-                    var id = DeltaSyncIdentityService.Key(values!, settings.ReefIdNormalization);
+                var failed = reserved.FailedIds(context.RunFailures, context.Origins);
+                foreach (var id in failed)
                     result.NewHashState.Remove(id);
-                    result.DeletedReefIds.Remove(id);
-                }
+                result.DeletedReefIds.RemoveAll(failed.Contains);
                 await deltas.CommitDeltaSyncAsync(0, context.ExecutionId, result, scope);
                 if (retention is > 0)
-                    await deltas.CleanupOldStateAsync(0, retention.Value, scope);
+                    // Passing deletes needs the old rows until the source returns
+                    await deltas.CleanupOldStateAsync(0, retention.Value, scope, settings.IncludeDeleted);
             }
         };
     }

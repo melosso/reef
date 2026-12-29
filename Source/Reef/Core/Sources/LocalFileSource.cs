@@ -133,8 +133,9 @@ public class LocalFileSource : IImportSource
 
     private async Task<List<string>> ResolveFilesAsync(ImportSourceOptions options, CancellationToken ct)
     {
-        // Exact file path overrides everything
-        if (!string.IsNullOrWhiteSpace(options.SourceFilePath) && options.SourceFileSelection == "Exact")
+        // A named file is the file to read, a pattern makes it a search in its folder
+        if (!string.IsNullOrWhiteSpace(options.SourceFilePath)
+            && (options.SourceFileSelection == "Exact" || string.IsNullOrWhiteSpace(options.SourceFilePattern) && !Directory.Exists(options.SourceFilePath)))
         {
             return new List<string> { options.SourceFilePath };
         }

@@ -2,6 +2,7 @@
   import { unsavedChanges } from '../../lib/unsavedChanges.svelte';
   import { openPreview } from '../../lib/preview';
   import type { NotificationPreview } from '../../models/NotificationPreview';
+  import RetryLoad from '../RetryLoad.svelte';
   import CodeEditor from '../../editor/CodeEditor.svelte';
   import { api } from '../../lib/api';
   import type { NotificationTemplate } from '../../models/NotificationTemplate';
@@ -24,17 +25,21 @@
   let type = $state(TYPES[0][0]);
   let t = $state<NotificationTemplate | null>(null);
   const changes = unsavedChanges(() => t);
+  let failed = $state(false);
   let busy = $state<string | null>(null);
 
   async function load(kind: string) {
     t = null;
+    failed = false;
     try {
       const template = await api.get<NotificationTemplate>(`/api/admin/notification-templates/${kind}`);
       if (kind !== type) return;
       t = template;
       changes.markSaved();
     } catch (e) {
-      if (kind === type) notify.fail(e);
+      if (kind !== type) return;
+      failed = true;
+      notify.fail(e);
     }
   }
 
@@ -147,10 +152,10 @@
   <section class="panel">
     <h2 class="panel-head"><label for="e-body">HTML body</label></h2>
     <div class="source">
-      <CodeEditor id="e-body" value={t.htmlBody ?? ''} rows={14} onchange={(v) => (t!.htmlBody = v)} />
+      <CodeEditor id="e-body" label="HTML body" value={t.htmlBody ?? ''} rows={14} onchange={(v) => (t!.htmlBody = v)} />
     </div>
   </section>
-{/if}
+{:else if failed}<RetryLoad what="email template" onretry={() => load(type)} />{/if}
 
 <style>
   .panel-head label {

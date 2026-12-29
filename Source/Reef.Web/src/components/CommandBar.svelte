@@ -76,13 +76,17 @@
     command.run();
   }
 
+  const showPicked = () => document.getElementById(`command-${index}`)?.scrollIntoView({ block: 'nearest' });
+
   function onkeydown(e: KeyboardEvent) {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       index = Math.min(results.length - 1, index + 1);
+      showPicked();
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       index = Math.max(0, index - 1);
+      showPicked();
     } else if (e.key === 'Enter') {
       e.preventDefault();
       execute(results[index]);

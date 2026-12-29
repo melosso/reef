@@ -1,3 +1,4 @@
+using Reef.Core.Formatters.Models;
 namespace Reef.Core.Models;
 
 /// <summary>
@@ -52,9 +53,10 @@ public class ImportFormatConfig
     public string? XmlNamespace { get; set; }
 
     // Common ──
-    public string? DateTimeFormat { get; set; }
+    public string? NumberColumns { get; set; }
     public string DecimalSeparator { get; set; } = ".";
-    public string ThousandsSeparator { get; set; } = "";
+    public string? DateColumns { get; set; }
+    public string DateFormat { get; set; } = "yyyy-MM-dd";
 }
 
 /// <summary>
@@ -115,6 +117,7 @@ public class ImportWriteContext
     public string? TargetFilePath { get; set; }
     public string? TargetFormat { get; set; } = "CSV";
     public string? TargetWriteMode { get; set; } = "Overwrite";
+    public CsvStyle Csv { get; set; } = new();
 }
 
 /// <summary>

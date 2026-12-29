@@ -13,8 +13,14 @@ public class NodeTester(WorkflowService workflows, NodeInvoker invoker)
     public async Task<NodeResult> TestAsync(int workflowId, string nodeId, WorkflowItems input, CancellationToken ct) =>
         await TestAsync(await workflows.GetAsync(workflowId, ct) ?? throw new KeyNotFoundException("Workflow not found"), nodeId, input, ct);
 
-    // Tests skip run commits
     public async Task<NodeResult> TestAsync(WorkflowDocument workflow, string nodeId, WorkflowItems input, CancellationToken ct)
+    {
+        using var folder = new TestFolder();
+        return await TestAsync(workflow, nodeId, input, folder, ct);
+    }
+
+    // Tests skip run commits. The caller keeps the folder while later steps read its files
+    public async Task<NodeResult> TestAsync(WorkflowDocument workflow, string nodeId, WorkflowItems input, TestFolder folder, CancellationToken ct)
     {
         var node = workflow.Nodes.FirstOrDefault(n => n.Id == nodeId) ?? throw new KeyNotFoundException($"Step '{nodeId}' not found");
         var definition = WorkflowNodeCatalog.Catalog.Find(node.Type);
@@ -23,23 +29,15 @@ public class NodeTester(WorkflowService workflows, NodeInvoker invoker)
         if (node.Type == "fetch" && node.Config is { } config && NodeConfig.Text(config, "From") == "Http" && ChangingMethods.Contains(NodeConfig.Text(config, "Method")))
             throw new InvalidOperationException($"A {NodeConfig.Text(config, "Method")} request changes data and runs only in a full run");
 
-        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Reef.Helpers.TempPaths.WorkflowRoot, $"test-{Guid.NewGuid():N}")).FullName;
-        try
+        return await invoker.InvokeAsync(new NodeContext
         {
-            return await invoker.InvokeAsync(new NodeContext
-            {
-                Workflow = workflow,
-                Node = node,
-                ExecutionId = 0,
-                WorkFolder = folder,
-                Config = node.Config ?? new JsonObject(),
-                Inputs = new() { [WorkflowPorts.Main] = input },
-                Scope = new ExpressionScope(workflow, 0, new Dictionary<string, Dictionary<string, WorkflowItems>>(), 0)
-            }, ct);
-        }
-        finally
-        {
-            Directory.Delete(folder, recursive: true);
-        }
+            Workflow = workflow,
+            Node = node,
+            ExecutionId = 0,
+            WorkFolder = folder.Path,
+            Config = node.Config ?? new JsonObject(),
+            Inputs = new() { [WorkflowPorts.Main] = input },
+            Scope = new ExpressionScope(workflow, 0, new Dictionary<string, Dictionary<string, WorkflowItems>>(), 0)
+        }, ct);
     }
 }

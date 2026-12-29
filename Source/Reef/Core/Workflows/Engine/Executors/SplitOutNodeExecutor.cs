@@ -27,9 +27,9 @@ public class SplitOutNodeExecutor : INodeExecutor
             foreach (var element in Elements(value))
             {
                 if (alone && target.Length == 0 && element is IDictionary<string, object?> item)
-                    rows.Add(new(item));
+                    rows.Add(context.Origins.Link(new(item), row));
                 else
-                    rows.Add(new(row.Where(c => c.Key != field && (include == "All" || include == "Selected" && selected.Contains(c.Key)))) { [name] = element });
+                    rows.Add(context.Origins.Link(new(row.Where(c => c.Key != field && (include == "All" || include == "Selected" && selected.Contains(c.Key)))) { [name] = element }, row));
             }
         }
         var missing = !found && context.Input.Items.FirstOrDefault() is { } first

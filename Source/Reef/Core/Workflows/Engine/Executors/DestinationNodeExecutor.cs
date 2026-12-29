@@ -1,4 +1,5 @@
 using Reef.Core.Formatters;
+using Reef.Core.Formatters.Models;
 using Reef.Core.Models;
 using Reef.Core.Services;
 using Reef.Core.Workflows.Catalogs;
@@ -49,12 +50,13 @@ public class DestinationNodeExecutor(DestinationService destinations) : INodeExe
         else
         {
             var extension = OutputFormats.Extension(format);
+            var csv = CsvStyle.From(key => NodeConfig.Text(context.Config, $"Csv.{key}"));
             foreach (var batch in input.Batches())
             {
                 var name = FileNames.Generate(batch.SplitKey is null ? template : input.Split!.FilenameTemplate ?? template,
                     context.Workflow.Name, extension, batch.SplitKey);
                 var staged = Stage(context, name);
-                var (formatted, _, formatError) = await OutputFormats.Formatter(format).FormatAsync(batch.Rows, staged);
+                var (formatted, _, formatError) = await OutputFormats.Formatter(format, csv).FormatAsync(batch.Rows, staged);
                 if (!formatted)
                     throw new NodeExecutionException(formatError ?? "Formatting failed");
                 uploads.Add(await UploadAsync(destination, settings, staged, OutputFormats.MimeType(extension)));

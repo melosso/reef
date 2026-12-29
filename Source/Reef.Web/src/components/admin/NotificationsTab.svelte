@@ -4,6 +4,7 @@
   import type { CheckResult } from '../../models/CheckResult';
   import type { Destination } from '../../models/Destination';
   import type { NotificationSettings } from '../../models/NotificationSettings';
+  import { fieldErrors } from '../../lib/fieldErrors.svelte';
   import { notify } from '../../lib/notify';
   import { tooltip } from '../../lib/tooltip';
 
@@ -24,6 +25,7 @@
   const available = $derived(destinations.filter((d) => d.isActive !== false));
   let thresholdMb = $state(1024);
   let busy = $state<string | null>(null);
+  const problems = fieldErrors();
 
   let loading = $state(true);
   const changes = unsavedChanges(() => [s, thresholdMb]);
@@ -73,6 +75,7 @@
     e.preventDefault();
     if (!s) return;
     const submitted = changes.snapshot();
+    problems.clear();
     busy = 'save';
     try {
       const dest = destinations.find((d) => d.id === s!.destinationId);
@@ -91,6 +94,7 @@
       changes.markSaved(submitted);
       notify.success('Notification settings saved', { key: 'notif-save' });
     } catch (err) {
+      problems.read(err);
       notify.fail(err, 'notif-save');
     } finally {
       busy = null;
@@ -134,7 +138,7 @@
             <div class="field">
               {#if available.length}
                 <label for="n-dest">Email destination</label>
-                <select id="n-dest" bind:value={s.destinationId}>
+                <select id="n-dest" bind:value={s.destinationId} aria-invalid={problems.invalid('DestinationId')}>
                   <option value={null}>Choose</option>
                   {#each available as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
                 </select>
@@ -143,7 +147,7 @@
                 <div class="setup">
                   {#if destinations.length}
                     <a class="btn" href="/destinations">Manage destinations</a>
-                    <span class="muted">Enable an email destination first.</span>
+                    <span class="muted">Turn on an email destination first.</span>
                   {:else}
                     <a class="btn" href="/destinations/new?from=notifications">Set up email</a>
                     <span class="muted">Connect an email provider first.</span>
@@ -173,7 +177,12 @@
             </label>
             {#if s.notifyOnDatabaseSizeThreshold}
               <div class="limit">
-                <label for="n-db">Threshold in MB</label><input id="n-db" type="number" bind:value={thresholdMb} />
+                <label for="n-db">Threshold in MB</label><input
+                  id="n-db"
+                  type="number"
+                  bind:value={thresholdMb}
+                  aria-invalid={problems.invalid('DatabaseSizeThresholdBytes')}
+                />
               </div>
             {/if}
           </div>

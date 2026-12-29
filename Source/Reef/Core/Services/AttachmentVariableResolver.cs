@@ -190,22 +190,4 @@ public class AttachmentVariableResolver
         return errors;
     }
 
-    /// <summary>
-    /// Gets list of available variables for documentation/UI
-    /// </summary>
-    public static List<string> GetAvailableVariables()
-    {
-        return new List<string>
-        {
-            "profile_name - Profile name",
-            "profile_id - Profile ID",
-            "timestamp - Current UTC timestamp (yyyyMMdd_HHmmss)",
-            "timestamp_iso - ISO 8601 timestamp",
-            "date - Date only (yyyyMMdd)",
-            "time - Time only (HHmmss)",
-            "execution_id - Unique execution ID",
-            "batch_number - Current batch/split number",
-            "{column_name} - Any column from query result"
-        };
-    }
 }

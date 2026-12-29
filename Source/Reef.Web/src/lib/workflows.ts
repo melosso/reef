@@ -20,8 +20,8 @@ export const setWorkflowActive = (workflow: Workflow, active: boolean) =>
 
 export function triggerHint(workflow: Workflow): string {
   const triggers = ['schedule', 'webhook', 'queue'].filter((type) => workflow.nodes.some((n) => n.type === type && !n.disabled));
-  if (!triggers.length) return 'Add a schedule, webhook or queue trigger first. This changes nothing yet.';
-  if (workflow.active) return `Runs on its ${triggers.join(' and ')}. Disable to stop it.`;
+  if (!triggers.length) return 'Add a schedule, webhook or queue trigger first.';
+  if (workflow.active) return `Runs on its ${triggers.join(' and ')}. Turn off to stop it.`;
   const stopped = triggers.join(' and ').replace(/^./, (c) => c.toUpperCase());
   return `${stopped} ${triggers.length > 1 ? 'are' : 'is'} stopped. You can still run it by hand.`;
 }
@@ -31,12 +31,12 @@ export function sendsEmail(workflow: Workflow): boolean {
 }
 
 // Email steps without approval ask first
-export async function runWorkflow(workflow: Workflow, trigger?: string): Promise<WorkflowExecution | null> {
+export async function runWorkflow(workflow: Workflow, trigger?: string, retryOf?: string): Promise<WorkflowExecution | null> {
   if (
     sendsEmail(workflow) &&
     !(await confirm({
       title: `Send emails for ${workflow.name}?`,
-      message: 'The workflow sends one email per row, or per group, to the recipients in the rows.',
+      message: 'This workflow can send multiple emails. Are you sure you want to continue?',
       confirm: 'Send emails',
       danger: true,
     }))
@@ -45,7 +45,8 @@ export async function runWorkflow(workflow: Workflow, trigger?: string): Promise
   const key = `run-${workflow.id}`;
   notify.info(`${workflow.name} queued`, { key });
   const query = trigger ? `?trigger=${encodeURIComponent(trigger)}` : '';
-  const run = await trackRun(workflow.id!, () => api.post<WorkflowExecution>(`/api/workflows/${workflow.id}/run${query}`));
+  const url = retryOf ? `/api/workflow-executions/${retryOf}/retry` : `/api/workflows/${workflow.id}/run${query}`;
+  const run = await trackRun(workflow.id!, () => api.post<WorkflowExecution>(url));
   const editor = `/workflows/${workflow.id}`;
   if (run.status === 'Failed')
     notify.error(`${workflow.name}: ${run.errorMessage ?? 'Run failed'}`, {
@@ -59,6 +60,6 @@ export async function runWorkflow(workflow: Workflow, trigger?: string): Promise
       action: { label: 'Open inbox', onClick: () => navigate('/inbox') },
     });
   } else if (run.errorMessage) notify.warning(`${workflow.name} finished with a warning`, { key, description: run.errorMessage });
-  else notify.success(`${workflow.name} ran completed in ${runDuration(run)}`, { key });
+  else notify.success(`${workflow.name} completed in ${runDuration(run)}`, { key });
   return run;
 }

@@ -147,12 +147,7 @@ public class DestinationService
                         Log.Debug("DestinationService: Created directory: {Directory}", directory);
                     }
 
-                    // Use async stream copy for production readiness
-                    using (var sourceStream = new FileStream(sourceFilePath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true))
-                    using (var destStream = new FileStream(finalPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, useAsync: true))
-                    {
-                        await sourceStream.CopyToAsync(destStream);
-                    }
+                    await Reef.Core.Destinations.FileReplacer.ReplaceAsync(sourceFilePath, finalPath, 1, TimeSpan.Zero);
                     Log.Debug("File saved to local destination: {FinalPath}", finalPath);
                     return (true, finalPath, null);
 

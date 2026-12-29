@@ -11,12 +11,12 @@ public static class PreviousNotificationTemplates
     private static readonly Dictionary<string, PreviousNotificationDefaults> Defaults = new()
     {
         ["ProfileSuccess"] = new(
-            ["705557c697e8da05bf7fa4b05777a3b1d3ffbb1383d66dcc43f4ecb2492c8551", "a3013b2798ed7aa1736bb44ccd8a7175e12fef514f7536cc102e6a5451aee2be"],
-            ["[Reef] Profile '{ProfileName}' executed successfully", "[Reef] Profile '{{ ProfileName }}' executed successfully"],
+            ["705557c697e8da05bf7fa4b05777a3b1d3ffbb1383d66dcc43f4ecb2492c8551", "a3013b2798ed7aa1736bb44ccd8a7175e12fef514f7536cc102e6a5451aee2be", "997d4773e5ad00be0d02c544b49ff0ab5a22c2f6ea450a5f8cced1847822fdff"],
+            ["[Reef] Profile '{ProfileName}' executed successfully", "[Reef] Profile '{{ ProfileName }}' executed successfully", "[Reef] {{ ProfileName }} ran successfully"],
             ["View Execution"]),
         ["ProfileFailure"] = new(
-            ["3b743d4f1adda1a572933bdc5c9f65e6e51af5ad29f5a861296b653479df96ad", "709ea550e6279c8365fcf82bf9d6ce9e45fdaa08a44733685ad0304ea2e05abf", "e9927260937789c4688ef303979b72b9721d9c5ca4c6f3d723da498ef1f7e001"],
-            ["[Reef] Profile '{ProfileName}' execution failed", "[Reef] Profile '{{ ProfileName }}' execution failed"],
+            ["3b743d4f1adda1a572933bdc5c9f65e6e51af5ad29f5a861296b653479df96ad", "709ea550e6279c8365fcf82bf9d6ce9e45fdaa08a44733685ad0304ea2e05abf", "e9927260937789c4688ef303979b72b9721d9c5ca4c6f3d723da498ef1f7e001", "96fc8864de198e3bd9a8b45daad18d3aca821ed1ec5ee6ee0e8aa0112ec3c584"],
+            ["[Reef] Profile '{ProfileName}' execution failed", "[Reef] Profile '{{ ProfileName }}' execution failed", "[Reef] {{ ProfileName }} failed"],
             ["View Execution"]),
         ["JobSuccess"] = new(
             ["30e4f945317a8f1c07c4bf2fbc948f44cf47d4a73d1649072ccd35ac3535c1bb", "e5dde10b3a5413e0284853b35642f2f5bada9f6676a4808584729aa762252885"],

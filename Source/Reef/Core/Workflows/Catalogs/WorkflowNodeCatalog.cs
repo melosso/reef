@@ -177,7 +177,7 @@ public static class WorkflowNodeCatalog
             [
                 new() { Key = "MatchMode", Label = "Match by", Kind = NodeFieldKinds.Select, Default = "Key",
                     Options = [new("Key", "Key"), new("EntireRow", "Entire row")],
-                    Tooltip = "Entire row adds _ReefRowHash. Edits count as a new row and a deletion. Deleted rows carry only the hash and deletion markers." },
+                    Tooltip = "Entire row treats an edited row as a new row. Use Key to detect changes." },
                 new() { Key = "IdColumn", Label = "Key columns", Required = true, Format = NodeFieldFormats.Columns,
                     Placeholder = "OrderId, LineId", Tooltip = "One or more columns separated by commas", ShowWhen = new("MatchMode", ["", "Key"]) },
                 new() { Key = "HashAlgorithm", Advanced = true, Label = "Hash algorithm", Kind = NodeFieldKinds.Select, Default = "SHA256",
@@ -188,13 +188,13 @@ public static class WorkflowNodeCatalog
                     Options = [new("Strict", "Fail the run"), new("GenerateHash", "Generate an id"), new("Skip", "Skip the row")] },
                 new() { Key = "DecimalPlaces", Advanced = true, Label = "Decimal places compared", Kind = NodeFieldKinds.Number, Default = 6 },
                 new() { Key = "TrackDeletes", Advanced = true, Label = "Pass deleted rows", Kind = NodeFieldKinds.Bool,
-                    Tooltip = "Adds a row with _ReefDeleted for every id missing since the last run" },
+                    Tooltip = "Also passes rows that were removed from the source. Ignored when the source is empty." },
                 new() { Key = "RetentionDays", Advanced = true, Label = "Keep history for days", Kind = NodeFieldKinds.Number },
                 new() { Key = "ExcludeIdColumn", ShowWhen = new("MatchMode", ["", "Key"]), Advanced = true, Label = "Leave key columns out", Kind = NodeFieldKinds.Bool },
                 new() { Key = "IdNormalization", ShowWhen = new("MatchMode", ["", "Key"]), Advanced = true, Label = "Compare ids", Kind = NodeFieldKinds.Select, Default = "Trim",
                     Options = [new("Trim", "Ignore leading and trailing spaces"), new("Trim,Lowercase", "Ignore spaces and case"), new("RemoveWhitespace", "Ignore all spaces")] },
                 new() { Key = "RemoveNonPrintable", Advanced = true, Label = "Ignore hidden characters", Kind = NodeFieldKinds.Bool }
-            ]),
+            ]) with { RunsWhenEmpty = true },
             Node("split", "Split", "split", WorkflowNodeGroups.Transform, "Groups rows by a column so the next steps write one file per value",
             [
                 new() { Key = "Column", Label = "Split by column", Required = true, Format = NodeFieldFormats.Column, Tooltip = "Rows with the same value in this column go into one file, so each customer or region gets its own" },
@@ -302,6 +302,7 @@ public static class WorkflowNodeCatalog
                 new() { Key = "Format", Label = "Format", Kind = NodeFieldKinds.Select, Required = true, Default = "JSON",
                     Tooltip = "Files from input uploads the files the previous step made",
                     Options = [new("JSON", "JSON"), new("XML", "XML"), new("CSV", "CSV"), new("YAML", "YAML"), new(FilesFormat, "Files from input")] },
+                .. CsvFields("Format"),
                 new() { Key = "FileName", Advanced = true, Label = "File name", Placeholder = "{workflow}_{timestamp}.{format}" },
                 new() { Key = "RemoveOnFailure", Advanced = true, Label = "Remove the files when the run fails", Kind = NodeFieldKinds.Bool,
                     Tooltip = "Deletes the uploaded files if a later step fails, so no half finished output is left behind" },
@@ -328,7 +329,7 @@ public static class WorkflowNodeCatalog
                 new() { Key = "SuccessPercent", Advanced = true, Label = "Success threshold in percent", Kind = NodeFieldKinds.Number, Default = 100,
                     Tooltip = "The step succeeds when at least this share of emails is sent" },
                 new() { Key = "RequireApproval", Label = "Requires approval", Kind = NodeFieldKinds.Bool,
-                    Tooltip = "Emails wait on the Approvals page until someone approves them. Steps after this one run right away" },
+                    Tooltip = "Emails wait in the Inbox for approval. Later steps run right away." },
                 new() { Key = "ApproverRoles", Label = "Approver roles", Kind = NodeFieldKinds.Json, Options = Roles, ShowWhen = new("RequireApproval", True),
                     Tooltip = "Roles allowed to approve these emails. Leave empty to let every signed in user approve" },
                 new() { Key = "EmailAttachmentConfig", Advanced = true, Label = "Attachments", Kind = NodeFieldKinds.Json,
@@ -350,6 +351,7 @@ public static class WorkflowNodeCatalog
                 new() { Key = "FilePath", Label = "File path", Required = true, ShowWhen = new("To", LocalFile) },
                 new() { Key = "FileFormat", Label = "Format", Kind = NodeFieldKinds.Select, Default = "CSV", ShowWhen = new("To", LocalFile),
                     Options = [new("CSV", "CSV"), new("JSON", "JSON"), new("JSONL", "JSON Lines")] },
+                .. CsvFields("FileFormat"),
                 new() { Key = "ExistingFile", Advanced = true, Label = "Existing file", Kind = NodeFieldKinds.Select, Default = "Overwrite", ShowWhen = new("To", LocalFile),
                     Options = [new("Overwrite", "Overwrite"), new("Append", "Append")] },
                 OnRowError("Rows written before the error stay where they are")
@@ -517,6 +519,25 @@ public static class WorkflowNodeCatalog
     private static List<NodeField> NameAndValue() =>
         [new() { Key = "name", Label = "Name", Required = true }, new() { Key = "value", Label = "Value" }];
 
+    private static NodeFieldOption[] Encodings(params NodeFieldOption[] utf8) =>
+        [.. utf8, new("Windows1250", "Windows-1250 (Central Europe)"), new("Windows1252", "Windows-1252 (Western Europe)"), new("Latin1", "Latin-1")];
+
+    private static NodeField DecimalMark(string key, NodeFieldCondition when) => new()
+    {
+        Key = key, Advanced = true, Label = "Decimal separator", Kind = NodeFieldKinds.Select, Default = ".", ShowWhen = when,
+        Options = [new(".", "Point (1234.56)"), new(",", "Comma (1234,56)")]
+    };
+
+    private static List<NodeField> CsvFields(string format) =>
+    [
+        new() { Key = "Csv.delimiter", Advanced = true, Label = "Delimiter", Kind = NodeFieldKinds.Select, Default = ",", ShowWhen = new(format, ["CSV"]),
+            Options = [new(",", "Comma"), new(";", "Semicolon"), new("\t", "Tab"), new("|", "Pipe")] },
+        DecimalMark("Csv.decimalSeparator", new(format, ["CSV"])),
+        new() { Key = "Csv.dateFormat", Advanced = true, Label = "Date format", Placeholder = "yyyy-MM-dd HH:mm:ss", ShowWhen = new(format, ["CSV"]) },
+        new() { Key = "Csv.encoding", Advanced = true, Label = "Encoding", Kind = NodeFieldKinds.Select, Default = "UTF-8-BOM", ShowWhen = new(format, ["CSV"]),
+            Options = [.. Encodings(new("UTF-8-BOM", "UTF-8 with BOM"), new("UTF-8", "UTF-8"))] }
+    ];
+
     private static List<NodeField> ParseFields() =>
     [
         new() { Key = "Format", Label = "Format", Kind = NodeFieldKinds.Select, Required = true, Default = "CSV", Options =
@@ -527,7 +548,11 @@ public static class WorkflowNodeCatalog
         new() { Key = "Options.delimiter", Label = "Delimiter", Placeholder = ",", ShowWhen = new("Format", ["CSV"]) },
         new() { Key = "Options.quoteChar", Advanced = true, Label = "Quote", Placeholder = "\"", ShowWhen = new("Format", Delimited) },
         new() { Key = "Options.encoding", Advanced = true, Label = "Encoding", Kind = NodeFieldKinds.Select, Default = "UTF-8", ShowWhen = new("Format", Delimited),
-            Options = [new("UTF-8", "UTF-8"), new("UTF-8-BOM", "UTF-8 with BOM"), new("Latin1", "Latin-1"), new("Windows1252", "Windows-1252")] },
+            Options = [.. Encodings(new("UTF-8", "UTF-8"), new("UTF-8-BOM", "UTF-8 with BOM"))] },
+        new() { Key = "Options.numberColumns", Advanced = true, Label = "Number columns", Format = NodeFieldFormats.Columns, Placeholder = "Total, Tax", Tooltip = "Comma separated. Reads these columns as numbers", ShowWhen = new("Format", Delimited) },
+        DecimalMark("Options.decimalSeparator", new("Format", Delimited)),
+        new() { Key = "Options.dateColumns", Advanced = true, Label = "Date columns", Format = NodeFieldFormats.Columns, Placeholder = "OrderDate", Tooltip = "Comma separated. Reads these columns as dates", ShowWhen = new("Format", Delimited) },
+        new() { Key = "Options.dateFormat", Advanced = true, Label = "Date format", Placeholder = "yyyy-MM-dd", ShowWhen = new("Format", Delimited) },
         new() { Key = "Options.hasHeader", Advanced = true, Label = "First row is a header", Kind = NodeFieldKinds.Bool, Default = true, ShowWhen = new("Format", Tabular) },
         new() { Key = "Options.trimWhitespace", Advanced = true, Label = "Trim whitespace", Kind = NodeFieldKinds.Bool, ShowWhen = new("Format", Tabular) },
         new() { Key = "Options.skipRows", Advanced = true, Label = "Skip leading rows", Kind = NodeFieldKinds.Number, ShowWhen = new("Format", Tabular) },

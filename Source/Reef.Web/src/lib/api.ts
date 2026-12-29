@@ -44,6 +44,7 @@ interface ErrorBody {
   detail?: unknown;
   title?: unknown;
   errors?: unknown;
+  field?: unknown;
 }
 
 function messageOf(body: unknown, status: number): string {
@@ -53,12 +54,13 @@ function messageOf(body: unknown, status: number): string {
     if (typeof text === 'string' && text) return text;
   }
   if (typeof body === 'string' && body && body.length < 300) return body;
-  return `Request failed with status ${status}`;
+  return status === 404 ? 'Not found. It may have been deleted.' : `Request failed with status ${status}`;
 }
 
 function errorsOf(body: unknown): FieldError[] {
   if (!body || typeof body !== 'object') return [];
-  const { errors } = body as ErrorBody;
+  const { errors, field, message } = body as ErrorBody;
+  if (typeof field === 'string' && typeof message === 'string') return [{ field, message }];
   if (Array.isArray(errors)) {
     return errors.map((e: string | FieldError) => (typeof e === 'string' ? { message: e } : e));
   }

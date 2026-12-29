@@ -30,6 +30,23 @@ public class SmartSyncResetApiTests(ReefApiFactory factory)
         audit.Should().Contain("SmartSyncReset");
     }
 
+    [Fact(DisplayName = "Synced rows are listed in pages and can be searched")]
+    public async Task ListsRows()
+    {
+        var (client, id) = await SyncedAsync();
+        var rows = $"/api/workflows/{id}/nodes/first/sync-state/rows";
+
+        var second = (await client.GetFromJsonAsync<JsonObject>($"{rows}?page=2&pageSize=2", _ct))!;
+        var found = (await client.GetFromJsonAsync<JsonObject>($"{rows}?search=2", _ct))!;
+        var literal = (await client.GetFromJsonAsync<JsonObject>($"{rows}?search=%25", _ct))!;
+
+        second["totalCount"]!.GetValue<int>().Should().Be(3);
+        second["data"]!.AsArray().Select(r => r!["id"]!.GetValue<string>()).Should().Equal("3");
+        found["data"]!.AsArray().Select(r => r!["id"]!.GetValue<string>()).Should().Equal("2");
+        literal["totalCount"]!.GetValue<int>().Should().Be(0);
+        (await client.GetAsync($"/api/workflows/{id}/nodes/query/sync-state/rows", _ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
     [Fact]
     public async Task ResetByDateUsesTheFirstSync()
     {
@@ -93,8 +110,26 @@ public class SmartSyncResetApiTests(ReefApiFactory factory)
         {
             var response = await client.PostAsync($"/api/workflows/{id}/nodes/first/sync-state/preview", null, _ct);
             var preview = (await response.Content.ReadFromJsonAsync<JsonObject>(_ct))!;
-            preview.ToJsonString().Should().Be("""{"new":1,"changed":0,"unchanged":2}""");
+            preview.ToJsonString().Should().Be("""{"new":1,"changed":0,"unchanged":2,"notMatched":0,"deleted":0}""");
         }
+    }
+
+    [Theory(DisplayName = "Check rows works with rows from an API")]
+    [InlineData("""[{"Id":1},{"Id":2}]""", false)]
+    [InlineData("Id\n1\n2\n", true)]
+    public async Task PreviewReadsApi(string response, bool file)
+    {
+        using var api = new Templates.MockHttpServer { Handle = (_, _) => response };
+        var client = await factory.CreateAdminClientAsync();
+        List<JsonObject> steps = [TestWorkflows.Node("api", "fetch", new JsonObject { ["From"] = "Http", ["Response"] = file ? "File" : "", ["Settings"] = new JsonObject { ["url"] = api.BaseUrl } })];
+        if (file)
+            steps.Add(TestWorkflows.Node("parse", "parse", new JsonObject { ["Format"] = "CSV" }));
+        steps.Add(TestWorkflows.Node("first", "deltasync", new JsonObject { ["IdColumn"] = "Id" }));
+        var id = await TestWorkflows.CreateChainAsync(client, [.. steps]);
+
+        var preview = await client.PostAsync($"/api/workflows/{id}/nodes/first/sync-state/preview", null, _ct);
+
+        (await preview.Content.ReadAsStringAsync(_ct)).Should().Be("""{"new":2,"changed":0,"unchanged":0,"notMatched":0,"deleted":0}""");
     }
 
     [Fact]

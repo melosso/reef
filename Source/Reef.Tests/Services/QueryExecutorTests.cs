@@ -28,7 +28,7 @@ public class QueryExecutorTests
     [Fact]
     public async Task CommandBindsStringParameters()
     {
-        var (success, _, error, _) = await Executor().ExecuteCommandAsync(Sqlite, "SELECT @name", new() { ["@name"] = "O'Brien" });
+        var (success, _, error, _) = await Executor().ExecuteCommandAsync(Sqlite, "SELECT @name", new() { ["@name"] = "O'Brien" }, ct: TestContext.Current.CancellationToken);
 
         success.Should().BeTrue(error);
     }

@@ -1,4 +1,4 @@
-
+using Reef.Core.Database;
 using Reef.Core.Notifications;
 using Microsoft.Data.Sqlite;
 using Dapper;
@@ -18,6 +18,19 @@ public class DatabaseInitializer
     {
         _connectionString = connectionString;
         _encryptionService = encryptionService;
+    }
+
+    // Every step a database needs before Reef can use it
+    public async Task PrepareAsync()
+    {
+        await InitializeAsync();
+        await SeedSampleDataAsync();
+        await new JobsMigration(_connectionString).ApplyAsync();
+        await new MfaMigration(_connectionString).ApplyAsync();
+        await new OidcMigration(_connectionString).ApplyAsync();
+        await new WorkflowsMigration(_connectionString).ApplyAsync();
+        await new UlidMigration(_connectionString).ApplyAsync();
+        await new ApiKeyPrefixMigration(_connectionString).ApplyAsync();
     }
 
     public async Task InitializeAsync()

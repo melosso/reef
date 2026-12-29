@@ -362,9 +362,12 @@ public class DeltaSyncResult
     public List<Dictionary<string, object>> ChangedRows { get; set; } = new();
     public List<Dictionary<string, object>> UnchangedRows { get; set; } = new();
     public List<string> DeletedReefIds { get; set; } = new();
+    public List<string> NotMatchedReefIds { get; set; } = new();
+    public List<string> ReplacedReefIds { get; set; } = new();
     public List<(Dictionary<string, object> Row, string Reason)> SkippedRows { get; set; } = new();
     public int TotalRowsProcessed { get; set; }
     public Dictionary<string, string> NewHashState { get; set; } = new();
+    public Dictionary<string, string> PreviousHashes { get; set; } = new();
 }
 
 /// <summary>
@@ -448,17 +451,6 @@ public class DocumentTemplateAttachmentMode
     public string? Orientation { get; set; }
     public string? Watermark { get; set; }
     public bool GeneratePerRow { get; set; } = false; // If true, generate one document per row (for invoice approval scenarios)
-}
-
-/// <summary>
-/// Validation result for attachment configuration
-/// </summary>
-public class AttachmentValidationResult
-{
-    public bool IsValid { get; set; } = true;
-    public List<string> Errors { get; set; } = new();
-    public List<string> Warnings { get; set; } = new();
-    public List<string> Info { get; set; } = new();
 }
 
 /// <summary>

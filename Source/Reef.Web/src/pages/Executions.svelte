@@ -1,8 +1,9 @@
 <script lang="ts">
+  import RetryLoad from '../components/RetryLoad.svelte';
   import { isAdmin } from '../lib/session.svelte';
   import { peek } from '../lib/responseCache';
   import { overviewTabs } from '../lib/nav';
-  import { Pencil, Play, RefreshCw } from '@lucide/svelte';
+  import { Pencil, Play, RefreshCw, Square } from '@lucide/svelte';
   import StrokeBackground from '../components/StrokeBackground.svelte';
   import Page from '../components/Page.svelte';
   import Pager from '../components/Pager.svelte';
@@ -19,6 +20,7 @@
   import { shownStatus } from '../lib/runOutcome';
   import { statusKind, statusLabel } from '../lib/status';
   import { tooltip } from '../lib/tooltip';
+  import { stopRun } from '../lib/runs.svelte';
   import { listWorkflows, runWorkflow } from '../lib/workflows';
   import type { PagedResult } from '../models/PagedResult';
   import type { Workflow } from '../models/Workflow';
@@ -32,9 +34,11 @@
   const detailId = $derived(match('/executions/:id', route.path)?.id ?? null);
   const workflowFilter = $derived(route.query.get('workflow') ?? '');
   const statusFilter = $derived(route.query.get('status') ?? '');
+  const search = $derived(route.query.get('search') ?? '');
+  const hours = $derived(route.query.get('hours') ?? '');
 
   const runsUrl = () =>
-    `/api/workflow-executions?${queryString({ page: paging.page, pageSize: paging.size, workflowId: workflowFilter, status: statusFilter, ...sort.query })}`;
+    `/api/workflow-executions?${queryString({ page: paging.page, pageSize: paging.size, workflowId: workflowFilter, status: statusFilter, search, hours, ...sort.query })}`;
   const seed = peek<PagedResult<WorkflowExecution>>(runsUrl());
 
   let workflows = $state<Workflow[]>(peek('/api/workflows') ?? []);
@@ -43,7 +47,9 @@
   let total = $state(seed?.totalCount ?? 0);
   let pages = $state(Math.max(1, seed?.totalPages ?? 1));
   let loaded = $state(seed !== undefined);
+  let failed = $state(false);
   let detail = $state<WorkflowExecution | null>(null);
+  let detailFailed = $state(false);
   let rerunning = $state(false);
 
   const detailWorkflow = $derived(detail ? workflows.find((w) => w.id === detail!.workflowId) : undefined);
@@ -54,10 +60,12 @@
       runs = result.data;
       total = result.totalCount;
       pages = Math.max(1, result.totalPages);
+      loaded = true;
+      failed = false;
     } catch (e) {
+      failed = !loaded;
       notify.fail(e, 'executions');
     }
-    loaded = true;
   }
 
   $effect(() => {
@@ -79,6 +87,8 @@
     void sort.query;
     void workflowFilter;
     void statusFilter;
+    void search;
+    void hours;
     load();
   });
 
@@ -88,15 +98,41 @@
     return () => clearInterval(timer);
   });
 
-  $effect(() => {
+  async function loadDetail() {
     const id = detailId;
     detail = null;
-    if (id)
-      api
-        .get<WorkflowExecution>(`/api/workflow-executions/${id}`)
-        .then((r) => (detail = r))
-        .catch((e) => notify.fail(e, 'execution'));
+    detailFailed = false;
+    if (!id) return;
+    try {
+      const run = await api.get<WorkflowExecution>(`/api/workflow-executions/${id}`);
+      if (detailId === id) detail = run;
+    } catch (e) {
+      if (detailId !== id) return;
+      detailFailed = true;
+      notify.fail(e, 'execution');
+    }
+  }
+
+  $effect(() => {
+    loadDetail();
   });
+
+  $effect(() => {
+    if (detail?.status !== 'Running' && detail?.status !== 'Queued') return;
+    const id = detail.id;
+    const timer = setInterval(async () => {
+      const next = await api.get<WorkflowExecution>(`/api/workflow-executions/${id}`).catch(() => null);
+      if (next && detailId === id) detail = next;
+    }, 2000);
+    return () => clearInterval(timer);
+  });
+
+  let typing: ReturnType<typeof setTimeout>;
+  function find(value: string) {
+    clearTimeout(typing);
+    typing = setTimeout(() => filter('search', value), 300);
+  }
+  $effect(() => () => clearTimeout(typing));
 
   function filter(key: string, value: string) {
     setQuery('page', null);
@@ -113,10 +149,10 @@
   }
 
   async function rerun() {
-    if (!detailWorkflow) return;
+    if (!detailWorkflow || !detail) return;
     rerunning = true;
     try {
-      const started = await runWorkflow(detailWorkflow);
+      const started = await runWorkflow(detailWorkflow, undefined, detail.id);
       if (started) navigate(`/executions/${started.id}`);
       await load();
     } catch (e) {
@@ -135,6 +171,13 @@
   {/snippet}
   <div class="page-body">
     <div class="toolbar">
+      <input
+        type="search"
+        placeholder="Search workflow or reason"
+        aria-label="Search runs"
+        value={search}
+        oninput={(e) => find(e.currentTarget.value)}
+      />
       <select aria-label="Workflow" value={workflowFilter} onchange={(e) => filter('workflow', e.currentTarget.value)}>
         <option value="">All workflows</option>
         {#each workflows as w (w.id)}<option value={w.id}>{w.name}</option>{/each}
@@ -146,6 +189,13 @@
         <option value="Queued">Queued</option>
         <option value="Running">Running</option>
         <option value="Waiting">Waiting</option>
+      </select>
+      <select aria-label="Started" value={hours} onchange={(e) => filter('hours', e.currentTarget.value)}>
+        <option value="">Any time</option>
+        <option value="1">Last hour</option>
+        <option value="24">Last 24 hours</option>
+        <option value="168">Last 7 days</option>
+        <option value="720">Last 30 days</option>
       </select>
     </div>
     <div class="table-wrap">
@@ -173,7 +223,9 @@
               class={['clickable', { failed: run.status === 'Failed' }]}
               onclick={() => navigate(`/executions/${run.id}${location.search}`)}
             >
-              <td><a class="strong" href="/executions/{run.id}{location.search}">{run.workflowName ?? 'Deleted workflow'}</a></td>
+              <td class="name">
+                <a class="strong" href="/executions/{run.id}{location.search}">{run.workflowName ?? 'Deleted workflow'}</a>
+              </td>
               <td>
                 {stepName(
                   run.triggerNodeId,
@@ -185,7 +237,7 @@
                   <StatusMark kind={statusKind(shownStatus(run))} label={statusLabel(shownStatus(run))} />
                 </span>
               </td>
-              <td class="muted trunc secondary">
+              <td class="muted trunc secondary" {@attach tooltip(() => run.errorMessage)}>
                 {run.errorMessage?.split('\n')[0] ?? (run.status === 'Failed' ? 'No error message recorded' : '')}
               </td>
               <td><span {@attach tooltip(() => formatDateTime(run.startedAt))}>{formatRelative(run.startedAt)}</span></td>
@@ -194,8 +246,9 @@
           {:else}
             <tr>
               <td colspan="6" class="empty">
-                {#if !loaded}Loading runs
-                {:else if workflowFilter || statusFilter}No run matches the filters.
+                {#if failed}<RetryLoad what="runs" onretry={load} />
+                {:else if !loaded}Loading runs
+                {:else if workflowFilter || statusFilter || search || hours}No run matches the filters.
                 {:else}
                   <div class="empty-state">
                     <StrokeBackground subtle />
@@ -252,6 +305,7 @@
           </tbody>
         </table>
       </div>
+    {:else if detailFailed}<RetryLoad what="run" onretry={loadDetail} />
     {:else}
       <p class="muted">Loading run</p>
     {/if}
@@ -261,20 +315,35 @@
       {/if}
       <button
         type="button"
-        class="btn"
+        class={['btn', { primary: detail?.status === 'Failed' }]}
         disabled={!detailWorkflow}
         onclick={() => navigate(`/workflows/${detail!.workflowId}?run=${detail!.id}`)}
       >
         <Pencil size={14} />Open in editor
       </button>
-      <button type="button" class="btn primary" aria-busy={rerunning} disabled={!detailWorkflow || rerunning} onclick={rerun}>
-        <Play size={14} />Run again
-      </button>
+      {#if detail?.status === 'Running'}
+        <button type="button" class="btn danger" onclick={() => stopRun(detail!.id).catch((e) => notify.fail(e, 'execution'))}>
+          <Square size={14} />Stop
+        </button>
+      {:else}
+        <button
+          type="button"
+          class={['btn', { primary: detail?.status !== 'Failed' }]}
+          aria-busy={rerunning}
+          disabled={!detailWorkflow || rerunning}
+          onclick={rerun}
+        >
+          <Play size={14} />Run again
+        </button>
+      {/if}
     {/snippet}
   </Sheet>
 {/if}
 
 <style>
+  .toolbar select {
+    max-width: 200px;
+  }
   .strong {
     font-weight: 500;
     color: var(--ink);

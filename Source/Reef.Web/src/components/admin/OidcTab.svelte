@@ -3,7 +3,9 @@
   import { Copy } from '@lucide/svelte';
   import { api } from '../../lib/api';
   import type { OidcSettings } from '../../models/OidcSettings';
+  import { fieldErrors } from '../../lib/fieldErrors.svelte';
   import { copyText, notify } from '../../lib/notify';
+  import RetryLoad from '../RetryLoad.svelte';
   import { tooltip } from '../../lib/tooltip';
 
   const redirectUri = `${location.origin}/api/auth/oidc/callback`;
@@ -11,12 +13,17 @@
   const changes = unsavedChanges(() => form);
   let hasSecret = $state(false);
   let busy = $state(false);
+  let failed = $state(false);
+  const problems = fieldErrors();
 
   async function load() {
     const d = await api.get<Partial<OidcSettings>>('/api/admin/oidc-settings').catch((e) => {
       notify.fail(e);
+      failed = true;
       return null;
     });
+    if (failed && !d) return;
+    failed = false;
     hasSecret = !!d?.hasClientSecret;
     form = {
       isEnabled: false,
@@ -39,6 +46,7 @@
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
+    problems.clear();
     busy = true;
     try {
       const submitted = { ...form, clientSecret: '' };
@@ -50,6 +58,7 @@
       changes.markSaved(JSON.stringify(submitted));
       notify.success('OIDC settings saved', { key: 'oidc-save' });
     } catch (err) {
+      problems.read(err);
       notify.fail(err, 'oidc-save');
     } finally {
       busy = false;
@@ -57,7 +66,9 @@
   }
 </script>
 
-{#if form}
+{#if failed}
+  <RetryLoad what="OIDC settings" onretry={load} />
+{:else if form}
   <form class="fields narrow" onsubmit={save}>
     <p class="muted">
       Reef supports one OpenID Connect provider, for example Pocket ID or Microsoft Entra ID. Sign-in matches accounts by username or
@@ -69,6 +80,7 @@
         id="o-name"
         placeholder="Pocket ID"
         bind:value={form.name}
+        aria-invalid={problems.invalid('Name')}
       />
     </div>
     <div class="field">
@@ -77,6 +89,7 @@
         type="url"
         placeholder="https://idp.example.com"
         bind:value={form.authority}
+        aria-invalid={problems.invalid('Authority')}
       />
     </div>
     <div class="field">
@@ -93,7 +106,14 @@
       </div>
     </div>
     <div class="grid2">
-      <div class="field"><label for="o-client">Client ID</label><input id="o-client" bind:value={form.clientId} autocomplete="off" /></div>
+      <div class="field">
+        <label for="o-client">Client ID</label><input
+          id="o-client"
+          bind:value={form.clientId}
+          aria-invalid={problems.invalid('ClientId')}
+          autocomplete="off"
+        />
+      </div>
       <div class="field">
         <label for="o-secret">Client secret</label><input
           id="o-secret"
@@ -104,7 +124,9 @@
         />
       </div>
     </div>
-    <div class="field"><label for="o-scopes">Scopes</label><input id="o-scopes" bind:value={form.scopes} /></div>
+    <div class="field">
+      <label for="o-scopes">Scopes</label><input id="o-scopes" bind:value={form.scopes} aria-invalid={problems.invalid('Scopes')} />
+    </div>
     <div class="grid2">
       <div class="field"><label for="o-user">Username claim</label><input id="o-user" bind:value={form.usernameClaim} /></div>
       <div class="field"><label for="o-email">Email claim</label><input id="o-email" bind:value={form.emailClaim} /></div>

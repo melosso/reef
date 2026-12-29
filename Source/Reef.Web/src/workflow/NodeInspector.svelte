@@ -70,6 +70,14 @@
   const FULL_RUN_ONLY = ['Deliver', 'Hooks'];
   const wideStore = panelWidth('reef.inspectorWideWidth');
   let wide = $state(false);
+  let aside: HTMLElement;
+  // The wide view covers the canvas, so focus must not go there
+  $effect(() => {
+    if (!wide) return;
+    const covered = [...aside.parentElement!.querySelectorAll<HTMLElement>(':scope > .canvas, :scope > .logbar')];
+    covered.forEach((el) => (el.inert = true));
+    return () => covered.forEach((el) => (el.inert = false));
+  });
   let wideWidth = $state(wideStore.load());
   let tab = $state<'settings' | 'input' | 'output'>('settings');
   let renaming = $state(false);
@@ -234,10 +242,15 @@
   }
 </script>
 
-<aside class={['inspector', { wide }]} style:--wide={wideWidth === null ? null : `${wideWidth}px`} aria-label="{def.label} step">
+<aside
+  bind:this={aside}
+  class={['inspector', { wide }]}
+  style:--wide={wideWidth === null ? null : `${wideWidth}px`}
+  aria-label="{def.label} step"
+>
   <PanelGrip onresize={wide ? resizeWide : onresize} />
   <div class="ihead">
-    <span class="iicon"><Icon size={16} /></span>
+    <span class="iicon" {@attach tooltip(() => ({ text: def.label, placement: 'bottom-start' }))}><Icon size={16} /></span>
     {#if renaming}
       <input
         class="rename"
@@ -260,10 +273,12 @@
           role="button"
           tabindex="0"
           aria-keyshortcuts="F2"
-          {@attach tooltip(() => ({ text: `${def.tooltip}. Double-click to rename`, placement: 'bottom-start' }))}
+          {@attach tooltip(() => ({ text: 'Double-click to rename', placement: 'bottom-start' }))}
           ondblclick={() => (renaming = true)}
           onkeydown={(e) => {
-            if (e.key === 'F2') renaming = true;
+            if (!['F2', 'Enter', ' '].includes(e.key)) return;
+            e.preventDefault();
+            renaming = true;
           }}
         >
           {labelOf(node.id)}
@@ -351,6 +366,14 @@
           />
         {/if}
       {/each}
+      {#if def.inputs.length && fields.length}
+        <p
+          class="muted"
+          {@attach tooltip(() => 'Text fields and SQL accept values and calculations, like {{ json.price * json.quantity }}')}
+        >
+          Use a column with {'{{ json.Column }}'}
+        </p>
+      {/if}
       {#if extra.length}
         <select
           aria-label="Add option"
@@ -449,10 +472,6 @@
         role="tab"
         aria-selected={tab === 'settings'}
         aria-controls="inspector-panel"
-        {@attach tooltip(
-          () =>
-            'Text fields accept {{ }} expressions: json.Column for the current row, node.stepid.first for an earlier step, run_index for the pass',
-        )}
         onclick={() => (tab = 'settings')}
       >
         Settings

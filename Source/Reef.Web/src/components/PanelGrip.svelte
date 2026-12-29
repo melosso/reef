@@ -62,9 +62,11 @@
   .right {
     right: -3px;
   }
-  .grip:hover,
-  .grip:focus-visible {
+  .grip:hover {
     background: color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+  .grip:focus-visible {
+    background: var(--accent);
     outline: none;
   }
 </style>

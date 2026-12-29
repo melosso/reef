@@ -81,14 +81,14 @@ public static class AccountEndpoints
         {
             var atIdx = request.Email.IndexOf('@');
             if (atIdx <= 0 || atIdx == request.Email.Length - 1)
-                return Results.Json(new { success = false, message = "Invalid email address" }, statusCode: 400);
+                return FieldProblem.Result("Email", "Invalid email address");
 
             // sign-in accepts an email, so it must not resolve to another account
             var taken = await conn.ExecuteScalarAsync<int>(
                 "SELECT COUNT(*) FROM Users WHERE Id <> @Id AND IsDeleted = 0 AND (LOWER(Email) = @Email OR LOWER(Username) = @Email)",
                 new { user.Id, Email = request.Email.Trim().ToLowerInvariant() });
             if (taken > 0)
-                return Results.Json(new { success = false, message = "This email address is used by another account" }, statusCode: 409);
+                return FieldProblem.Result("Email", "This email address is used by another account", 409);
         }
 
         await conn.ExecuteAsync(
@@ -287,7 +287,7 @@ public static class AccountEndpoints
         if (!passwordHasher.VerifyPassword(request.Password, user.PasswordHash))
         {
             Log.Warning("Turning off MFA failed for user {Username} because the password was incorrect", username);
-            return Results.Json(new { success = false, message = "Password is incorrect" }, statusCode: 400);
+            return FieldProblem.Result("Password", "Password is incorrect");
         }
 
         await conn.ExecuteAsync(

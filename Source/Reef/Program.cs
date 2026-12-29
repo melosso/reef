@@ -201,29 +201,7 @@ public partial class Program
 
             // Initialize database (run before building the app)
             var dbInitializer = new DatabaseInitializer(connectionString, encryptionService);
-            await dbInitializer.InitializeAsync();
-            await dbInitializer.SeedSampleDataAsync();
-
-            // Run Jobs migration to fix any corrupted NextRunTime values
-            Log.Debug("Running Jobs database migration...");
-            var jobsMigration = new JobsMigration(connectionString);
-            await jobsMigration.ApplyAsync();
-
-            // Log migration stats
-            var stats = await jobsMigration.GetStatsAsync();
-            Log.Debug("Jobs Migration Stats: {@Stats}", stats);
-
-            // Run MFA migration to add MFA columns to Users table
-            var mfaMigration = new MfaMigration(connectionString);
-            await mfaMigration.ApplyAsync();
-
-            // Run OIDC migration to add the OidcSubject column to Users table
-            var oidcMigration = new OidcMigration(connectionString);
-            await oidcMigration.ApplyAsync();
-
-            await new WorkflowsMigration(connectionString).ApplyAsync();
-            await new UlidMigration(connectionString).ApplyAsync();
-            await new ApiKeyPrefixMigration(connectionString).ApplyAsync();
+            await dbInitializer.PrepareAsync();
 
             // Resolve any corrupted/stuck jobs on startup
             Log.Debug("Checking for corrupted jobs...");
@@ -233,6 +211,8 @@ public partial class Program
             Log.Debug("Done! Job cleanup completed");
 
             var app = builder.Build();
+            using (var scope = app.Services.CreateScope())
+                await scope.ServiceProvider.GetRequiredService<Reef.Core.Workflows.Engine.WorkflowEngine>().ReleaseInterruptedAsync();
 
             // Record application startup time for uptime tracking and get startup token
             var startupToken = await RecordApplicationStartupAsync(connectionString);
@@ -368,6 +348,7 @@ public partial class Program
         services.AddSingleton<Core.Workflows.Engine.WorkflowHoldStore>();
         services.AddSingleton<Core.Workflows.Engine.WorkflowCheckpointCodec>();
         services.AddScoped<ExecutionLogContext>();
+        services.AddSingleton<Core.Workflows.Engine.RunningWorkflows>();
         services.AddScoped<Core.Workflows.Engine.WorkflowEngine>();
         services.AddScoped<Core.Workflows.Engine.NodeInvoker>();
         services.AddScoped<Core.Workflows.Engine.NodeTester>();
@@ -471,8 +452,10 @@ public partial class Program
                 OnTokenValidated = async context =>
                 {
                     var validator = context.HttpContext.RequestServices.GetRequiredService<TokenUserValidator>();
-                    if (!await validator.IsCurrentAsync(context.Principal!))
+                    if (await validator.FindCurrentAsync(context.Principal!) is not { } user)
                         context.Fail("The account changed after this token was issued.");
+                    else if (user.PasswordChangeRequired)
+                        context.HttpContext.Items[nameof(user.PasswordChangeRequired)] = true;
                 },
                 OnMessageReceived = async context =>
                 {
@@ -597,6 +580,16 @@ public partial class Program
 
         // Authentication middleware; validates JWT from cookie
         app.UseAuthentication();
+        app.Use(async (context, next) =>
+        {
+            if (!context.Items.ContainsKey(nameof(Core.Models.User.PasswordChangeRequired)) || context.Request.Path.StartsWithSegments("/api/auth"))
+            {
+                await next();
+                return;
+            }
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsJsonAsync(new { message = "Change your password first", passwordChangeRequired = true });
+        });
         app.UseMiddleware<LastSeenMiddleware>();
         app.UseAuthorization();
         app.UseMiddleware<PublicIdMiddleware>();

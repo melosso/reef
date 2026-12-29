@@ -10,16 +10,18 @@ namespace Reef.Core.Security;
 /// </summary>
 public sealed class TokenUserValidator(Reef.DatabaseConfig config, BrowserSessions sessions)
 {
-    public async Task<bool> IsCurrentAsync(ClaimsPrincipal principal)
+    public async Task<bool> IsCurrentAsync(ClaimsPrincipal principal) => await FindCurrentAsync(principal) is not null;
+
+    public async Task<User?> FindCurrentAsync(ClaimsPrincipal principal)
     {
-        if (!sessions.IsActive(principal)) return false;
+        if (!sessions.IsActive(principal)) return null;
         if (!int.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal.FindFirstValue("userId"), out var id))
-            return false;
+            return null;
 
         await using var connection = new SqliteConnection(config.ConnectionString);
         var user = await connection.QuerySingleOrDefaultAsync<User>("SELECT * FROM Users WHERE Id = @id", new { id });
         return user is { IsActive: true, IsDeleted: false }
             && user.Role == principal.FindFirstValue(ClaimTypes.Role)
-            && JwtTokenService.PasswordStamp(user.PasswordHash) == principal.FindFirstValue(JwtTokenService.PasswordStampClaim);
+            && JwtTokenService.PasswordStamp(user.PasswordHash) == principal.FindFirstValue(JwtTokenService.PasswordStampClaim) ? user : null;
     }
 }

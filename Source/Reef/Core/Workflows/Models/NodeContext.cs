@@ -16,6 +16,8 @@ public record NodeContext
     public Dictionary<string, object> State { get; init; } = new();
     // Rows any step of this run failed, shared by every step
     public List<FailedRow> RunFailures { get; init; } = new();
+    public RowOrigins Origins { get; init; } = new();
+    public List<SyncReservation> Reservations { get; init; } = [];
 
     public WorkflowItems Input => Inputs.GetValueOrDefault(WorkflowPorts.Main) ?? new WorkflowItems();
 

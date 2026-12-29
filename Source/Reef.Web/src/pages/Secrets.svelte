@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RetryLoad from '../components/RetryLoad.svelte';
   import { Pencil, Plus, Trash2 } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
   import Sheet from '../components/Sheet.svelte';
@@ -13,6 +14,7 @@
   import { peek } from '../lib/responseCache';
   import { sorting } from '../lib/sorting.svelte';
   import { tooltip } from '../lib/tooltip';
+  import { unsavedChanges } from '../lib/unsavedChanges.svelte';
   import { hostName, type Secret } from '../models/Secret';
 
   const TYPES: Record<string, string> = {
@@ -33,17 +35,22 @@
 
   let secrets = $state<Secret[]>(peek('/api/secrets') ?? []);
   let loaded = $state(peek('/api/secrets') !== undefined);
+  let failed = $state(false);
   let search = $state('');
   let form = $state<Form | null>(null);
+  const changes = unsavedChanges(() => form);
   let saving = $state(false);
   let errors = $state<FieldError[]>([]);
 
   async function load() {
-    secrets = await api.get<Secret[]>('/api/secrets').catch((e) => {
+    try {
+      secrets = await api.get<Secret[]>('/api/secrets');
+      loaded = true;
+      failed = false;
+    } catch (e) {
+      failed = !loaded;
       notify.fail(e, 'secrets');
-      return [];
-    });
-    loaded = true;
+    }
   }
 
   $effect(() => {
@@ -63,12 +70,14 @@
 
   function create() {
     form = { name: '', type: 'Bearer', value: '', host: '', keyName: '' };
+    changes.markSaved();
   }
 
   async function edit(id: string) {
     try {
       const s = await api.get<Secret>(`/api/secrets/${id}`);
       form = { id: s.id, name: s.name, type: s.type, value: '', host: hostName(s.host), keyName: s.keyName ?? '' };
+      changes.markSaved();
     } catch (e) {
       notify.fail(e);
     }
@@ -76,12 +85,16 @@
 
   function dismiss() {
     form = null;
+    errors = [];
   }
 
   function close() {
-    errors = [];
-    dismiss();
     records.close();
+  }
+
+  function finish() {
+    changes.markSaved();
+    close();
   }
 
   async function save(e: SubmitEvent) {
@@ -93,7 +106,7 @@
       if (id) await api.put(`/api/secrets/${id}`, body);
       else await api.post('/api/secrets', body);
       notify.success(`${form.name} saved`, { key: 'secret-save' });
-      close();
+      finish();
       await load();
     } catch (err) {
       errors = err instanceof ApiError ? err.errors : [];
@@ -114,7 +127,7 @@
     try {
       await api.del(`/api/secrets/${s.id}`);
       notify.success(`${s.name} deleted`);
-      if (form?.id === s.id) close();
+      if (form?.id === s.id) finish();
       await load();
     } catch (e) {
       notify.fail(e);
@@ -181,7 +194,8 @@
           {:else}
             <tr>
               <td colspan="5" class="empty">
-                {#if !loaded}Loading secrets
+                {#if failed}<RetryLoad what="secrets" onretry={load} />
+                {:else if !loaded}Loading secrets
                 {:else if secrets.length === 0}
                   <div class="empty-state">
                     <StrokeBackground subtle />

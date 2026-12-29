@@ -16,7 +16,7 @@ public static class NotificationTemplatePreview
         {
             case "ProfileSuccess":
             case "ProfileFailure":
-                variables["ProfileName"] = "Daily orders export";
+                variables["WorkflowName"] = variables["ProfileName"] = "Daily orders export";
                 variables["ProfileId"] = "01JQGY8YP5VMC7BWHHCGCA5X69";
                 variables["ExecutionId"] = "01JQGY9KRREZSYHKBC1HKS9XQJ";
                 variables["StartedAt"] = now.AddSeconds(-4.25);

@@ -8,7 +8,7 @@ using Reef.Core.Workflows.Triggers;
 namespace Reef.Core.Workflows.Engine;
 
 public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, NodeInvoker invoker, NotificationService notifications,
-    WorkflowHoldStore holds, WorkflowCheckpointCodec checkpoints, DatabaseConfig database, ExecutionLogContext logs)
+    WorkflowHoldStore holds, WorkflowCheckpointCodec checkpoints, DatabaseConfig database, ExecutionLogContext logs, DeltaSyncService deltas, RunningWorkflows running)
 {
     // Run ids restart per database, so two Reef instances on one host would share and delete each other's folders
     private readonly string _folderKey = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(database.ConnectionString)))[..8];
@@ -45,7 +45,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         else
             run.Id = await runs.StartAsync(run, ct);
 
-        var state = new WorkflowRunState { Workflow = workflow, Run = run, Graph = new WorkflowGraph(workflow, trigger.Id), TriggerNodeId = trigger.Id };
+        var state = new WorkflowRunState { Workflow = workflow, Run = run, Graph = new WorkflowGraph(workflow, trigger.Id), TriggerNodeId = trigger.Id, Origins = new RowOrigins(WorkflowExpressions.ReadsItem(workflow)) };
         state.Pending.AddFirst(new PendingNode(trigger, new() { [WorkflowPorts.Main] = triggerItems ?? new WorkflowItems() }));
         return (run, token => ContinueAsync(state, token));
     }
@@ -60,6 +60,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         {
             var saved = checkpoints.Read(hold.Payload);
             WorkflowCheckpointCodec.WriteFiles(saved, WorkFolder(run.Id));
+            var (origins, failures) = WorkflowCheckpointCodec.Rows(saved);
             var graph = new WorkflowGraph(saved.Workflow, saved.TriggerNodeId);
             PendingNode Node(CheckpointStep step) => new(graph.Nodes[step.NodeId], step.Inputs);
             state = new WorkflowRunState
@@ -72,10 +73,14 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 Waiting = [.. saved.Waiting.Select(Node)],
                 Latest = saved.Latest,
                 States = saved.States,
-                Passes = saved.Passes
+                Passes = saved.Passes,
+                Origins = origins,
+                Failures = failures,
+                Reserved = saved.Rows?.Reservations ?? []
             };
             var outputs = new Dictionary<string, WorkflowItems> { [approved ? WorkflowNodeCatalog.Approved : WorkflowNodeCatalog.Rejected] = saved.Paused.Inputs.Values.First() };
             state.Latest[hold.NodeId] = outputs;
+            origins.Record(hold.NodeId, outputs);
             if (run.Nodes.LastOrDefault(n => n.NodeId == hold.NodeId && n.Status == WorkflowRunStatus.Waiting) is { } record)
             {
                 record.Status = WorkflowRunStatus.Success;
@@ -93,16 +98,22 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
             run.ErrorMessage = $"Could not resume after the approval: {ex.Message}";
             run.CompletedAt = DateTime.UtcNow;
             await runs.CompleteAsync(run);
+            await ReleaseAsync(hold);
             return run;
         }
         run.Status = WorkflowRunStatus.Running;
         run.ErrorMessage = null;
         await runs.CompleteAsync(run);
-        return await ContinueAsync(state, ct);
+        run = await ContinueAsync(state, ct);
+        await holds.ClearAsync(hold.Guid);
+        return run;
     }
 
-    private async Task<WorkflowExecution> ContinueAsync(WorkflowRunState state, CancellationToken ct)
+    private async Task<WorkflowExecution> ContinueAsync(WorkflowRunState state, CancellationToken outer)
     {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(outer);
+        var ct = stop.Token;
+        bool Stopped() => ct.IsCancellationRequested && !outer.IsCancellationRequested;
         var (workflow, run, graph, pending, waiting, latest, states, passes) = (state.Workflow, state.Run, state.Graph, state.Pending, state.Waiting, state.Latest, state.States, state.Passes);
         using var runScope = logs.Run(run);
         var hidden = HiddenFields.Of(workflow, state.TriggerNodeId);
@@ -110,19 +121,26 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         ExecutionLogContext.Event(resumed ? "Workflow.Resumed" : "Workflow.Started")
             .Information("Workflow {Action} from {Trigger}", resumed ? "resumed" : "started", run.TriggerNodeId);
         var commits = new List<(string NodeId, int Pass, Func<Task> Commit)>();
-        // Failures before an approval pause are not in the checkpoint yet so Smart Sync after a hold misses them
-        var failures = new List<FailedRow>();
+        var (failures, origins) = (state.Failures, state.Origins);
         string? failedNode = null;
         var undos = new List<Func<Task>>();
         PendingNode? paused = null;
         ApprovalRequest? request = null;
         string? checkpoint = null;
         var workFolder = Directory.CreateDirectory(WorkFolder(run.Id)).FullName;
+        running.Add(run.Id, stop);
         try
         {
             while (Next(pending, waiting) is { } step)
             {
                 var (node, inputs) = step;
+                if (Stopped())
+                {
+                    run.Status = WorkflowRunStatus.Failed;
+                    failedNode = node.Id;
+                    run.ErrorMessage = $"Stopped before {Title(node)}";
+                    break;
+                }
                 var pass = passes.GetValueOrDefault(node.Id);
                 using var nodeScope = ExecutionLogContext.Node(node, pass + 1);
                 if (pass >= workflow.MaxPasses)
@@ -143,6 +161,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                     await SkipAsync(run, record);
                     var empty = inputs.Values.First();
                     latest[node.Id] = (WorkflowNodeCatalog.Catalog.Find(node.Type)?.OutputPorts(node.Config ?? new JsonObject()) ?? WorkflowPorts.Single).Where(p => p != WorkflowPorts.Error).ToDictionary(p => p, _ => empty);
+                    origins.Record(node.Id, latest[node.Id]);
                     Push(pending, Deliver(graph, node.Id, latest[node.Id], waiting));
                     continue;
                 }
@@ -155,6 +174,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                     await SkipAsync(run, record);
                     var port = WorkflowNodeCatalog.Catalog.Find(node.Type)?.OutputPorts(node.Config ?? new JsonObject()).FirstOrDefault() ?? WorkflowPorts.Main;
                     latest[node.Id] = new() { [port] = through };
+                    origins.Record(node.Id, latest[node.Id]);
                     Push(pending, Deliver(graph, node.Id, latest[node.Id], waiting));
                     continue;
                 }
@@ -167,9 +187,11 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                     Inputs = inputs,
                     WorkFolder = workFolder,
                     Config = node.Config ?? new JsonObject(),
-                    Scope = new ExpressionScope(workflow, run.Id, latest, pass),
+                    Scope = new ExpressionScope(workflow, run.Id, latest, pass, Origins: origins),
                     State = states.TryGetValue(node.Id, out var kept) ? kept : states[node.Id] = new(),
-                    RunFailures = failures
+                    RunFailures = failures,
+                    Origins = origins,
+                    Reservations = state.Reservations
                 };
                 // saved before the step runs so the canvas can follow it
                 await runs.SaveNodeAsync(record);
@@ -178,8 +200,8 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 {
                     var result = await invoker.InvokeAsync(context, ct);
                     outputs = result.Outputs;
-                    // Rows on an error output run again next time, Continue means the failure is accepted
-                    if (WorkflowNodeCatalog.Catalog.Find(node.Type) is { } definition && StepErrors.HasErrorPort(definition, context.Config))
+                    // Failed rows run again next time, Continue means the failure is accepted
+                    if (WorkflowNodeCatalog.Catalog.Find(node.Type) is { } definition && StepErrors.Policy(definition, context.Config) is StepErrors.Rows or StepErrors.ErrorOutput)
                         failures.AddRange(result.FailedRows);
                     if (result.Hold is { } hold)
                     {
@@ -226,6 +248,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 if (run.Status == WorkflowRunStatus.Failed || paused is not null)
                     break;
                 latest[node.Id] = outputs;
+                origins.Record(node.Id, outputs);
                 Push(pending, Deliver(graph, node.Id, outputs, waiting));
             }
             if (paused is not null)
@@ -233,9 +256,11 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         }
         finally
         {
+            running.Remove(run.Id);
             Directory.Delete(workFolder, recursive: true);
         }
 
+        run.Stopped = run.Status == WorkflowRunStatus.Failed && Stopped();
         if (paused is null && run.Status != WorkflowRunStatus.Failed)
         {
             foreach (var node in workflow.Nodes.Where(n => graph.Reachable.Contains(n.Id) && !passes.ContainsKey(n.Id)))
@@ -261,6 +286,25 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 ? $"{run.ErrorMessage} Smart Sync state was not saved: {ex.Message}"
                 : $"Output was written but the Smart Sync state was not saved: {ex.Message}";
             run.Status = WorkflowRunStatus.Failed;
+        }
+        // A pause that could not save everything also lets go of what it did save
+        if (paused is null || run.Status == WorkflowRunStatus.Failed)
+        {
+            foreach (var reserved in Enumerable.Reverse(paused is null ? state.Reserved : [.. state.Reserved, .. state.Reservations]))
+            {
+                var all = paused is not null || failedNode is not null && graph.Reaches(reserved.NodeId, failedNode);
+                var failed = all ? null : reserved.FailedIds(failures, origins);
+                try
+                {
+                    await deltas.ReleaseAsync(reserved.Scope, reserved.Rows.Where(r => failed?.Contains(r.Key) ?? true));
+                }
+                catch (Exception ex)
+                {
+                    ExecutionLogContext.Event("Workflow.ReleaseFailed").Error(ex, "Workflow could not release rows for the next run");
+                    run.ErrorMessage += $" Failed rows are not sent again: {ex.Message}";
+                    run.Status = WorkflowRunStatus.Failed;
+                }
+            }
         }
         if (run.Status == WorkflowRunStatus.Failed)
         {
@@ -302,6 +346,27 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
             run.Status, (long)(run.CompletedAt.Value - run.StartedAt).TotalMilliseconds, run.Nodes.Count);
         await notifications.SendWorkflowRunAsync(run, workflow.Name, CancellationToken.None);
         return run;
+    }
+
+    // Call before the host starts: a decided run that still has its checkpoint was stopped
+    public async Task ReleaseInterruptedAsync()
+    {
+        foreach (var hold in await holds.InterruptedAsync())
+            await ReleaseAsync(hold);
+    }
+
+    private async Task ReleaseAsync(WorkflowHold hold)
+    {
+        try
+        {
+            foreach (var reserved in Enumerable.Reverse(checkpoints.Read(hold.Payload).Rows?.Reservations ?? []))
+                await deltas.ReleaseAsync(reserved.Scope, reserved.Rows);
+            await holds.ClearAsync(hold.Guid);
+        }
+        catch (Exception ex)
+        {
+            ExecutionLogContext.Event("Workflow.ReleaseFailed").Error(ex, "Workflow could not release the rows of an interrupted run");
+        }
     }
 
     private static string Title(WorkflowNode node) => node.Name ?? WorkflowNodeCatalog.Catalog.Find(node.Type)?.Label ?? node.Id;

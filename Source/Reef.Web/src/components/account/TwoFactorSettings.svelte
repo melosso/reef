@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api } from '../../lib/api';
-  import { notify } from '../../lib/notify';
+  import { copyText, notify } from '../../lib/notify';
   import { tooltip } from '../../lib/tooltip';
   import type { AccountProfile } from '../../models/AccountProfile';
   import type { CheckResult } from '../../models/CheckResult';
@@ -17,6 +17,7 @@
   let verifyCode = $state('');
   let turningOff = $state(false);
   let password = $state('');
+  let backupCodes = $state<string[]>([]);
 
   const totpActive = $derived(!!profile.mfaEnabled && profile.mfaMethod === 'totp');
   const emailActive = $derived(!!profile.mfaEnabled && profile.mfaMethod === 'email');
@@ -55,11 +56,11 @@
       totp = null;
       profile = { ...profile, mfaEnabled: true, mfaMethod: 'totp' };
       notify.success('Authenticator app is active');
-      if (data.backupCodes?.length) downloadBackupCodes(data.backupCodes);
+      backupCodes = data.backupCodes ?? [];
     });
   };
 
-  function downloadBackupCodes(codes: string[]) {
+  function downloadBackupCodes() {
     const lines = [
       '# Reef two-factor authentication backup codes',
       `# Account: ${profile.username}`,
@@ -67,7 +68,7 @@
       '# Each code works once.',
       '',
       'backup_codes:',
-      ...codes.map((c) => `  - ${c}`),
+      ...backupCodes.map((c) => `  - ${c}`),
     ];
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/yaml' }));
@@ -149,6 +150,19 @@
         {#if totpActive}<button type="button" class="btn danger" onclick={() => (turningOff = true)}>Disable</button>{/if}
       {/if}
     </div>
+    {#if backupCodes.length}
+      <div class="fields backup">
+        <p>Backup codes. Each code signs you in once without the app. They are shown only now.</p>
+        <ul>
+          {#each backupCodes as code (code)}<li class="num">{code}</li>{/each}
+        </ul>
+        <div class="row">
+          <button type="button" class="btn" onclick={() => copyText(backupCodes.join('\n'))}>Copy</button>
+          <button type="button" class="btn" onclick={downloadBackupCodes}>Download</button>
+          <button type="button" class="btn primary" onclick={() => (backupCodes = [])}>Done</button>
+        </div>
+      </div>
+    {/if}
     {#if totp}
       <div class="setup">
         <img src="data:image/png;base64,{totp.qr}" alt="QR code for the authenticator app" width="160" height="160" />
@@ -228,6 +242,17 @@
 </section>
 
 <style>
+  .backup {
+    padding: 16px;
+  }
+  .backup ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 6px 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
   .row {
     display: flex;
     gap: 8px;

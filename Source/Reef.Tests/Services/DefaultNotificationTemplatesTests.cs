@@ -37,7 +37,7 @@ public class DefaultNotificationTemplatesTests
     private static string Render(Template body, bool enableCta)
     {
         var values = new ScriptObject { ["EnableCTA"] = enableCta, ["CTAUrl"] = "https://reef.test/x", ["CTAButtonText"] = "Open", ["NotificationTime"] = DateTime.UtcNow };
-        foreach (var name in new[] { "ProfileName", "JobName", "Username", "Email", "KeyName", "WebhookName", "ErrorMessage" })
+        foreach (var name in new[] { "WorkflowName", "JobName", "Username", "Email", "KeyName", "WebhookName", "ErrorMessage" })
             values[name] = "<b>x</b>";
         var context = new TemplateContext { StrictVariables = false };
         context.PushGlobal(values);

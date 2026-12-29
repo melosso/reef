@@ -47,13 +47,7 @@ public class QueryExecutor(DatabaseConnections databases, ValidationService vali
                     Log.Debug("Query succeeded on attempt {QueryAttempt} for connection {ConnectionName}", attempt + 1, connection.Name);
                 return result;
             }
-            catch (Exception ex) when (ex switch
-            {
-                Microsoft.Data.SqlClient.SqlException sql => IsTransientSqlError(sql),
-                MySqlConnector.MySqlException mysql => IsTransientMySqlError(mysql),
-                Npgsql.NpgsqlException postgres => IsTransientPostgreSqlError(postgres),
-                _ => false
-            })
+            catch (Exception ex) when (DatabaseErrors.IsTransient(ex) && !ct.IsCancellationRequested)
             {
                 exceptions.Add(ex);
                 if (attempt < maxRetries)
@@ -77,7 +71,7 @@ public class QueryExecutor(DatabaseConnections databases, ValidationService vali
 
         // All retries exhausted
         totalStopwatch.Stop();
-        var aggregateError = $"Query failed after {maxRetries + 1} attempts. Errors: {string.Join("; ", exceptions.Select(e => e.Message))}";
+        var aggregateError = $"Query failed after {maxRetries + 1} attempts. Errors: {string.Join("; ", exceptions.Select(e => Message(e, commandTimeout)))}";
         return (false, new List<Dictionary<string, object>>(), aggregateError, totalStopwatch.ElapsedMilliseconds);
     }
 
@@ -107,56 +101,22 @@ public class QueryExecutor(DatabaseConnections databases, ValidationService vali
 
         await using var db = await databases.CreateAsync(connection.Type, connection.ConnectionString, ct, commandTimeout);
         if (db.State != ConnectionState.Open) await db.OpenAsync(ct);
-        var rows = await ExecuteQueryWithDapper(db, query, parameters, commandTimeout, ct);
+        List<Dictionary<string, object>> rows;
+        try
+        {
+            rows = await ExecuteQueryWithDapper(db, query, parameters, commandTimeout, ct);
+        }
+        catch
+        {
+            Discard(db);
+            throw;
+        }
 
         stopwatch.Stop();
         Log.Debug("Query executed successfully. Rows returned: {RowCount}, Time: {DurationMs}ms",
             rows.Count, stopwatch.ElapsedMilliseconds);
 
         return (true, rows, null, stopwatch.ElapsedMilliseconds);
-    }
-
-    /// <summary>
-    /// Detect transient SQL Server errors that should be retried
-    /// </summary>
-    private bool IsTransientSqlError(Microsoft.Data.SqlClient.SqlException ex)
-    {
-        // SQL Server transient error codes
-        // -2: Timeout
-        // 1205: Deadlock victim
-        // 1204: Lock issue
-        // 40197, 40501, 40613: Azure SQL transient errors
-        // 49918, 49919, 49920: Azure SQL resource errors
-        var transientErrors = new[] { -2, 1205, 1204, 40197, 40501, 40613, 49918, 49919, 49920 };
-        return transientErrors.Contains(ex.Number);
-    }
-
-    /// <summary>
-    /// Detect transient MySQL errors that should be retried
-    /// </summary>
-    private bool IsTransientMySqlError(MySqlConnector.MySqlException ex)
-    {
-        // MySQL transient error codes
-        // 1205: Lock wait timeout
-        // 1213: Deadlock
-        // 2006: Server has gone away
-        // 2013: Lost connection during query
-        var transientErrors = new[] { 1205, 1213, 2006, 2013 };
-        return transientErrors.Contains(ex.Number);
-    }
-
-    /// <summary>
-    /// Detect transient PostgreSQL errors that should be retried
-    /// </summary>
-    private bool IsTransientPostgreSqlError(Npgsql.NpgsqlException ex)
-    {
-        // PostgreSQL transient error codes (SQLSTATE)
-        // 40001: Serialization failure
-        // 40P01: Deadlock detected
-        // 53300: Too many connections
-        // 57P03: Cannot connect now
-        var transientSqlStates = new[] { "40001", "40P01", "53300", "57P03" };
-        return ex.SqlState != null && transientSqlStates.Contains(ex.SqlState);
     }
 
     /// <summary>
@@ -168,7 +128,7 @@ public class QueryExecutor(DatabaseConnections databases, ValidationService vali
     /// <param name="commandTimeout">Command timeout in seconds (default: 30)</param>
     /// <returns>Tuple containing success status, rows affected, error message, and execution time</returns>
     public async Task<(bool Success, int RowsAffected, string? ErrorMessage, long ExecutionTimeMs)>
-        ExecuteCommandAsync(Connection connection, string command, Dictionary<string, string>? parameters = null, int commandTimeout = DefaultCommandTimeout)
+        ExecuteCommandAsync(Connection connection, string command, Dictionary<string, string>? parameters = null, int commandTimeout = DefaultCommandTimeout, CancellationToken ct = default)
     {
         var stopwatch = Stopwatch.StartNew();
 
@@ -192,9 +152,18 @@ public class QueryExecutor(DatabaseConnections databases, ValidationService vali
             if (RecordConnection.Supports(connection.Type))
                 return (false, 0, $"Use a Write step to insert {connection.Type} records.", stopwatch.ElapsedMilliseconds);
 
-            await using var db = await databases.CreateAsync(connection.Type, connection.ConnectionString, CancellationToken.None);
-            await db.OpenAsync();
-            var rowsAffected = await db.ExecuteAsync(command, Bind(parameters), commandTimeout: commandTimeout);
+            await using var db = await databases.CreateAsync(connection.Type, connection.ConnectionString, ct);
+            await db.OpenAsync(ct);
+            int rowsAffected;
+            try
+            {
+                rowsAffected = await db.ExecuteAsync(new CommandDefinition(command, Bind(parameters), commandTimeout: commandTimeout, cancellationToken: ct));
+            }
+            catch
+            {
+                Discard(db);
+                throw;
+            }
 
             stopwatch.Stop();
             Log.Debug("Command executed successfully. Rows affected: {RowsAffected}, Time: {DurationMs}ms",
@@ -204,10 +173,23 @@ public class QueryExecutor(DatabaseConnections databases, ValidationService vali
         }
         catch (Exception ex)
         {
+            ct.ThrowIfCancellationRequested();
             stopwatch.Stop();
-            return (false, 0, ex.Message, stopwatch.ElapsedMilliseconds);
+            return (false, 0, Message(ex, commandTimeout), stopwatch.ElapsedMilliseconds);
         }
     }
+
+    // SQL Server keeps the transaction and locks of a stopped command until its pooled connection closes
+    private static void Discard(IDbConnection db)
+    {
+        if (db is Microsoft.Data.SqlClient.SqlConnection sql)
+            Microsoft.Data.SqlClient.SqlConnection.ClearPool(sql);
+    }
+
+    private static string Message(Exception ex, int timeout) =>
+        DatabaseErrors.IsTimeout(ex)
+            ? $"The database did not finish within {timeout} {(timeout == 1 ? "second" : "seconds")}. Another program can hold a lock"
+            : ex.Message;
 
     // Dapper reads a dictionary only as IEnumerable<KeyValuePair<string, object>>, any other dictionary is read as a property template
     private static DynamicParameters? Bind(Dictionary<string, string>? parameters) =>

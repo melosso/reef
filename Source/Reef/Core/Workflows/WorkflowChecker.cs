@@ -66,6 +66,8 @@ public sealed class WorkflowChecker(DatabaseConfig config, WorkflowService workf
             if (WorkflowNodeCatalog.Catalog.Find(node.Type) is not { } definition)
                 return;
             var settings = node.Config ?? new JsonObject();
+            foreach (var key in WorkflowSecrets.LostLists(node.Type, settings, saved?.Config))
+                Add(node.Id, key, "need their values entered again");
             foreach (var field in definition.Fields.Where(WorkflowSecrets.IsSecret).Where(f => NodeConditions.Matches(f.ShowWhen, key => ConfigPath.Get(settings, key))))
             {
                 var text = ConfigPath.ToText(ConfigPath.Get(settings, field.Key));

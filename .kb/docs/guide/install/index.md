@@ -1,6 +1,6 @@
 ---
 title: Install Reef
-description: Choose Docker Compose, a Linux package, a Windows service or a macOS archive.
+description: Choose Docker Compose, a Linux script or package, a Windows service or a macOS archive.
 ---
 
 # Install Reef
@@ -11,7 +11,7 @@ For a temporary trial, use the [Docker demo](/).
 - [Docker Compose](/guide/install/docker)
   Keep your database and credentials across container replacements.
 - [Linux](/guide/install/linux)
-  Install a systemd service with a Debian or RPM package, or run the standalone archive.
+  Install a systemd service with one script or a package, or run the standalone archive.
 - [Windows Server](/guide/install/windows)
   Install Reef as a Windows service using PowerShell.
 - [macOS](/guide/install/macos)

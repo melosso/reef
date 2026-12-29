@@ -13,4 +13,10 @@ public class WorkflowRunState
     public Dictionary<string, Dictionary<string, WorkflowItems>> Latest { get; init; } = new();
     public Dictionary<string, Dictionary<string, object>> States { get; init; } = new();
     public Dictionary<string, int> Passes { get; init; } = new();
+    public required RowOrigins Origins { get; init; }
+    public List<FailedRow> Failures { get; init; } = new();
+    // Saved at an earlier pause
+    public List<SyncReservation> Reserved { get; init; } = [];
+    // Made since the last pause
+    public List<SyncReservation> Reservations { get; } = [];
 }

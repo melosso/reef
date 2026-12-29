@@ -17,7 +17,7 @@ public class SetNodeExecutor : INodeExecutor
             var result = keep ? new Dictionary<string, object?>(row, row.Comparer) : [];
             foreach (var (name, value) in fields)
                 result[name] = WorkflowExpressions.Value(value, name, scope);
-            return result;
+            return context.Origins.Link(result, row);
         }).ToList();
         return Task.FromResult(NodeResult.Main(context.Input.WithRows(rows, WorkflowColumn.Infer(rows))));
     }

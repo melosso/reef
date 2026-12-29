@@ -59,7 +59,7 @@ public sealed class InboxService(DatabaseConfig config)
                 LIMIT @pageSize OFFSET @offset
             )
             SELECT COALESCE(a.Guid, h.Guid) AS Guid, p.Kind, p.At, COALESCE(a.Status, h.Status) AS Status,
-                COALESCE(w.Name, 'Deleted workflow') AS "From",
+                COALESCE(w.Name, 'Deleted workflow') AS "From", a.Recipients,
                 CASE WHEN h.Id IS NOT NULL THEN COALESCE(json_extract(h.RequestJson, '$.title'), json_extract(h.RequestJson, '$.Title'), h.StepName)
                      WHEN a.Subject = '[REDACTED]' THEN 'Redacted'
                      ELSE COALESCE(NULLIF(a.Subject, ''), 'No subject') END AS Title,

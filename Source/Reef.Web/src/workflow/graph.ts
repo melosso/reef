@@ -101,8 +101,8 @@ export function samples(run: NodeRun | undefined, side: 'input' | 'output' = 'ou
 
 // a step that compares rows shows how many of them it passed on
 export function rowsLabel(run: NodeRun): string {
-  const groups = run.outputSampleJson?.includes('"groups":{') ? Object.values(samples(run).main?.groups ?? {}) : [];
-  const total = groups.reduce((sum, g) => sum + g.total, 0);
+  const groups = run.outputSampleJson?.includes('"groups":{') ? Object.entries(samples(run).main?.groups ?? {}) : [];
+  const total = groups.reduce((sum, [name, g]) => sum + (name === 'not matched' ? 0 : g.total), 0);
   return `${run.rowCount}${groups.length ? ` of ${total}` : ''} ${(groups.length ? total : run.rowCount) === 1 ? 'row' : 'rows'}`;
 }
 

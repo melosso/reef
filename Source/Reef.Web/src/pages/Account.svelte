@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Page from '../components/Page.svelte';
+  import RetryLoad from '../components/RetryLoad.svelte';
   import PasswordSetting from '../components/account/PasswordSetting.svelte';
   import TwoFactorSettings from '../components/account/TwoFactorSettings.svelte';
   import { api } from '../lib/api';
+  import { fieldErrors } from '../lib/fieldErrors.svelte';
   import { notify } from '../lib/notify';
   import { match, route } from '../lib/router.svelte';
   import { session } from '../lib/session.svelte';
@@ -18,19 +20,27 @@
 
   const dirty = $derived(!!profile && (displayName !== (profile.displayName ?? '') || email !== (profile.email ?? '')));
 
-  onMount(async () => {
+  let failed = $state(false);
+  const problems = fieldErrors();
+
+  async function load() {
+    failed = false;
     try {
       profile = await api.get<AccountProfile>('/api/account/profile');
       displayName = profile.displayName ?? '';
       email = profile.email ?? '';
     } catch (e) {
+      failed = true;
       notify.fail(e, 'account-profile');
     }
-  });
+  }
+
+  onMount(load);
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
     if (!profile) return;
+    problems.clear();
     busy = true;
     try {
       displayName = displayName.trim();
@@ -43,6 +53,7 @@
       } catch {}
       notify.success('Profile saved', { key: 'account-profile' });
     } catch (error) {
+      problems.read(error);
       notify.fail(error, 'account-profile');
     } finally {
       busy = false;
@@ -66,7 +77,7 @@
           </div>
           <div class="setting">
             <label class="name" for="a-email">Email</label>
-            <input id="a-email" type="email" bind:value={email} autocomplete="email" />
+            <input id="a-email" type="email" bind:value={email} autocomplete="email" aria-invalid={problems.invalid('Email')} />
           </div>
           <div class="setting">
             <span class="name">Role</span>
@@ -82,7 +93,7 @@
         <div class="panel settings"><PasswordSetting start={match('/account/:tab', route.path)?.tab === 'password'} /></div>
       </section>
       <TwoFactorSettings bind:profile />
-    {/if}
+    {:else if failed}<RetryLoad what="profile" onretry={load} />{/if}
     <section>
       <h2>Personalization</h2>
       <div class="panel settings">

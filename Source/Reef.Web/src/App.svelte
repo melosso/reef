@@ -3,7 +3,7 @@
   import { Toaster } from 'svelte-sonner';
   import { match, navigate, route } from './lib/router.svelte';
   import { canonicalUrl } from './lib/routes';
-  import { refresh, restoreFromCookie, session } from './lib/session.svelte';
+  import { isAdmin, refresh, restoreFromCookie, session } from './lib/session.svelte';
   import { theme } from './lib/theme.svelte';
   import { loadPage } from './lib/pageModules';
   import Sidebar from './components/Sidebar.svelte';
@@ -17,6 +17,7 @@
     pattern: string;
     load: Loader;
     public?: boolean;
+    admin?: boolean;
     key?: string;
   }
 
@@ -55,8 +56,8 @@
     { pattern: '/executions/:id', load: executions, key: 'executions' },
     { pattern: '/inbox', load: inbox, key: 'inbox' },
     { pattern: '/inbox/:tab', load: inbox, key: 'inbox' },
-    { pattern: '/admin', load: admin, key: 'admin' },
-    { pattern: '/admin/:tab', load: admin, key: 'admin' },
+    { pattern: '/admin', load: admin, key: 'admin', admin: true },
+    { pattern: '/admin/:tab', load: admin, key: 'admin', admin: true },
     { pattern: '/account', load: account, key: 'account' },
     { pattern: '/account/:tab', load: account, key: 'account' },
   ];
@@ -70,7 +71,7 @@
   const resolved = $derived.by(() => {
     for (const r of routes) {
       const params = match(r.pattern, route.path);
-      if (params) return { route: r, params };
+      if (params && (!r.admin || isAdmin())) return { route: r, params };
     }
     return { route: { pattern: '*', load: () => import('./pages/NotFound.svelte') } as Route, params: {} };
   });
@@ -82,7 +83,7 @@
     restoring = true;
     restoreFromCookie().then((ok) => {
       restoring = false;
-      if (!ok) navigate(`/login?next=${encodeURIComponent(route.path)}`, true);
+      if (!ok) navigate(`/login?next=${encodeURIComponent(location.pathname + location.search)}`, true);
     });
   });
 
@@ -131,7 +132,14 @@
 </div>
 
 <ConfirmDialog />
-<Toaster position="bottom-right" theme={toasterTheme} closeButton visibleToasts={4} toastOptions={{ class: 'reef-toast' }} />
+<Toaster
+  pauseWhenPageIsHidden
+  position="bottom-right"
+  theme={toasterTheme}
+  closeButton
+  visibleToasts={4}
+  toastOptions={{ class: 'reef-toast' }}
+/>
 
 <style>
   .frame {

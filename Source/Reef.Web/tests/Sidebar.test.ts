@@ -39,7 +39,7 @@ describe('sidebar', () => {
     });
     render(Workflows);
 
-    await screen.findByText('No workflows');
+    await screen.findByText('Could not load workflows');
     expect(localStorage.getItem('reef_recent_workflows')).toBe(JSON.stringify([kept]));
   });
 
