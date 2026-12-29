@@ -482,11 +482,6 @@ table.data td.actions {
   white-space: nowrap;
   width: 1%;
 }
-@media (hover: hover) {
-  :where(.page-body:not(.admin)) table.data tbody tr:not(:hover, :focus-within) td.actions > * {
-    opacity: 0;
-  }
-}
 table.data td.empty {
   color: var(--muted);
   text-align: center;
@@ -674,9 +669,22 @@ pre.plain {
 }
 
 table.data td.actions .btn.icon {
-  min-height: 0;
-  min-width: 0;
+  min-height: 24px;
+  min-width: 24px;
   padding: 3px;
+}
+
+table.data td.name {
+  max-width: 0;
+  min-width: 180px;
+}
+table.data td.name > a {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+table.data td.name > a:focus-visible {
+  outline-offset: -2px;
 }
 
 table.data .trunc {

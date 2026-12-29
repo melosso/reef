@@ -287,7 +287,7 @@
     }
   }
 
-  async function remove(t: QueryTemplate) {
+  async function remove(t: Pick<QueryTemplate, 'id' | 'name'>) {
     if (
       !(await confirm({
         title: `Delete ${t.name}?`,
@@ -301,17 +301,6 @@
       await api.del(`/api/templates/${t.id}`);
       notify.success(`${t.name} deleted`);
       if (form?.id === t.id) finish();
-      await load();
-    } catch (e) {
-      notify.fail(e);
-    }
-  }
-
-  async function toggleActive(t: QueryTemplate) {
-    try {
-      const full = await api.get<QueryTemplate>(`/api/templates/${t.id}`);
-      await api.put(`/api/templates/${t.id}`, { ...full, isActive: !full.isActive });
-      notify.success(`${t.name} turned ${full.isActive ? 'off' : 'on'}`);
       await load();
     } catch (e) {
       notify.fail(e);
@@ -500,14 +489,7 @@
                   .join(', ')}
               </td>
               <td>
-                <button
-                  type="button"
-                  class="plain"
-                  {@attach tooltip(() => (t.isActive ? 'Disable' : 'Enable'))}
-                  onclick={() => toggleActive(t)}
-                >
-                  <StatusMark kind={t.isActive ? 'on' : 'off'} label={t.isActive ? 'On' : 'Off'} />
-                </button>
+                <StatusMark kind={t.isActive ? 'on' : 'off'} label={t.isActive ? 'On' : 'Off'} />
               </td>
               <td class="actions">
                 <button
@@ -670,7 +652,10 @@
       <label class="check"><input type="checkbox" role="switch" bind:checked={form.isActive} />Active template</label>
     </form>
     {#snippet footer()}
-      <button type="button" class="btn" onclick={close}>Cancel</button>
+      {#if form?.id}
+        <button type="button" class="btn danger" onclick={() => remove({ id: form!.id!, name: form!.name })}>Delete</button>
+      {/if}
+      <span class="grow"></span>
       <button type="submit" form="template-form" class="btn primary" aria-busy={busy === 'save'}>Save</button>
     {/snippet}
   </Sheet>
@@ -686,7 +671,7 @@
         <tbody>
           {#each galleryItems as t (t.file)}
             <tr class="clickable" onclick={() => pick(t)}>
-              <td class="strong">{t.name}</td><td>{TYPE_LABEL[t.type]}</td><td>{t.outputFormat}</td>
+              <td><button type="button" class="plain strong">{t.name}</button></td><td>{TYPE_LABEL[t.type]}</td><td>{t.outputFormat}</td>
             </tr>
           {:else}
             <tr>
@@ -759,5 +744,6 @@
     cursor: pointer;
     font: inherit;
     color: inherit;
+    text-align: left;
   }
 </style>

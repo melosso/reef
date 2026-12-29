@@ -55,7 +55,7 @@
   }
 
   $effect(() => {
-    document.title = 'Reef';
+    document.title = `${crumbs[crumbs.length - 1].label} · Reef`;
   });
 </script>
 
@@ -91,7 +91,9 @@
                   {@attach tooltip(() => 'Double-click to rename')}
                   ondblclick={() => (renaming = true)}
                   onkeydown={(e) => {
-                    if (e.key === 'F2') renaming = true;
+                    if (!['F2', 'Enter', ' '].includes(e.key)) return;
+                    e.preventDefault();
+                    renaming = true;
                   }}
                 >
                   {crumb.label}

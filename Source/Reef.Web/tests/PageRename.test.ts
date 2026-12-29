@@ -44,6 +44,13 @@ describe('breadcrumb rename', () => {
     expect(screen.queryByLabelText('Name')).toBeNull();
   });
 
+  it.each(['Enter', ' ', 'F2'])('opens with the %s key', async (key) => {
+    renderPage(vi.fn());
+    await fireEvent.keyDown(screen.getByText('Orders'), { key });
+    expect(screen.getByLabelText('Name')).toBeTruthy();
+    expect(document.title).toBe('Orders · Reef');
+  });
+
   it('keeps the name on escape', async () => {
     const onrename = vi.fn();
     renderPage(onrename);

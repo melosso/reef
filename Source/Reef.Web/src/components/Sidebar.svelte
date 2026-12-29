@@ -191,7 +191,7 @@
   {/if}
   {#if isAdmin() && !settings}
     <a href="/admin" aria-current={active('/admin') ? 'page' : undefined} aria-label="Admin" {@attach tooltip(() => hint('Admin'))}>
-      <SlidersHorizontal size={16} strokeWidth={1.75} /><span class="label">Preferences</span>
+      <SlidersHorizontal size={16} strokeWidth={1.75} /><span class="label">Admin</span>
     </a>
   {/if}
   <AccountMenu {rail} />
