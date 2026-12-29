@@ -725,9 +725,6 @@
             <span class="token">{hook.token}</span>
             <span class="muted">{hook.isActive ? 'On' : 'Off'}, <span class="num">{hook.triggerCount ?? 0}</span> calls</span>
             <span class="links">
-              <button type="button" class="link" onclick={() => copyText(`curl -X POST ${location.origin}/webhooks/${hook.token}`)}>
-                <Copy size={12} /> curl
-              </button>
               <button type="button" class="link" onclick={() => hookAction('toggle', hook)}>
                 {hook.isActive ? 'Disable' : 'Enable'}
               </button>
@@ -747,6 +744,9 @@
               value={revealed}
               onfocus={(e) => e.currentTarget.select()}
             />
+          </div>
+          <div>
+            <button type="button" class="btn" onclick={() => copyText(`curl -X POST ${revealed}`)}><Copy size={14} />Copy curl</button>
           </div>
         {/if}
       </div>
