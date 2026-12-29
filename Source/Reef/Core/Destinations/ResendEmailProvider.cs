@@ -96,7 +96,7 @@ public class ResendEmailProvider : IEmailProvider
             }
 
             var maskedRecipients = string.Join(", ", message.To.OfType<MailboxAddress>().Select(r => MaskEmailForLog(r.Address)));
-            Log.Information("Sending email via Resend to {Recipients}", maskedRecipients);
+            Log.Debug("Sending email via Resend to {Recipients}", maskedRecipients);
 
             // Read file attachment
             byte[]? attachmentData = null;
@@ -182,7 +182,7 @@ public class ResendEmailProvider : IEmailProvider
             var recipients = string.Join(", ", message.To.OfType<MailboxAddress>().Select(r => r.Address));
             var maskedRecipientsForLog = string.Join(", ", message.To.OfType<MailboxAddress>().Select(r => MaskEmailForLog(r.Address)));
 
-            Log.Information("Email sent successfully via Resend (MessageId: {MessageId}) to {Recipients}",
+            Log.Debug("Email sent successfully via Resend (MessageId: {MessageId}) to {Recipients}",
             responseData?.Id, maskedRecipientsForLog);
 
             return (true, $"Email sent to {recipients} (ID: {responseData?.Id})", null);

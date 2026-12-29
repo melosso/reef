@@ -546,7 +546,6 @@ public class EmailExportService
                     if (error is null)
                     {
                         sendCount++;
-                        Log.Information("Email {Number} sent to {Recipient}", i + 1, MaskEmailForLog(recipient!));
                         continue;
                     }
                     Log.Warning("Email {Number} to {Recipient} was not sent: {Error}", i + 1, MaskEmailForLog(recipient ?? ""), error);
@@ -645,8 +644,6 @@ public class EmailExportService
                     var result = await emailProvider.SendEmailAsync(message, emailConfig);
                     if (result.Success)
                     {
-                        Log.Information("Email sent successfully to {Recipient}",
-                            MaskEmailForLog(toRecipient));
                         return (true, null);
                     }
                     else
@@ -656,9 +653,6 @@ public class EmailExportService
                 }
 
                 await smtp.SendAsync(message);
-
-                Log.Information("Email sent successfully to {Recipient}",
-                    MaskEmailForLog(toRecipient));
 
                 return (true, null);
             }

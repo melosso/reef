@@ -79,7 +79,7 @@ public class SendGridEmailProvider : IEmailProvider
             }
 
             var maskedRecipients = string.Join(", ", message.To.OfType<MailboxAddress>().Select(r => MaskEmailForLog(r.Address)));
-            Log.Information("Sending email via SendGrid to {Recipients}", maskedRecipients);
+            Log.Debug("Sending email via SendGrid to {Recipients}", maskedRecipients);
 
             // Read file attachment
             byte[]? attachmentData = null;
@@ -171,7 +171,7 @@ public class SendGridEmailProvider : IEmailProvider
                     ? response.Headers.GetValues("X-Message-Id").FirstOrDefault()
                     : "unknown";
 
-                Log.Information("Email sent successfully via SendGrid to {Recipients}", maskedRecipientsForLog);
+                Log.Debug("Email sent successfully via SendGrid to {Recipients}", maskedRecipientsForLog);
 
                 return (true, $"Email sent to {recipients} (ID: {messageId})", null);
             }
