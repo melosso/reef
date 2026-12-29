@@ -23,6 +23,16 @@ public class SyncStateStore(DatabaseConfig config)
         return await db.QuerySingleAsync<SyncState>(new CommandDefinition($"SELECT COUNT(*) AS Rows, MAX(LastSeenAt) AS LastSeenAt {Matching}", Values(workflowId, node, filter), cancellationToken: ct));
     }
 
+    public async Task<(List<SyncStateRow> Rows, int Total)> PageAsync(int workflowId, WorkflowNode node, string? search, int page, int pageSize, CancellationToken ct)
+    {
+        const string found = "FROM DeltaSyncState WHERE ProfileId IS NULL AND Scope = @scope AND IsDeleted = 0 AND (@search = '' OR instr(lower(ReefId), lower(@search)) > 0)";
+        await using var db = new SqliteConnection(config.ConnectionString);
+        var values = new { scope = Scope(workflowId, node), search = search?.Trim() ?? "", pageSize, offset = (page - 1L) * pageSize };
+        var total = await db.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {found}", values, cancellationToken: ct));
+        var rows = await db.QueryAsync<SyncStateRow>(new CommandDefinition($"SELECT ReefId AS Key, FirstSeenAt, LastSeenAt {found} ORDER BY ReefId LIMIT @pageSize OFFSET @offset", values, cancellationToken: ct));
+        return (rows.AsList(), total);
+    }
+
     // Null means a run is active and would write its rows back
     public async Task<int?> ResetAsync(int workflowId, WorkflowNode node, SyncStateFilter filter, CancellationToken ct)
     {

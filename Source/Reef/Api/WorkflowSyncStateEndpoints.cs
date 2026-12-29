@@ -17,6 +17,7 @@ public static class WorkflowSyncStateEndpoints
         var group = app.MapGroup("/api/workflows/{id:ulid(Workflows)}/nodes/{node}/sync-state").RequireAuthorization();
         group.MapGet("/", (int id, string node, [FromServices] WorkflowService workflows, [FromServices] SyncStateStore states, CancellationToken ct) =>
             Match(id, node, new SyncStateFilter(SyncStateScope.All), workflows, states, ct));
+        group.MapGet("/rows", Rows);
         group.MapPost("/match", Match);
         group.MapPost("/preview", Preview);
         group.MapPost("/reset", Reset);
@@ -36,6 +37,17 @@ public static class WorkflowSyncStateEndpoints
         {
             return Results.BadRequest(new { message = ex.Message });
         }
+    }
+
+    private static async Task<IResult> Rows(int id, string node, [FromServices] WorkflowService workflows, [FromServices] SyncStateStore states, CancellationToken ct,
+        string? search = null, int page = 1, int pageSize = 25)
+    {
+        if (await FindAsync(id, node, workflows, ct) is not { } step)
+            return Results.NotFound();
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var (data, total) = await states.PageAsync(id, step, search, page, pageSize, ct);
+        return Results.Ok(new { data = data.Select(r => new { id = r.Key, r.FirstSeenAt, r.LastSeenAt }), totalCount = total, page, pageSize, totalPages = Math.Max(1, (total + pageSize - 1) / pageSize) });
     }
 
     private static async Task<IResult> Match(int id, string node, SyncStateFilter filter, [FromServices] WorkflowService workflows, [FromServices] SyncStateStore states, CancellationToken ct)

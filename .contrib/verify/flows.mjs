@@ -525,19 +525,29 @@ flow('editor: Smart Sync state', '/workflows', async (p, ok) => {
     await p.goto(`/workflows/${id}`);
     await settle(p);
     await p.locator('.svelte-flow__node[data-id=sync]').click();
-    await button(p, 'Import').waitFor();
+    await button(p, 'More actions for synced rows').waitFor();
+  };
+  const action = async (name) => {
+    await button(p, 'More actions for synced rows').click();
+    return p.getByRole('menuitem', { name });
   };
   const count = async () => Number(await p.locator('#sync-title .count').innerText());
   await open(made[0]);
   const rows = await count();
   ok('Shows the synced rows', rows > 0, rows);
-  const [file] = await Promise.all([p.waitForEvent('download'), button(p, 'Export').click()]);
+  const [file] = await Promise.all([p.waitForEvent('download'), (await action('Export')).click()]);
   ok('Export saves a file', /^smart-sync-.*\.json$/.test(file.suggestedFilename()), file.suggestedFilename());
   const path = await file.path();
+  await p.locator('[aria-labelledby=sync-title] li input').first().check();
+  await button(p, 'Reset 1 row').click();
+  await confirmDialog(p);
+  ok('One selected row is reset', await toast(p, /1 row reset/), await toasts(p));
+  ok('The other rows stay', (await count()) === rows - 1, await count());
   const choose = (name, content) => p.locator('input[aria-label="Smart Sync file"]').setInputFiles(content === undefined ? path : { name, mimeType: 'application/json', buffer: Buffer.from(content) });
 
   await open(made[1]);
-  ok('Export is off without rows', await button(p, 'Export').isDisabled());
+  ok('Export is off without rows', await (await action('Export')).isDisabled());
+  await p.keyboard.press('Escape');
   await choose();
   ok('Asks with the number of rows', (await p.locator('dialog[open]').innerText()).includes(`Import ${rows} row`), await p.locator('dialog[open]').innerText());
   await p.keyboard.press('Escape');
@@ -547,8 +557,8 @@ flow('editor: Smart Sync state', '/workflows', async (p, ok) => {
   await confirmDialog(p);
   ok('Merge reports the rows', await toast(p, /imported/), await toasts(p));
   ok('Count is updated', (await count()) === rows, await count());
-  await p.getByLabel('How to import').selectOption('replace');
-  await choose();
+  const [chooser] = await Promise.all([p.waitForEvent('filechooser'), (await action('Import and replace')).click()]);
+  await chooser.setFiles(path);
   ok('Replace warns', /cannot undo/.test(await p.locator('dialog[open]').innerText()));
   await confirmDialog(p);
   await p.waitForTimeout(500);
