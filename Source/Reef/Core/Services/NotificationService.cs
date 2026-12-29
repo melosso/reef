@@ -70,7 +70,7 @@ public class NotificationService
         }
         catch (Exception ex)
         {
-            Log.Error("Error retrieving notification settings from database: {Error}", ex.Message);
+            Log.Error(ex, "Error retrieving notification settings from database");
             return null;
         }
     }
@@ -92,7 +92,7 @@ public class NotificationService
         }
         catch (Exception ex)
         {
-            Log.Error("Error retrieving destination {DestinationId}: {Error}", destinationId, ex.Message);
+            Log.Error(ex, "Error retrieving destination {DestinationId}", destinationId);
             return null;
         }
     }
@@ -123,7 +123,7 @@ public class NotificationService
         }
         catch (Exception ex)
         {
-            Log.Error("Error updating email approval cooldown timestamp: {Error}", ex.Message);
+            Log.Error(ex, "Error updating email approval cooldown timestamp");
         }
     }
 
@@ -184,7 +184,7 @@ public class NotificationService
         }
         catch (Exception ex)
         {
-            Log.Error("Error sending success notification for execution {ExecutionId}: {Error}", execution.Id, ex.Message);
+            Log.Error(ex, "Error sending success notification for execution {ExecutionId}", execution.Id);
         }
     }
 
@@ -223,7 +223,7 @@ public class NotificationService
         }
         catch (Exception ex)
         {
-            Log.Error("Error sending failure notification for execution {ExecutionId}: {Error}", execution.Id, ex.Message);
+            Log.Error(ex, "Error sending failure notification for execution {ExecutionId}", execution.Id);
         }
     }
 
@@ -263,7 +263,7 @@ public class NotificationService
         }
         catch (Exception ex)
         {
-            Log.Error("Error sending job success notification for {JobName}: {Error}", jobName, ex.Message);
+            Log.Error(ex, "Error sending job success notification for {JobName}", jobName);
         }
     }
 
@@ -301,7 +301,7 @@ public class NotificationService
         }
         catch (Exception ex)
         {
-            Log.Error("Error sending job failure notification for {JobName}: {Error}", jobName, ex.Message);
+            Log.Error(ex, "Error sending job failure notification for {JobName}", jobName);
         }
     }
 
@@ -328,11 +328,11 @@ public class NotificationService
             var renderedBody = await RenderEmailTemplateAsync(body, context);
 
             await SendSystemNotificationAsync(renderedSubject, renderedBody, settings, ct);
-            Log.Information("Sent new user notification for {Username}", username);
+            Log.Information("Sent new user notification");
         }
         catch (Exception ex)
         {
-            Log.Error("Error sending new user notification for {Username}: {Error}", username, ex.Message);
+            Log.Error(ex, "Error sending new user notification");
         }
     }
 
@@ -363,7 +363,7 @@ public class NotificationService
         }
         catch (Exception ex)
         {
-            Log.Error("Error sending new API key notification for {KeyName}: {Error}", keyName, ex.Message);
+            Log.Error(ex, "Error sending new API key notification for {KeyName}", keyName);
         }
     }
 
@@ -394,7 +394,7 @@ public class NotificationService
         }
         catch (Exception ex)
         {
-            Log.Error("Error sending new webhook notification for {WebhookName}: {Error}", webhookName, ex.Message);
+            Log.Error(ex, "Error sending new webhook notification for {WebhookName}", webhookName);
         }
     }
 
@@ -442,7 +442,7 @@ public class NotificationService
                 }
                 catch (Exception ex)
                 {
-                    Log.Error("Error sending debounced email approval notification: {Error}", ex.Message);
+                    Log.Error(ex, "Error sending debounced email approval notification");
                 }
             });
         }
@@ -512,7 +512,7 @@ public class NotificationService
         }
         catch (Exception ex)
         {
-            Log.Error("Error sending new email approval notification: {Error}", ex.Message);
+            Log.Error(ex, "Error sending new email approval notification");
         }
     }
 
@@ -560,7 +560,7 @@ public class NotificationService
         }
         catch (Exception ex)
         {
-            Log.Error("Error sending database size notification: {Error}", ex.Message);
+            Log.Error(ex, "Error sending database size notification");
         }
     }
 
@@ -616,15 +616,15 @@ public class NotificationService
 
             var result = await emailProvider.SendEmailAsync(message, emailConfig);
             if (!result.Success)
-                Log.Warning("Failed to send MFA OTP email to {Email}: {Error}", recipientEmail, result.ErrorMessage);
+                Log.Warning("Failed to send MFA OTP email: {Error}", result.ErrorMessage);
             else
-                Log.Information("MFA OTP email sent to {Email}", recipientEmail);
+                Log.Information("MFA OTP email sent");
 
             return result.Success;
         }
         catch (Exception ex)
         {
-            Log.Error("Error sending MFA OTP email to {Email}: {Error}", recipientEmail, ex.Message);
+            Log.Error(ex, "Error sending MFA OTP email");
             return false;
         }
     }
@@ -743,7 +743,7 @@ public class NotificationService
         }
         catch (Exception ex)
         {
-            Log.Error("Error sending system notification: {Error}", ex.Message);
+            Log.Error(ex, "Error sending system notification");
         }
     }
 
@@ -768,7 +768,7 @@ public class NotificationService
         }
         catch (Exception ex)
         {
-            Log.Error("Error rendering email template with Scriban: {Error}", ex.Message);
+            Log.Error(ex, "Error rendering email template with Scriban");
             return template;
         }
     }
@@ -788,7 +788,7 @@ public class NotificationService
         }
         catch (Exception ex)
         {
-            Log.Warning("Error loading template {TemplateType} from database, using fallback: {Error}", templateType, ex.Message);
+            Log.Warning(ex, "Error loading template {TemplateType} from database, using fallback", templateType);
         }
 
         var fallback = DefaultNotificationTemplates.Get(templateType)!;

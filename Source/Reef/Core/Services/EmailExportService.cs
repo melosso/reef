@@ -965,7 +965,7 @@ public class EmailExportService
         }
         catch (Exception ex)
         {
-            Log.Error("Failed to generate DocumentTemplate attachment: {Error}", ex.Message);
+            Log.Error(ex, "Failed to generate DocumentTemplate attachment");
         }
 
         return attachments;
@@ -1181,7 +1181,7 @@ public class EmailExportService
                 }
                 catch (Exception ex)
                 {
-                    Log.Error("Failed to generate combined DocumentTemplate attachment (approval flow): {Error}", ex.Message);
+                    Log.Error(ex, "Failed to generate combined DocumentTemplate attachment (approval flow)");
                 }
             }
 
@@ -1190,7 +1190,7 @@ public class EmailExportService
         }
         catch (Exception ex)
         {
-            Log.Error("Error generating DocumentTemplate attachments for approval: {Error}", ex.Message);
+            Log.Error(ex, "Error generating DocumentTemplate attachments for approval");
         }
 
         return preGeneratedAttachments;
@@ -1489,7 +1489,7 @@ public class EmailExportService
         }
         catch (Exception ex)
         {
-            Log.Error("Failed to render emails for approval: {Error}", ex.Message);
+            Log.Error(ex, "Failed to render emails for approval");
             errors.Add(ex.Message);
             return (renderedEmails, errors);
         }
