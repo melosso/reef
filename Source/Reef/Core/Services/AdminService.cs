@@ -267,7 +267,7 @@ public class AdminService
 
             if (exists > 0)
             {
-                throw new InvalidOperationException($"Username '{normalizedUsername}' is already taken");
+                throw new InvalidFieldException("Username", $"Username '{normalizedUsername}' is already taken");
             }
 
             // Validate role
@@ -277,7 +277,7 @@ public class AdminService
             }
 
             if (UserPasswordHasher.Problem(password) is { } problem)
-                throw new InvalidOperationException(problem);
+                throw new InvalidFieldException("Password", problem);
 
             // Hash password
             var passwordHash = _userPasswordHasher.HashPassword(password);
@@ -355,12 +355,12 @@ public class AdminService
             if (!string.IsNullOrWhiteSpace(newPassword))
             {
                 if (UserPasswordHasher.Problem(newPassword) is { } problem)
-                    throw new InvalidOperationException(problem);
+                    throw new InvalidFieldException("Password", problem);
 
                 // Prevent reusing the same password
                 if (_userPasswordHasher.VerifyPassword(newPassword, user.PasswordHash))
                 {
-                    throw new InvalidOperationException("New password must be different from the current password");
+                    throw new InvalidFieldException("Password", "New password must be different from the current password");
                 }
 
                 // Update with new password
@@ -449,7 +449,7 @@ public class AdminService
                 // Check if username is actually different
                 if (currentUsername.Equals(normalizedUsername, StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new InvalidOperationException("New username must be different from current username");
+                    throw new InvalidFieldException("Username", "New username must be different from current username");
                 }
 
                 // Check if the new username already exists (case-insensitive), excluding the current user
@@ -460,7 +460,7 @@ public class AdminService
 
                 if (exists > 0)
                 {
-                    throw new InvalidOperationException($"Username '{normalizedUsername}' is already taken");
+                    throw new InvalidFieldException("Username", $"Username '{normalizedUsername}' is already taken");
                 }
 
                 // Update the username
@@ -521,7 +521,7 @@ public class AdminService
     {
         if (string.IsNullOrWhiteSpace(username))
         {
-            throw new InvalidOperationException("Username cannot be empty");
+            throw new InvalidFieldException("Username", "Username cannot be empty");
         }
 
         var trimmedUsername = username.Trim();
@@ -529,18 +529,18 @@ public class AdminService
         // Check length
         if (trimmedUsername.Length < 3)
         {
-            throw new InvalidOperationException("Username must be at least 3 characters long");
+            throw new InvalidFieldException("Username", "Username must be at least 3 characters long");
         }
 
         if (trimmedUsername.Length > 50)
         {
-            throw new InvalidOperationException("Username cannot exceed 50 characters");
+            throw new InvalidFieldException("Username", "Username cannot exceed 50 characters");
         }
 
         // Check format: allow alphanumeric, underscores, hyphens, dots, @ symbol (for email addresses)
         if (!System.Text.RegularExpressions.Regex.IsMatch(trimmedUsername, @"^[a-zA-Z0-9._@-]+$"))
         {
-            throw new InvalidOperationException("Username can only contain letters, numbers, underscores, hyphens, dots, and @ symbols");
+            throw new InvalidFieldException("Username", "Username can only contain letters, numbers, underscores, hyphens, dots, and @ symbols");
         }
 
         // If contains @, validate as email format
@@ -550,7 +550,7 @@ public class AdminService
             var emailRegex = new System.Text.RegularExpressions.Regex(@"^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$");
             if (!emailRegex.IsMatch(trimmedUsername))
             {
-                throw new InvalidOperationException("Invalid email address format");
+                throw new InvalidFieldException("Username", "Invalid email address format");
             }
         }
         else
@@ -559,13 +559,13 @@ public class AdminService
             // Cannot start or end with dots, underscores, or hyphens
             if (System.Text.RegularExpressions.Regex.IsMatch(trimmedUsername, @"^[._-]|[._-]$"))
             {
-                throw new InvalidOperationException("Username cannot start or end with dots, underscores, or hyphens");
+                throw new InvalidFieldException("Username", "Username cannot start or end with dots, underscores, or hyphens");
             }
 
             // Cannot have consecutive dots
             if (trimmedUsername.Contains(".."))
             {
-                throw new InvalidOperationException("Username cannot contain consecutive dots");
+                throw new InvalidFieldException("Username", "Username cannot contain consecutive dots");
             }
         }
     }

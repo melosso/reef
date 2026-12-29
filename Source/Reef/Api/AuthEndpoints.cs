@@ -528,19 +528,19 @@ public static class AuthEndpoints
             if (!passwordHasher.VerifyPassword(request.CurrentPassword, user.PasswordHash))
             {
                 Log.Warning("Password change failed for user {Username} - incorrect current password", username);
-                return Results.Json(new { success = false, message = "Current password is incorrect" }, statusCode: 400);
+                return FieldProblem.Result("CurrentPassword", "Current password is incorrect");
             }
 
             // Prevent reusing the same password
             if (passwordHasher.VerifyPassword(request.NewPassword, user.PasswordHash))
             {
-                return Results.Json(new { success = false, message = "New password must be different from the current password" }, statusCode: 400);
+                return FieldProblem.Result("NewPassword", "New password must be different from the current password");
             }
 
             // Validate new password
             if (UserPasswordHasher.Problem(request.NewPassword) is { } problem)
             {
-                return Results.Json(new { success = false, message = problem }, statusCode: 400);
+                return FieldProblem.Result("NewPassword", problem);
             }
 
             // Hash new password

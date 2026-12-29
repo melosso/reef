@@ -145,9 +145,9 @@ public static class AdminEndpoints
             }
 
             if (request.DestinationId <= 0)
-                return Results.BadRequest(new { error = "Choose an email destination" });
+                return FieldProblem.Result("DestinationId", "Choose an email destination");
             if (request.DatabaseSizeThresholdBytes < 0)
-                return Results.BadRequest(new { error = "The database size threshold cannot be negative" });
+                return FieldProblem.Result("DatabaseSizeThresholdBytes", "The database size threshold cannot be negative");
             var success = await service.UpdateNotificationSettingsAsync(request);
 
             if (success)
@@ -164,7 +164,7 @@ public static class AdminEndpoints
         catch (InvalidOperationException ex)
         {
             Log.Warning(ex, "Invalid notification settings update request");
-            return Results.BadRequest(new { error = ex.Message });
+            return FieldProblem.Result(ex);
         }
         catch (Exception ex)
         {
@@ -211,33 +211,33 @@ public static class AdminEndpoints
         if (!IsAdmin(context)) return Results.Forbid();
 
         if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Length > 64)
-            return Results.BadRequest(new { error = "Name must be 1-64 characters." });
+            return FieldProblem.Result("Name", "Name must be 1-64 characters.");
 
         if (!Uri.TryCreate(request.Authority, UriKind.Absolute, out var authorityUri) ||
             (authorityUri.Scheme != Uri.UriSchemeHttp && authorityUri.Scheme != Uri.UriSchemeHttps))
-            return Results.BadRequest(new { error = "Authority must be an absolute http(s) URL." });
+            return FieldProblem.Result("Authority", "Authority must be an absolute http(s) URL.");
 
         if (authorityUri.Scheme == Uri.UriSchemeHttp && !Reef.Core.Security.OidcFlow.AllowsPlainHttp(request.Authority))
-            return Results.BadRequest(new { error = "Plain HTTP is only allowed for a loopback authority." });
+            return FieldProblem.Result("Authority", "Plain HTTP is only allowed for a loopback authority.");
 
         if (string.IsNullOrWhiteSpace(request.ClientId) || request.ClientId.Length > 256)
-            return Results.BadRequest(new { error = "Client ID is required (max 256 characters)." });
+            return FieldProblem.Result("ClientId", "Client ID is required (max 256 characters).");
 
         var scopes = string.IsNullOrWhiteSpace(request.Scopes) ? "openid profile email" : request.Scopes.Trim();
         if (!scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("openid"))
-            return Results.BadRequest(new { error = "Scopes must include openid." });
+            return FieldProblem.Result("Scopes", "Scopes must include openid.");
 
         try
         {
             Reef.Core.Security.OidcFlow.Forget();
             var document = await Reef.Core.Security.OidcFlow.DocumentAsync(request.Authority, context.RequestAborted);
             if (string.IsNullOrEmpty(document.AuthorizationEndpoint) || string.IsNullOrEmpty(document.TokenEndpoint))
-                return Results.BadRequest(new { error = "The authority's discovery document is missing an authorization or token endpoint." });
+                return FieldProblem.Result("Authority", "The authority's discovery document is missing an authorization or token endpoint.");
         }
         catch (Exception ex)
         {
             Log.Warning(ex, "Failed to read OIDC discovery document for {Authority}", request.Authority);
-            return Results.BadRequest(new { error = "Could not read the discovery document at this authority. Check the URL." });
+            return FieldProblem.Result("Authority", "Could not read the discovery document at this authority. Check the URL.");
         }
 
         var settings = new OidcSettings
@@ -847,17 +847,17 @@ public static class AdminEndpoints
             // Validate input
             if (string.IsNullOrWhiteSpace(request.Username))
             {
-                return Results.BadRequest(new { error = "Username is required" });
+                return FieldProblem.Result("Username", "Username is required");
             }
 
             if (string.IsNullOrWhiteSpace(request.Password))
             {
-                return Results.BadRequest(new { error = "Password is required" });
+                return FieldProblem.Result("Password", "Password is required");
             }
 
             if (request.Role != "Admin" && request.Role != "User")
             {
-                return Results.BadRequest(new { error = "Role must be 'Admin' or 'User'" });
+                return FieldProblem.Result("Role", "Role must be 'Admin' or 'User'");
             }
 
             var createdBy = context.User.Identity?.Name ?? "Unknown";
@@ -875,7 +875,7 @@ public static class AdminEndpoints
         catch (InvalidOperationException ex)
         {
             Log.Warning(ex, "Invalid user creation request");
-            return Results.BadRequest(new { error = ex.Message });
+            return FieldProblem.Result(ex);
         }
         catch (Exception ex)
         {
@@ -906,7 +906,7 @@ public static class AdminEndpoints
             // Validate role
             if (request.Role != "Admin" && request.Role != "User")
             {
-                return Results.BadRequest(new { error = "Role must be 'Admin' or 'User'" });
+                return FieldProblem.Result("Role", "Role must be 'Admin' or 'User'");
             }
 
             // Get existing user
@@ -959,7 +959,7 @@ public static class AdminEndpoints
         catch (InvalidOperationException ex)
         {
             Log.Warning(ex, "Invalid user update request");
-            return Results.BadRequest(new { error = ex.Message });
+            return FieldProblem.Result(ex);
         }
         catch (Exception ex)
         {
@@ -991,7 +991,7 @@ public static class AdminEndpoints
             // Validate input
             if (string.IsNullOrWhiteSpace(request.NewUsername))
             {
-                return Results.BadRequest(new { error = "New username is required" });
+                return FieldProblem.Result("Username", "New username is required");
             }
 
             // Get existing user
@@ -1061,7 +1061,7 @@ public static class AdminEndpoints
         catch (InvalidOperationException ex)
         {
             Log.Warning(ex, "Invalid username change request");
-            return Results.BadRequest(new { error = ex.Message });
+            return FieldProblem.Result(ex);
         }
         catch (Exception ex)
         {
@@ -1211,7 +1211,7 @@ public static class AdminEndpoints
             // Validate input
             if (string.IsNullOrWhiteSpace(request.Name))
             {
-                return Results.BadRequest(new { error = "API key name is required" });
+                return FieldProblem.Result("Name", "API key name is required");
             }
             if (!string.IsNullOrWhiteSpace(request.Permissions) && !ApiKeyValidator.IsValid(request.Permissions))
                 return Results.BadRequest(new { error = "Enter the permissions as a JSON object, for example {\"write\":true}" });
@@ -1511,7 +1511,7 @@ public static class AdminEndpoints
             var deletedCount = await service.ClearOldExecutionLogsAsync(request.RetentionDays);
 
             var username = context.User.Identity?.Name ?? "Unknown";
-            await auditService.LogAsync("ProfileExecutions", 0, "Cleared", username,
+            await auditService.LogAsync("WorkflowExecutions", 0, "Cleared", username,
                 $"Deleted {deletedCount} execution logs older than {request.RetentionDays} days", context);
 
             return Results.Ok(new
@@ -1554,7 +1554,7 @@ public static class AdminEndpoints
             var deletedCount = await service.ClearAllExecutionLogsAsync();
 
             var username = context.User.Identity?.Name ?? "Unknown";
-            await auditService.LogAsync("ProfileExecutions", 0, "ClearedAll", username,
+            await auditService.LogAsync("WorkflowExecutions", 0, "ClearedAll", username,
                 $"Deleted ALL execution logs ({deletedCount} entries)", context);
 
             Log.Warning("DANGER: All execution logs cleared by {Username}", username);
