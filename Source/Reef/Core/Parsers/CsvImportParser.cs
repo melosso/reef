@@ -27,45 +27,29 @@ public class CsvImportParser : IImportParser
         }
 
         List<string>? headers = null;
-        int lineNumber = config.SkipRows;
-        string? line;
+        var records = new CsvRecordReader(reader, delimiter, quoteChar, config.TrimWhitespace, config.SkipRows);
 
-        while ((line = await reader.ReadLineAsync(ct)) != null)
+        while (records.Read() is { } fields)
         {
             ct.ThrowIfCancellationRequested();
-            lineNumber++;
-
-            if (config.TrimWhitespace) line = line.Trim();
-            if (string.IsNullOrEmpty(line)) continue;
-
-            List<string>? fields = null;
-            ParsedRow? errorRow = null;
-            try
+            var lineNumber = records.LineNumber;
+            if (records.IsOpen)
             {
-                fields = ParseCsvLine(line, delimiter, quoteChar, config.TrimWhitespace);
+                yield return new ParsedRow { LineNumber = lineNumber, ParseError = $"The quote on line {lineNumber} is not closed" };
+                yield break;
             }
-            catch (Exception ex)
-            {
-                errorRow = new ParsedRow
-                {
-                    LineNumber = lineNumber,
-                    ParseError = $"Failed to parse line {lineNumber}: {ex.Message}"
-                };
-            }
-
-            if (errorRow != null) { yield return errorRow; continue; }
 
             if (headers == null)
             {
                 if (config.HasHeader)
                 {
-                    headers = fields!;
+                    headers = fields;
                     continue; // header row consumed
                 }
                 else
                 {
                     // Auto-generate column names: Col1, Col2, ...
-                    headers = Enumerable.Range(1, fields!.Count).Select(i => $"Col{i}").ToList();
+                    headers = Enumerable.Range(1, fields.Count).Select(i => $"Col{i}").ToList();
                 }
             }
 
@@ -73,7 +57,7 @@ public class CsvImportParser : IImportParser
 
             for (int i = 0; i < headers.Count; i++)
             {
-                string value = i < fields!.Count ? fields[i] : string.Empty;
+                string value = i < fields.Count ? fields[i] : string.Empty;
 
                 // Treat configured null-value string as null
                 object? typedValue = (config.NullValue != null && value == config.NullValue)
@@ -85,63 +69,6 @@ public class CsvImportParser : IImportParser
 
             yield return row;
         }
-    }
-
-    // RFC-4180 CSV line parser ──
-
-    private static List<string> ParseCsvLine(string line, char delimiter, char quote, bool trim)
-    {
-        var fields = new List<string>();
-        var current = new StringBuilder();
-        bool inQuotes = false;
-        int i = 0;
-
-        while (i < line.Length)
-        {
-            char c = line[i];
-
-            if (inQuotes)
-            {
-                if (c == quote)
-                {
-                    if (i + 1 < line.Length && line[i + 1] == quote)
-                    {
-                        // Escaped quote
-                        current.Append(quote);
-                        i += 2;
-                        continue;
-                    }
-                    inQuotes = false;
-                    i++;
-                    continue;
-                }
-                current.Append(c);
-                i++;
-            }
-            else
-            {
-                if (c == quote && current.Length == 0)
-                {
-                    inQuotes = true;
-                    i++;
-                    continue;
-                }
-                if (c == delimiter)
-                {
-                    var field = current.ToString();
-                    fields.Add(trim ? field.Trim() : field);
-                    current.Clear();
-                    i++;
-                    continue;
-                }
-                current.Append(c);
-                i++;
-            }
-        }
-
-        var lastField = current.ToString();
-        fields.Add(trim ? lastField.Trim() : lastField);
-        return fields;
     }
 
     private static Encoding GetEncoding(string? name) => name?.ToUpperInvariant() switch

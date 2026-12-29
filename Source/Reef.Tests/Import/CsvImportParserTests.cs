@@ -1,3 +1,4 @@
+using Reef.Core.Formatters;
 using System.Text;
 using FluentAssertions;
 using Reef.Core.Models;
@@ -185,5 +186,57 @@ public class CsvImportParserTests
         var act = async () => await CollectAsync(_parser.ParseAsync(ToStream(csv), DefaultConfig(), cts.Token));
 
         await act.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Theory(DisplayName = "A line break inside quotes stays in its field")]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public async Task LineBreakInQuotes(string line)
+    {
+        var rows = await ReadAsync($"id,note,qty{line}1,\"first {line}{line}second \"\"x\"\", y\",5{line}{line}2,\"\",6{line}3,last,");
+
+        rows.Select(r => r.Columns["id"]).Should().Equal("1", "2", "3");
+        rows[0].Columns["note"].Should().Be($"first {line}{line}second \"x\", y");
+        rows.Select(r => r.Columns["qty"]).Should().Equal("5", "6", "");
+        rows.Select(r => r.LineNumber).Should().Equal(2, 6, 7);
+    }
+
+    [Fact(DisplayName = "An open quote is reported with its line")]
+    public async Task OpenQuote()
+    {
+        var rows = await ReadAsync("id,note\n1,a\n2,\"never closed\n3,c\n");
+
+        rows.Should().HaveCount(2);
+        rows[0].Columns["note"].Should().Be("a");
+        rows[1].ParseError.Should().Contain("line 3").And.Contain("quote");
+    }
+
+    [Fact(DisplayName = "An exported file is read back without changes")]
+    public async Task ReadsItsOwnExport()
+    {
+        string[] notes = ["a,b", "say \"hi\"", "one\ntwo", "one\r\ntwo", "\"", "Café €", "", "tab\there", "ends with\n\"quote\"", "O'Brien; x"];
+        var path = Path.Combine(AppContext.BaseDirectory, $"export-{Guid.NewGuid():N}.csv");
+        try
+        {
+            (await new CsvFormatter().FormatAsync([.. notes.Select((note, id) => new Dictionary<string, object> { ["id"] = id, ["note"] = note })], path)).Success.Should().BeTrue();
+            await using var file = File.OpenRead(path);
+            var rows = new List<ParsedRow>();
+            await foreach (var row in new CsvImportParser().ParseAsync(file, new ImportFormatConfig { TrimWhitespace = false }, TestContext.Current.CancellationToken))
+                rows.Add(row);
+
+            rows.Select(r => r.Columns["note"]).Should().Equal(notes);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static async Task<List<ParsedRow>> ReadAsync(string text)
+    {
+        var rows = new List<ParsedRow>();
+        await foreach (var row in new CsvImportParser().ParseAsync(new MemoryStream(Encoding.UTF8.GetBytes(text)), new ImportFormatConfig(), TestContext.Current.CancellationToken))
+            rows.Add(row);
+        return rows;
     }
 }
