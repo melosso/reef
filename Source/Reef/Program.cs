@@ -201,29 +201,7 @@ public partial class Program
 
             // Initialize database (run before building the app)
             var dbInitializer = new DatabaseInitializer(connectionString, encryptionService);
-            await dbInitializer.InitializeAsync();
-            await dbInitializer.SeedSampleDataAsync();
-
-            // Run Jobs migration to fix any corrupted NextRunTime values
-            Log.Debug("Running Jobs database migration...");
-            var jobsMigration = new JobsMigration(connectionString);
-            await jobsMigration.ApplyAsync();
-
-            // Log migration stats
-            var stats = await jobsMigration.GetStatsAsync();
-            Log.Debug("Jobs Migration Stats: {@Stats}", stats);
-
-            // Run MFA migration to add MFA columns to Users table
-            var mfaMigration = new MfaMigration(connectionString);
-            await mfaMigration.ApplyAsync();
-
-            // Run OIDC migration to add the OidcSubject column to Users table
-            var oidcMigration = new OidcMigration(connectionString);
-            await oidcMigration.ApplyAsync();
-
-            await new WorkflowsMigration(connectionString).ApplyAsync();
-            await new UlidMigration(connectionString).ApplyAsync();
-            await new ApiKeyPrefixMigration(connectionString).ApplyAsync();
+            await dbInitializer.PrepareAsync();
 
             // Resolve any corrupted/stuck jobs on startup
             Log.Debug("Checking for corrupted jobs...");

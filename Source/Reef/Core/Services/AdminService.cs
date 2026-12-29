@@ -799,12 +799,14 @@ public class AdminService
 
             // Delete the database file
             File.Delete(dbPath);
+            // An old write log would put old pages in the new file
+            File.Delete(dbPath + "-wal");
+            File.Delete(dbPath + "-shm");
             Log.Information("Database file deleted successfully");
 
             // Recreate the database
             var dbInitializer = new DatabaseInitializer(_connectionString, _encryptionService);
-            await dbInitializer.InitializeAsync();
-            await dbInitializer.SeedSampleDataAsync();
+            await dbInitializer.PrepareAsync();
 
             Log.Information("Database reset and reseeded successfully");
             return true;

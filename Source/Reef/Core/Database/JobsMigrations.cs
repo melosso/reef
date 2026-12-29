@@ -198,28 +198,4 @@ public class JobsMigration
             await conn.ExecuteAsync(indexSql);
         }
     }
-
-    /// <summary>
-    /// Get database statistics
-    /// </summary>
-    public async Task<object> GetStatsAsync()
-    {
-        using var conn = new SqliteConnection(_connectionString);
-        await conn.OpenAsync();
-
-        var jobCount = await conn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM Jobs");
-        var enabledJobs = await conn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM Jobs WHERE IsEnabled = 1");
-        var executionCount = await conn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM JobExecutions");
-        var corruptedJobs = await conn.ExecuteScalarAsync<int>(
-            "SELECT COUNT(*) FROM Jobs WHERE IsEnabled = 1 AND NextRunTime < @Now",
-            new { Now = DateTime.UtcNow.ToString("O") });
-
-        return new
-        {
-            TotalJobs = jobCount,
-            EnabledJobs = enabledJobs,
-            TotalExecutions = executionCount,
-            CorruptedJobs = corruptedJobs
-        };
-    }
 }
