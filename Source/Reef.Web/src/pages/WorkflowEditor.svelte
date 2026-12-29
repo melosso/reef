@@ -14,13 +14,14 @@
   } from '@xyflow/svelte';
   import { Copy, RotateCcw, Settings2, Trash2 } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
+  import RetryLoad from '../components/RetryLoad.svelte';
   import { api, ApiError, type FieldError } from '../lib/api';
   import { confirm } from '../lib/confirm.svelte';
   import { connection } from '../lib/connectivity.svelte';
   import { formatMoment, formatNumber } from '../lib/format';
   import { copyText, notify } from '../lib/notify';
   import { match, navigate, route, setLeaveGuard, setQuery } from '../lib/router.svelte';
-  import { remember } from '../lib/recent.svelte';
+  import { forget, remember } from '../lib/recent.svelte';
   import { isRunning, refreshRuns, runs, stopRun, trackRun } from '../lib/runs.svelte';
   import { runOutcome } from '../lib/runOutcome';
   import { tooltip } from '../lib/tooltip';
@@ -127,6 +128,8 @@
   const history = new History();
   let baseline = '';
   let savedJson = '';
+  let blankJson = '';
+  let failed = $state(false);
   let revision = $state(0);
 
   const definition = (type: string) => catalog.find((d) => d.type === type);
@@ -159,10 +162,12 @@
   const name = $derived(doc?.name || 'Untitled workflow');
   const edgeId = (e: { from: string; fromPort: string; to: string; toPort: string }) => `${e.from}:${e.fromPort}>${e.to}:${e.toPort}`;
 
+  const untouched = () => !!blankJson && JSON.stringify(doc) === blankJson;
+
   onMount(() => {
     load();
     const beforeUnload = (e: BeforeUnloadEvent) => {
-      if (dirty) e.preventDefault();
+      if (dirty && !untouched()) e.preventDefault();
     };
     const refreshOptions = () => loadOptions().then((o) => (options = o));
     window.addEventListener('beforeunload', beforeUnload);
@@ -178,6 +183,7 @@
     setLeaveGuard(
       dirty
         ? () =>
+            untouched() ||
             confirm({
               title: 'Leave without saving?',
               message: 'Unsaved changes to this workflow are discarded.',
@@ -201,14 +207,17 @@
       doc = loaded;
       baseline = JSON.stringify(doc);
       savedJson = baseline;
+      failed = false;
       if (isNew) {
         savedJson = '';
+        blankJson = baseline;
         dirty = true;
       } else {
         remember({ id: doc.id!, name: doc.name });
         await loadRun();
       }
     } catch (e) {
+      failed = !doc;
       notify.fail(e, 'workflow-load');
     }
   }
@@ -795,6 +804,29 @@
     }
   }
 
+  async function removeWorkflow() {
+    if (!doc?.id) return;
+    const { id, name } = doc;
+    settings?.hidePopover();
+    const ok = await confirm({
+      title: `Delete ${name}?`,
+      message: 'The workflow, its run history and its Smart Sync state are deleted.',
+      confirm: 'Delete workflow',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.del(`/api/workflows/${id}`);
+      forget(id!);
+      dirty = false;
+      setLeaveGuard(null);
+      notify.success(`${name} deleted`, { key: 'workflow-delete' });
+      navigate('/workflows');
+    } catch (e) {
+      notify.fail(e, 'workflow-delete');
+    }
+  }
+
   async function runNow(trigger?: string) {
     if (readonly || live || running || saving) return;
     if ((dirty || !doc?.id) && !(await save())) return;
@@ -1170,6 +1202,7 @@
             changed('passes');
           }}
         />
+        {#if doc.id}<button type="button" class="btn danger" onclick={removeWorkflow}>Delete workflow</button>{/if}
       </div>
     {/if}
     <button
@@ -1421,6 +1454,8 @@
           onresize={resizePanel}
         />
       {/if}
+    {:else if failed}
+      <div class="failed"><RetryLoad what="workflow" onretry={load} /></div>
     {/if}
   </div>
 </Page>
@@ -1430,6 +1465,9 @@
     position: relative;
     flex: 1;
     min-height: 0;
+  }
+  .failed {
+    padding: 48px 16px;
   }
   .canvas {
     container: canvas / inline-size;

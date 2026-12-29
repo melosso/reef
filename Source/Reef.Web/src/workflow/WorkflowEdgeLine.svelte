@@ -68,7 +68,7 @@
   }
   .rows.above {
     position: absolute;
-    bottom: 100%;
+    bottom: 14px;
     left: 50%;
     transform: translateX(-50%);
   }

@@ -142,7 +142,7 @@
         {#if !card.readonly}
           <button
             type="button"
-            class={['append nodrag', { linked: !card.open.includes(port) }]}
+            class={['append nodrag', { linked: !card.open.includes(port), roomy: card.outputs.length < 4 }]}
             aria-label="Add or connect a step after {portLabel(port)}"
             {@attach tooltip(() => 'Add or connect a step')}
             onclick={(e) => (e.stopPropagation(), card.append(port))}
@@ -322,6 +322,9 @@
     background: var(--surface);
     color: var(--soft);
     cursor: pointer;
+  }
+  .append.roomy {
+    padding: 5px;
   }
   .name {
     padding: 0 3px;
