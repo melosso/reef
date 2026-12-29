@@ -9,15 +9,14 @@ public class SyncPreviewer(NodeTester tester)
 {
     public async Task<SyncPreview> PreviewAsync(WorkflowDocument workflow, string nodeId, CancellationToken ct)
     {
+        using var folder = new TestFolder();
         var rows = new WorkflowItems();
         foreach (var step in StepsBefore(workflow, nodeId).Where(n => !n.Disabled))
         {
-            var result = await tester.TestAsync(workflow, step.Id, rows, ct);
+            var result = await tester.TestAsync(workflow, step.Id, rows, folder, ct);
             rows = result.Outputs.GetValueOrDefault(WorkflowPorts.Main) ?? new WorkflowItems();
-            if (rows.Files.Count > 0)
-                throw new InvalidOperationException("Steps that read files cannot be checked");
         }
-        var groups = (await tester.TestAsync(workflow, nodeId, rows, ct)).Groups!;
+        var groups = (await tester.TestAsync(workflow, nodeId, rows, folder, ct)).Groups!;
         int Count(string name) => groups.GetValueOrDefault(name)?.Items.Count ?? 0;
         return new(Count("new"), Count("changed"), Count("unchanged"), Count(DeltaSyncNodeExecutor.NotMatched), Count(DeltaSyncNodeExecutor.Deleted));
     }
