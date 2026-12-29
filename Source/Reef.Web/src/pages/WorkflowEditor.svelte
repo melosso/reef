@@ -783,7 +783,9 @@
     } catch (e) {
       errors = e instanceof ApiError ? e.errors : [];
       revision++;
-      notify.fail(e, 'workflow-save');
+      if (e instanceof ApiError && e.status === 0)
+        notify.error('Not saved. Keep this tab open and save again when Reef is back.', { key: 'workflow-save' });
+      else notify.fail(e, 'workflow-save');
       const first = errors.find((x) => x.nodeId);
       if (first?.nodeId) select(first.nodeId);
       else if (errors.some((x) => x.field === 'MaxPasses')) settings?.showPopover();
@@ -1176,7 +1178,7 @@
       aria-busy={saving}
       disabled={!dirty || saving}
       {@attach tooltip(() =>
-        connection.state === 'offline' ? 'Unable to reach backend. Changes will be saved locally until it is back online.' : 'Ctrl S',
+        connection.state === 'offline' ? 'Reef is offline. Keep this tab open and save again when it is back.' : 'Ctrl S',
       )}
       onclick={save}
     >
