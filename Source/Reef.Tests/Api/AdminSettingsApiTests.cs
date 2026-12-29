@@ -30,14 +30,24 @@ public class AdminSettingsApiTests(ReefApiFactory factory)
     public async Task NegativeThreshold()
     {
         var admin = await factory.CreateAdminClientAsync();
-        var settings = (await admin.GetFromJsonAsync<JsonObject>("/api/admin/notifications", _ct))!;
-        settings["databaseSizeThresholdBytes"] = -5;
-        settings["hash"] ??= "";
+        var destination = await EmailProfiles.IdOfAsync(await admin.PostAsJsonAsync("/api/destinations",
+            new { name = $"Mail {Guid.NewGuid():N}", type = "Email", isActive = true, configurationJson = System.Text.Json.JsonSerializer.Serialize(EmailProfiles.Smtp(25)) }, _ct));
 
-        var response = await admin.PostAsJsonAsync("/api/admin/notifications", settings, _ct);
+        var response = await admin.PostAsJsonAsync("/api/admin/notifications", new { destinationId = destination, databaseSizeThresholdBytes = -5, hash = "" }, _ct);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await response.Content.ReadAsStringAsync(_ct)).Should().Contain("threshold");
+    }
+
+    [Fact(DisplayName = "Notification settings need an email destination")]
+    public async Task MissingDestination()
+    {
+        var admin = await factory.CreateAdminClientAsync();
+
+        var response = await admin.PostAsJsonAsync("/api/admin/notifications", new { destinationId = (string?)null, databaseSizeThresholdBytes = 1, hash = "" }, _ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, await response.Content.ReadAsStringAsync(_ct));
+        (await response.Content.ReadAsStringAsync(_ct)).Should().Contain("destination");
     }
 
     [Theory(DisplayName = "The test email reports what the mail server answers")]

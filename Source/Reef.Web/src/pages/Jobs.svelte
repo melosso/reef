@@ -317,7 +317,11 @@
   };
   let outcomes = $state<Record<string, Exclude<JobOutcome, 'running'>>>({});
 
-  const latestExecution = (id: string) => api.get<JobExecution>(`/api/jobs/${id}/executions/latest`).catch(() => null);
+  const latestExecution = (id: string) =>
+    api
+      .get<JobExecution[]>(`/api/jobs/${id}/executions?limit=1`)
+      .then((found) => found[0] ?? null)
+      .catch(() => null);
 
   async function trigger(j: Job) {
     const key = `job-run-${j.id}`;

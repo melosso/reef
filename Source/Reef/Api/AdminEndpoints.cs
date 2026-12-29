@@ -144,6 +144,8 @@ public static class AdminEndpoints
                 return Results.Forbid();
             }
 
+            if (request.DestinationId <= 0)
+                return Results.BadRequest(new { error = "Choose an email destination" });
             if (request.DatabaseSizeThresholdBytes < 0)
                 return Results.BadRequest(new { error = "The database size threshold cannot be negative" });
             var success = await service.UpdateNotificationSettingsAsync(request);

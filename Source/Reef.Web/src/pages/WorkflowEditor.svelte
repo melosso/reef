@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import {
     Background,
     BackgroundVariant,
@@ -247,6 +247,8 @@
   let followed = false;
   let previous: string | null = null;
   let watching = false;
+  let closed = false;
+  onDestroy(() => (closed = true));
   let settled: ReturnType<typeof setTimeout>;
   let arrived = $state.raw<Record<string, number>>({});
 
@@ -266,11 +268,11 @@
     if (!id) return;
     await refreshRuns();
     const latest = runs.latest[id];
-    if (!latest || (pinnedRun && pinnedRun !== latest.id)) return;
+    if (closed || !latest || (pinnedRun && pinnedRun !== latest.id)) return;
     if (live && latest.id === previous) return;
     const next = await api.get<WorkflowExecution>(`/api/workflow-executions/${latest.id}`);
     // a slow answer never puts an ended run back to running
-    if (doc?.id !== id || (run?.id === next.id && run.completedAt && !next.completedAt)) return;
+    if (closed || doc?.id !== id || (run?.id === next.id && run.completedAt && !next.completedAt)) return;
     if (progress(next) !== progress(run)) show(next);
   }
 
