@@ -9,7 +9,7 @@ const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const page = join(dirname(fileURLToPath(import.meta.url)), 'README.md');
 const marker = '<!-- results -->';
 const chain = read(process.env.CHAIN_REPORT ?? join(process.env.WORK_DIR, 'chain-report.json'));
-const reports = { chain, ...Object.fromEntries(['pages', 'forms', 'flows', 'sweep'].map((n) => [n, read(join(process.env.WORK_DIR, `${n}-report.json`))])) };
+const reports = { chain, ...Object.fromEntries(['pages', 'forms', 'flows', 'sweep', 'export'].map((n) => [n, read(join(process.env.WORK_DIR, `${n}-report.json`))])) };
 const cell = (text) => text.replace(/\|/g, '\\|').replace(/</g, '&lt;');
 
 const lines = [marker, '', '## Last run', '', `Date: ${new Date().toISOString().slice(0, 10)}. Not applicable: ${NOT_APPLICABLE}. Blocked: ${process.env.BLOCKED ?? 0}. Flaky: ${process.env.FLAKY ?? 0}. Hops: ${chain.hops.map(([name, version]) => `${name} (${version})`).join(', ')}.`, '', '| Script | Total | Passed | Failed |', '| --- | --- | --- | --- |'];

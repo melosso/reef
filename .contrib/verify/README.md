@@ -10,11 +10,12 @@ You need Docker, Node.js, the .NET SDK and a folder with Playwright and Chromium
    ```bash
    docker run -d --name reef-chain-pg -e POSTGRES_PASSWORD=chain -p 127.0.0.1:18230:5432 postgres:18-alpine
    docker run -d --name reef-chain-mail -p 127.0.0.1:18231:1025 -p 127.0.0.1:18232:8025 axllent/mailpit
+   docker run -d --name reef-chain-sql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD=Verify-Pass-123 -p 127.0.0.1:18234:1433 mcr.microsoft.com/mssql/server:2022-latest
    ```
 2. Publish the working tree to `$PUB_DIR/pub-HEAD`.
 3. Set `PUB_DIR`, `WORK_DIR` (an empty folder for reports) and `PLAYWRIGHT_DIR`.
 4. Run the chain: `node .contrib/verify/chain.mjs`
-5. Run the browser checks: `node .contrib/verify/server.mjs start`, then `pages.mjs`, `forms.mjs`, `flows.mjs` and `sweep.mjs`. Restart the server before each script.
+5. Run the browser checks: `node .contrib/verify/server.mjs start`, then `pages.mjs`, `forms.mjs`, `flows.mjs`, `sweep.mjs` and `export.mjs`. Restart the server before each script.
 6. Update this page: `node .contrib/verify/checklist.mjs`
 
 | Script | Checks |
@@ -24,6 +25,7 @@ You need Docker, Node.js, the .NET SDK and a folder with Playwright and Chromium
 | `forms.mjs` | The five record forms: empty, long, special and hostile input, double save, cancel, keyboard |
 | `flows.mjs` | Sign-in, shell, runs, inbox, admin, account, editor and Smart Sync state |
 | `sweep.mjs` | Every control on every route, and the settings of every step type |
+| `export.mjs` | The export of `seed.sh --export` with locks, timeouts, closed connections, busy files and parallel runs |
 
 ## Edge cases
 

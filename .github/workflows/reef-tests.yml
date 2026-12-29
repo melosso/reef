@@ -14,6 +14,7 @@ jobs:
       RABBITMQ_TEST_URL: amqp://guest:guest@127.0.0.1:5672/
       KAFKA_TEST_SERVERS: 127.0.0.1:29092
       POSTGRES_TEST_CONNECTION: Host=127.0.0.1;Username=postgres;Password=postgres
+      SQLSERVER_TEST_CONNECTION: Server=127.0.0.1;User ID=sa;Password=Reef-Test-123;TrustServerCertificate=True
     services:
       postgres:
         image: postgres:18-alpine
@@ -21,6 +22,13 @@ jobs:
         env:
           POSTGRES_PASSWORD: postgres
         options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        ports: ["1433:1433"]
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: Reef-Test-123
+        options: --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Reef-Test-123 -Q 'SELECT 1'" --health-interval 5s --health-timeout 5s --health-retries 30
       rabbitmq:
         image: rabbitmq:4.4-alpine
         ports: ["5672:5672"]
