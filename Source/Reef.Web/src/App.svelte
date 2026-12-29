@@ -132,7 +132,14 @@
 </div>
 
 <ConfirmDialog />
-<Toaster position="bottom-right" theme={toasterTheme} closeButton visibleToasts={4} toastOptions={{ class: 'reef-toast' }} />
+<Toaster
+  pauseWhenPageIsHidden
+  position="bottom-right"
+  theme={toasterTheme}
+  closeButton
+  visibleToasts={4}
+  toastOptions={{ class: 'reef-toast' }}
+/>
 
 <style>
   .frame {

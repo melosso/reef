@@ -214,8 +214,8 @@
       !(await confirm({
         title: `${off ? 'Disable' : 'Enable'} ${form.name}?`,
         message: off
-          ? 'Profiles that deliver to this destination fail until the destination is turned on.'
-          : 'The destination becomes available to profiles.',
+          ? 'Workflows that use this destination will fail until you enable it.'
+          : 'Workflows will be able to use this destination.',
         confirm: off ? 'Disable' : 'Enable',
         danger: off,
       }))
@@ -286,7 +286,7 @@
       !form?.id ||
       !(await confirm({
         title: `Delete endpoint ${ep.name}?`,
-        message: 'Profiles that use this endpoint fall back to the base configuration.',
+        message: "Workflows that use this endpoint will use the destination's default settings instead.",
         confirm: 'Delete endpoint',
         danger: true,
       }))
@@ -436,7 +436,7 @@
                   <div class="empty-state">
                     <StrokeBackground subtle />
                     <h2>No destinations</h2>
-                    <p>A destination receives the files and emails that profiles produce.</p>
+                    <p>A destination receives the files and emails that workflows produce.</p>
                     <button type="button" class="btn primary" onclick={() => records.open('new')}>New destination</button>
                   </div>
                 {:else}No destination matches the search.{/if}
@@ -493,7 +493,7 @@
     {#if hasEndpoints}
       <section class="fields">
         <h3 class="section">Endpoints</h3>
-        <p class="muted">Endpoints override the base configuration per profile.</p>
+        <p class="muted">Endpoints override the destination's default settings.</p>
         {#each endpoints as ep (ep.id)}
           <div class="ep">
             <span class="grow">

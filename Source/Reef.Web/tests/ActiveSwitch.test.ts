@@ -57,6 +57,6 @@ it('explains what the switch does for the triggers in use', () => {
     'Schedule and webhook are stopped. You can still run it by hand.',
   );
   expect(triggerHint(workflow({ nodes: [node('manual'), node('schedule', true)] }))).toBe(
-    'Add a schedule, webhook or queue trigger first. This changes nothing yet.',
+    'Add a schedule, webhook or queue trigger first.',
   );
 });

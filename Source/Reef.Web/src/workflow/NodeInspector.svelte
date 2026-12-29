@@ -237,7 +237,7 @@
 <aside class={['inspector', { wide }]} style:--wide={wideWidth === null ? null : `${wideWidth}px`} aria-label="{def.label} step">
   <PanelGrip onresize={wide ? resizeWide : onresize} />
   <div class="ihead">
-    <span class="iicon"><Icon size={16} /></span>
+    <span class="iicon" {@attach tooltip(() => ({ text: def.label, placement: 'bottom-start' }))}><Icon size={16} /></span>
     {#if renaming}
       <input
         class="rename"
@@ -260,7 +260,7 @@
           role="button"
           tabindex="0"
           aria-keyshortcuts="F2"
-          {@attach tooltip(() => ({ text: `${def.tooltip}. Double-click to rename`, placement: 'bottom-start' }))}
+          {@attach tooltip(() => ({ text: 'Double-click to rename', placement: 'bottom-start' }))}
           ondblclick={() => (renaming = true)}
           onkeydown={(e) => {
             if (e.key === 'F2') renaming = true;
@@ -449,10 +449,6 @@
         role="tab"
         aria-selected={tab === 'settings'}
         aria-controls="inspector-panel"
-        {@attach tooltip(
-          () =>
-            'Text fields accept {{ }} expressions: json.Column for the current row, node.stepid.item for the row it came from, node.stepid.first for the first row of a step, run_index for the pass',
-        )}
         onclick={() => (tab = 'settings')}
       >
         Settings

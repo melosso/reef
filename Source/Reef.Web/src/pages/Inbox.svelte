@@ -341,7 +341,7 @@
           {ACTION_TEXT[action.kind].title}{#if action.guids.length > 1}
             <span class="num">{action.guids.length}</span> emails{/if}
         </h2>
-        {#if action.kind === 'skip'}<p class="muted">The email is not sent. The sync hash is committed to prevent duplicates.</p>{/if}
+        {#if action.kind === 'skip'}<p class="muted">This email will not be sent.</p>{/if}
         {#if action.kind === 'approve'}<p class="muted">Approved emails are sent to their recipients.</p>{/if}
         <div class="field">
           <label for="act-note">{ACTION_TEXT[action.kind].label}</label><textarea id="act-note" rows="3" bind:value={note}></textarea>

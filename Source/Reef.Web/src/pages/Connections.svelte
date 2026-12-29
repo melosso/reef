@@ -213,7 +213,7 @@
       !(await confirm({
         title: `${off ? 'Disable' : 'Enable'} ${form.name}?`,
         message: off
-          ? 'Workflows that use this connection fail until the connection is turned on.'
+          ? 'Workflows that use this connection will fail until you enable it.'
           : 'The connection becomes available to workflows.',
         confirm: off ? 'Disable' : 'Enable',
         danger: off,
