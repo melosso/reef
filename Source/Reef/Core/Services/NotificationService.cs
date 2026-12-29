@@ -412,7 +412,7 @@ public class NotificationService
 
             // Create a new cancellation token for this debounce window
             _approvalNotificationCts = new CancellationTokenSource();
-            var cts = _approvalNotificationCts;
+            var token = _approvalNotificationCts.Token;
 
             Log.Debug("Email approval notification queued with {Delay}s debounce",
                 _approvalNotificationDebounceDelay.TotalSeconds);
@@ -422,7 +422,7 @@ public class NotificationService
             {
                 try
                 {
-                    await Task.Delay(_approvalNotificationDebounceDelay, cts.Token);
+                    await Task.Delay(_approvalNotificationDebounceDelay, token);
 
                     // After delay, get the current pending count and check if notification should be sent
                     using var connection = new SqliteConnection(_connectionString);
