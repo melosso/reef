@@ -11,6 +11,7 @@
   import type { ApiKey } from '../../models/ApiKey';
   import type { ApiKeyCreated } from '../../models/ApiKeyCreated';
   import { confirm } from '../../lib/confirm.svelte';
+  import { fieldErrors } from '../../lib/fieldErrors.svelte';
   import { formatDateTime, parseDate } from '../../lib/format';
   import { notify } from '../../lib/notify';
   import { tooltip } from '../../lib/tooltip';
@@ -18,12 +19,13 @@
   let keys = $state<ApiKey[]>([]);
   let dialog: HTMLDialogElement;
   let name = $state('');
-  let permissions = $state('{"read":true,"write":false}');
+  let canWrite = $state(false);
   let expiresAt = $state('');
   let created = $state('');
   let createdTitle = $state('');
-  const changes = unsavedChanges(() => [name, permissions, expiresAt]);
+  const changes = unsavedChanges(() => [name, canWrite, expiresAt]);
   let busy = $state(false);
+  const problems = fieldErrors();
 
   let loaded = $state(false);
   let failed = $state(false);
@@ -45,7 +47,8 @@
 
   function open() {
     name = '';
-    permissions = '{"read":true,"write":false}';
+    canWrite = false;
+    problems.clear();
     expiresAt = '';
     created = '';
     changes.markSaved();
@@ -58,11 +61,12 @@
 
   async function create(e: SubmitEvent) {
     e.preventDefault();
+    problems.clear();
     busy = true;
     try {
       const r = await api.post<ApiKeyCreated>('/api/admin/api-keys', {
         name: name.trim(),
-        permissions,
+        permissions: JSON.stringify({ read: true, write: canWrite }),
         expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
       });
       createdTitle = 'API key created';
@@ -70,6 +74,7 @@
       changes.markSaved();
       await load();
     } catch (err) {
+      problems.read(err);
       notify.fail(err, 'apikey-create');
     } finally {
       busy = false;
@@ -206,9 +211,10 @@
 
 <dialog
   onclose={() => changes.markSaved()}
+  closedby={created ? 'none' : undefined}
   oncancel={(event) => {
     event.preventDefault();
-    void cancel();
+    if (!created) void cancel();
   }}
   bind:this={dialog}
   aria-labelledby="key-title"
@@ -219,10 +225,10 @@
     <form onsubmit={create}>
       <div class="dbody fields">
         <h2 id="key-title">New API key</h2>
-        <div class="field"><label for="k-name">Name</label><input id="k-name" bind:value={name} autocomplete="off" /></div>
         <div class="field">
-          <label for="k-perm">Permissions in JSON</label><textarea id="k-perm" rows="2" class="number" bind:value={permissions}></textarea>
+          <label for="k-name">Name</label><input id="k-name" bind:value={name} autocomplete="off" aria-invalid={problems.invalid('Name')} />
         </div>
+        <label class="check"><input type="checkbox" role="switch" bind:checked={canWrite} />Change data and run workflows</label>
         <div class="field">
           <label for="k-exp" {@attach tooltip(() => 'Leave empty for a key without expiry')}>Expires</label><input
             id="k-exp"

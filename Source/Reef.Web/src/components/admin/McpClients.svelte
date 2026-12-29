@@ -129,9 +129,10 @@
 
 <dialog
   onclose={() => changes.markSaved()}
+  closedby={created ? 'none' : undefined}
   oncancel={(event) => {
     event.preventDefault();
-    void cancel();
+    if (!created) void cancel();
   }}
   bind:this={dialog}
   aria-labelledby="client-title"

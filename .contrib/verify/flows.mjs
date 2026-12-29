@@ -263,15 +263,9 @@ flow('admin: API keys', '/admin/api-keys', async (p, ok) => {
   await button(p, 'New API key').click();
   await button(p, 'Create key').click();
   ok('Name is asked', await toast(p, /name/i), await toasts(p));
+  ok('Name is marked', (await p.locator('#k-name[aria-invalid=true]').count()) === 1);
   await p.fill('#k-name', 'Flow key');
-  await p.fill('#k-perm', '{broken');
   await button(p, 'Create key').click();
-  await p.waitForTimeout(500);
-  ok('Broken permissions are refused', (await p.locator('#k-perm').count()) === 1 && /json|permission/i.test(await toasts(p)), await toasts(p));
-  if (await p.locator('#k-perm').count()) {
-    await p.fill('#k-perm', '');
-    await button(p, 'Create key').click();
-  }
   await p.locator('dialog[open]').getByRole('button', { name: /Done|Close/ }).first().waitFor();
   const shown = await p.locator('dialog[open]').innerText();
   const value = (await p.locator('dialog[open] input').first().inputValue().catch(() => '')) || /\b[\w-]{30,}\b/.exec(shown)?.[0];
