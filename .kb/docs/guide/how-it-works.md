@@ -28,7 +28,7 @@ Each step receives the rows of the previous step and passes rows on. After a run
 |---|---|
 | **Triggers** | Start the workflow |
 | **Sources** | Read from a database, an API or files |
-| **Transform** | Change rows, or pass only new and changed ones |
+| **Transform** | Change rows, or select new and changed rows |
 | **Flow** | Choose a path, repeat, wait or ask for approval |
 | **Deliver** | Save a file, send an email or a message, or write to a database |
 | **Hooks** | Run a command |

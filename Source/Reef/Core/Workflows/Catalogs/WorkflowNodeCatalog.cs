@@ -99,7 +99,7 @@ public static class WorkflowNodeCatalog
             ]),
             Trigger(Webhook, "Webhook", "webhook", "Starts the workflow when a request reaches its webhook URL. The JSON body becomes the rows. An uploaded file is sent to the next step",
             [
-                PassOn("Whole request", "The whole request also includes headers, query and raw text"),
+                TriggerOutput("Whole request", "The whole request also includes headers, query and raw text"),
                 new() { Key = KeepRequest, Label = "Save each request", Kind = NodeFieldKinds.Bool, Tooltip = "Lets you view a request and run it again. Limit: 5 MB" },
                 new() { Key = Respond, Label = "Answer the sender", Kind = NodeFieldKinds.Select, Default = "Finished", ShowWhen = new(KeepRequest, True),
                     Tooltip = "Choose right away if senders time out during long runs",
@@ -119,7 +119,7 @@ public static class WorkflowNodeCatalog
             [
                 Broker(),
                 new() { Key = Queue, Label = "Queue or topic", Required = true, Placeholder = "orders", Tooltip = "The queue or topic must already exist" },
-                PassOn("Whole message", "The whole message also includes headers and raw text"),
+                TriggerOutput("Whole message", "The whole message also includes headers and raw text"),
                 new() { Key = Tries, Label = "Times to try", Kind = NodeFieldKinds.Number, Default = DefaultTries, Tooltip = "Runs a failed message again until this number is reached" },
                 new() { Key = RetrySeconds, Label = "Seconds between tries", Kind = NodeFieldKinds.Number, Default = DefaultRetrySeconds, Tooltip = "The wait doubles after each try, up to one hour" },
                 new() { Key = FailedQueue, Label = "Send failed messages to", Placeholder = "orders-failed", Tooltip = "Copies a message here after the last try. Leave empty to keep it in Reef" },
@@ -187,7 +187,7 @@ public static class WorkflowNodeCatalog
                 new() { Key = "EmptyIds", ShowWhen = new("MatchMode", ["", "Key"]), Advanced = true, Label = "Empty ids", Kind = NodeFieldKinds.Select, Default = "Strict",
                     Options = [new("Strict", "Fail the run"), new("GenerateHash", "Generate an id"), new("Skip", "Skip the row")] },
                 new() { Key = "DecimalPlaces", Advanced = true, Label = "Decimal places compared", Kind = NodeFieldKinds.Number, Default = 6 },
-                new() { Key = "TrackDeletes", Advanced = true, Label = "Pass deleted rows", Kind = NodeFieldKinds.Bool,
+                new() { Key = "TrackDeletes", Advanced = true, Label = "Include deleted rows", Kind = NodeFieldKinds.Bool,
                     Tooltip = "Also returns the rows that were removed from the source. Ignored when the source is empty." },
                 new() { Key = "RetentionDays", Advanced = true, Label = "Keep history for days", Kind = NodeFieldKinds.Number },
                 new() { Key = "ExcludeIdColumn", ShowWhen = new("MatchMode", ["", "Key"]), Advanced = true, Label = "Leave key columns out", Kind = NodeFieldKinds.Bool },
@@ -420,8 +420,8 @@ public static class WorkflowNodeCatalog
     private static NodeField Broker() =>
         new() { Key = "ConnectionId", Label = "Connection", Kind = NodeFieldKinds.Select, OptionsSource = "queues", Required = true };
 
-    private static NodeField PassOn(string whole, string tooltip) =>
-        new() { Key = Input, Label = "Pass on", Kind = NodeFieldKinds.Select, Default = "Rows", Tooltip = tooltip, Options = [new("Rows", "Body as rows"), new(WholeRequest, whole)] };
+    private static NodeField TriggerOutput(string whole, string tooltip) =>
+        new() { Key = Input, Label = "Output", Kind = NodeFieldKinds.Select, Default = "Rows", Tooltip = tooltip, Options = [new("Rows", "Body as rows"), new(WholeRequest, whole)] };
 
     private static NodeField Required(string tooltip) =>
         new() { Key = RequiredFields, Advanced = true, Label = "Required fields", Placeholder = "order.id, email", Tooltip = tooltip };

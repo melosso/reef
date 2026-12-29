@@ -35,6 +35,6 @@ Insert **Smart Sync** between **Query** and **Destination**. Set **Unique id col
 | One changed order | The changed order |
 
 > [!WARNING]
-> **Pass deleted rows** requires a query that returns all IDs. With a filter, existing orders count as deleted.
+> **Include deleted rows** requires a query that returns all IDs. With a filter, existing orders count as deleted.
 
 A deleted row has the column `_ReefDeleted`.

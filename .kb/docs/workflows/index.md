@@ -25,5 +25,5 @@ New to Reef? Build your [first workflow](/guide/getting-started).
 | A database table | Select rows with SQL | [Query](/integrations/databases) |
 | An API endpoint | Read JSON | [Fetch](/integrations/http) |
 | A CSV file | Read the records inside | [Parse](/integrations/files) |
-| Rows with stable IDs | Pass only changes | [Smart Sync](/integrations/databases#export-changes-with-smart-sync) |
+| Rows with stable IDs | Select changed rows | [Smart Sync](/integrations/databases#export-changes-with-smart-sync) |
 | Orders for several customers | Create a file for each customer | [Split](/integrations/files#write-one-file-per-customer) |

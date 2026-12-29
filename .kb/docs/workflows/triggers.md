@@ -47,7 +47,7 @@ curl --fail-with-body "$WEBHOOK_URL" \
 
 | Setting | Effect |
 |---|---|
-| **Pass on** | **Body as rows** passes one row per item. **Whole request** passes one row with `body`, `rawBody`, `headers`, `query` and `contentType`. |
+| **Output** | **Body as rows** returns one row per item. **Whole request** returns one row with `body`, `rawBody`, `headers`, `query` and `contentType`. |
 | **Answer the sender** | **After the run** returns the result. **Right away** returns status 202 and starts the run in the background. |
 | **Header that marks repeats** | Requests with the same value start one run. The default is `Idempotency-Key`. A failed run starts again. The same value with a different body returns status 409. |
 

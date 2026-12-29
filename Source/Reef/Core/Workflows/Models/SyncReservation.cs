@@ -5,7 +5,7 @@ using Row = System.Collections.Generic.Dictionary<string, object?>;
 
 namespace Reef.Core.Workflows.Models;
 
-// The rows one Smart Sync step passed on, kept through a pause so a later failure can send them again
+// The output rows of one Smart Sync step, kept through a pause so a later failure can send them again
 public class SyncReservation
 {
     public required string NodeId { get; init; }
