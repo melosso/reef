@@ -262,14 +262,12 @@ public class AdminService
             // Normalize username to lowercase for consistency
             var normalizedUsername = username.ToLowerInvariant();
 
-            // Check if username already exists among non-deleted users (case-insensitive)
-            var exists = await conn.ExecuteScalarAsync<int>(
-                "SELECT COUNT(*) FROM Users WHERE LOWER(Username) = @Username AND IsDeleted = 0",
-                new { Username = normalizedUsername });
+            // Deleted users keep their name
+            var exists = await conn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM Users WHERE Username = @Username", new { Username = normalizedUsername });
 
             if (exists > 0)
             {
-                throw new InvalidOperationException($"User '{username}' already exists");
+                throw new InvalidOperationException($"Username '{normalizedUsername}' is already taken");
             }
 
             // Validate role
@@ -865,7 +863,7 @@ public class AdminService
 
             var cutoffDate = DateTime.UtcNow.AddDays(-retentionDays);
             var old = new { CutoffDate = cutoffDate.ToString("O") };
-            await conn.ExecuteAsync("DELETE FROM NodeRuns WHERE WorkflowExecutionId IN (SELECT Id FROM WorkflowExecutions WHERE StartedAt < @CutoffDate AND Status NOT IN ('Running', 'Waiting', 'Queued'))", old);
+            await conn.ExecuteAsync("DELETE FROM NodeRuns WHERE WorkflowExecutionId IN (SELECT Id FROM WorkflowExecutions WHERE StartedAt < @CutoffDate AND Status NOT IN ('Running', 'Waiting', 'Queued') AND Id NOT IN (SELECT WorkflowExecutionId FROM PendingEmailApprovals WHERE WorkflowExecutionId IS NOT NULL))", old);
             var deletedCount = await conn.ExecuteAsync("DELETE FROM WorkflowExecutions WHERE StartedAt < @CutoffDate AND Status NOT IN ('Running', 'Waiting', 'Queued') AND Id NOT IN (SELECT WorkflowExecutionId FROM PendingEmailApprovals WHERE WorkflowExecutionId IS NOT NULL)", old);
 
             Log.Information("Deleted {Count} execution log entries older than {Days} days", deletedCount, retentionDays);
