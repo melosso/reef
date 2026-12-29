@@ -58,8 +58,8 @@ public sealed class SecretService(DatabaseConfig config, EncryptionService encry
     private void Prepare(Secret secret, Secret? stored)
     {
         var errors = new List<NodeError>();
-        if (string.IsNullOrWhiteSpace(secret.Name))
-            errors.Add(new("Enter a name", null, "Name"));
+        if (Api.RequiredName.Problem(secret.Name) is { } problem)
+            errors.Add(new(problem, null, "Name"));
         if (!SecretTypes.All.Contains(secret.Type))
             errors.Add(new("Choose a type", null, "Type"));
         if (secret.Type is SecretTypes.ApiKey or SecretTypes.ApiKeyQuery && string.IsNullOrWhiteSpace(secret.KeyName))

@@ -16,6 +16,8 @@ public static class WorkflowValidator
         var errors = new List<NodeError>();
         if (string.IsNullOrWhiteSpace(document.Name))
             errors.Add(new("Workflow: Name is required", null, "Name"));
+        else if (Api.RequiredName.Problem(document.Name) is { } problem)
+            errors.Add(new($"Workflow: {problem}", null, "Name"));
 
         if (document.MaxPasses is < 1 or > 100_000)
             errors.Add(new("Workflow: Pass limit must be between 1 and 100000", null, "MaxPasses"));
