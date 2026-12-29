@@ -58,7 +58,7 @@ mkdir -p exports && docker compose up -d
 
 Read the first account with `docker compose exec reef cat /app/data/Reef.db.bootstrap` and sign in at `http://localhost:8085`. Continue with your [first workflow](https://melosso.github.io/reef/guide/getting-started/).
 
-The [install guide](https://melosso.github.io/reef/guide/install/) describes Linux packages, Windows Server and macOS.
+The [install guide](https://melosso.github.io/reef/guide/install/) describes the Linux install script and packages, Windows Server and macOS.
 
 ![A brief preview of Reef](.github/images/reef.gif)
 
