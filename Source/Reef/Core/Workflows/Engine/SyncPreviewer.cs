@@ -1,4 +1,5 @@
 using Reef.Core.Workflows.Catalogs;
+using Reef.Core.Workflows.Engine.Executors;
 using Reef.Core.Workflows.Models;
 
 namespace Reef.Core.Workflows.Engine;
@@ -17,7 +18,8 @@ public class SyncPreviewer(NodeTester tester)
                 throw new InvalidOperationException("Steps that read files cannot be checked");
         }
         var groups = (await tester.TestAsync(workflow, nodeId, rows, ct)).Groups!;
-        return new(groups["new"].Items.Count, groups["changed"].Items.Count, groups["unchanged"].Items.Count);
+        int Count(string name) => groups.GetValueOrDefault(name)?.Items.Count ?? 0;
+        return new(Count("new"), Count("changed"), Count("unchanged"), Count(DeltaSyncNodeExecutor.NotMatched), Count(DeltaSyncNodeExecutor.Deleted));
     }
 
     private static List<WorkflowNode> StepsBefore(WorkflowDocument workflow, string nodeId)

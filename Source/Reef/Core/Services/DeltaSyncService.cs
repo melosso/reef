@@ -73,12 +73,17 @@ public class DeltaSyncService(DatabaseConfig config, DeltaSyncIdentityService id
                 result.ChangedRows.Add(row);
         }
 
-        result.DeletedReefIds = previousHashes.Keys.Except(result.NewHashState.Keys).ToList();
+        // Without a single readable id the source itself may be wrong, so nothing counts as deleted
+        var missing = previousHashes.Keys.Except(result.NewHashState.Keys).ToList();
+        if (config.IncludeDeleted && result.NewHashState.Count > 0)
+            result.DeletedReefIds = missing;
+        else
+            result.NotMatchedReefIds = missing;
 
         ExecutionLogContext.Event("DeltaSync.Compared").Write(
             result.SkippedRows.Count > 0 ? Serilog.Events.LogEventLevel.Warning : Serilog.Events.LogEventLevel.Information,
-            "Smart Sync compared {New} new, {Changed} changed, {Deleted} deleted, {Unchanged} unchanged and {Skipped} skipped rows",
-            result.NewRows.Count, result.ChangedRows.Count, result.DeletedReefIds.Count, result.UnchangedRows.Count, result.SkippedRows.Count);
+            "Smart Sync compared {New} new, {Changed} changed, {Deleted} deleted, {NotMatched} not matched, {Unchanged} unchanged and {Skipped} skipped rows",
+            result.NewRows.Count, result.ChangedRows.Count, result.DeletedReefIds.Count, result.NotMatchedReefIds.Count, result.UnchangedRows.Count, result.SkippedRows.Count);
 
         return result;
     }
@@ -175,7 +180,7 @@ public class DeltaSyncService(DatabaseConfig config, DeltaSyncIdentityService id
     /// <summary>
     /// Clean up old hash state based on retention policy
     /// </summary>
-    public async Task CleanupOldStateAsync(int profileId, int retentionDays, string? scope = null)
+    public async Task CleanupOldStateAsync(int profileId, int retentionDays, string? scope = null, bool deletedOnly = true)
     {
         using var db = new SqliteConnection(_connectionString);
 
@@ -185,8 +190,8 @@ public class DeltaSyncService(DatabaseConfig config, DeltaSyncIdentityService id
             @"DELETE FROM DeltaSyncState 
               WHERE ProfileId IS @ProfileId AND Scope IS @Scope 
               AND LastSeenAt < @CutoffDate
-              AND IsDeleted = 1",
-            new { ProfileId = Owner(profileId, scope), Scope = scope, CutoffDate = cutoffDate.ToString("yyyy-MM-dd HH:mm:ss") });
+              AND (IsDeleted = 1 OR NOT @DeletedOnly)",
+            new { DeletedOnly = deletedOnly, ProfileId = Owner(profileId, scope), Scope = scope, CutoffDate = cutoffDate.ToString("yyyy-MM-dd HH:mm:ss") });
 
         if (deleted > 0)
         {

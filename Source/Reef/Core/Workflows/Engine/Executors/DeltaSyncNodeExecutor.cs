@@ -8,6 +8,9 @@ namespace Reef.Core.Workflows.Engine.Executors;
 
 public class DeltaSyncNodeExecutor(DeltaSyncService deltas) : INodeExecutor
 {
+    public const string NotMatched = "not matched";
+    public const string Deleted = "deleted";
+
     public IReadOnlyCollection<string> Types { get; } = ["deltasync"];
 
     public static string Scope(int workflowId, string nodeId) => $"workflow:{workflowId}:{nodeId}";
@@ -52,7 +55,7 @@ public class DeltaSyncNodeExecutor(DeltaSyncService deltas) : INodeExecutor
         if (settings.IncludeDeleted)
         {
             var deleted = Group(result.DeletedReefIds.Select(id => DeltaSyncIdentityService.DeletedRow(id, columns)));
-            groups["deleted"] = deleted;
+            groups[Deleted] = deleted;
             passed.AddRange(deleted.Items.Zip(result.DeletedReefIds).Select(p =>
             {
                 var row = new Dictionary<string, object?>(p.First) { ["_ReefDeleted"] = true, ["_ReefDeletedAt"] = DateTime.UtcNow };
@@ -60,6 +63,8 @@ public class DeltaSyncNodeExecutor(DeltaSyncService deltas) : INodeExecutor
                 return row;
             }));
         }
+        if (result.NotMatchedReefIds.Count > 0)
+            groups[NotMatched] = Group(result.NotMatchedReefIds.Select(id => DeltaSyncIdentityService.DeletedRow(id, columns)));
         var outputColumns = input.Columns.ToList();
         if (settings.MatchEntireRow)
             outputColumns.Add(new(DeltaSyncIdentityService.RowHashColumn, "string"));
@@ -94,7 +99,8 @@ public class DeltaSyncNodeExecutor(DeltaSyncService deltas) : INodeExecutor
                 result.DeletedReefIds.RemoveAll(failed.Contains);
                 await deltas.CommitDeltaSyncAsync(0, context.ExecutionId, result, scope);
                 if (retention is > 0)
-                    await deltas.CleanupOldStateAsync(0, retention.Value, scope);
+                    // Passing deletes needs the old rows until the source returns
+                    await deltas.CleanupOldStateAsync(0, retention.Value, scope, settings.IncludeDeleted);
             }
         };
 

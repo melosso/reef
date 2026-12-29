@@ -162,7 +162,7 @@ public class SmartSyncStressTests(ReefApiFactory factory)
         await ExecuteAsync($"CREATE TRIGGER {trigger} BEFORE UPDATE OF IsDeleted ON DeltaSyncState WHEN NEW.IsDeleted = 1 AND NEW.Scope = '{_scope}' BEGIN SELECT RAISE(ABORT, 'disk full'); END", ReefDatabase);
         try
         {
-            await FluentActions.Awaiting(() => SyncAsync([Row(1, "changed"), Row(4, "new")])).Should().ThrowAsync<SqliteException>();
+            await FluentActions.Awaiting(() => SyncAsync([Row(1, "changed"), Row(4, "new")], new() { Enabled = true, ReefIdColumn = "id", IncludeDeleted = true })).Should().ThrowAsync<SqliteException>();
         }
         finally
         {
@@ -172,9 +172,12 @@ public class SmartSyncStressTests(ReefApiFactory factory)
         (await Service.GetPreviousHashStateAsync(0, _scope)).Should().BeEquivalentTo(before);
     }
 
-    [Fact(DisplayName = "Smart Sync tracks 150 rounds of random changes")]
-    public async Task RandomRounds()
+    [Theory(DisplayName = "Smart Sync tracks 150 rounds of random changes")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RandomRounds(bool passDeleted)
     {
+        var settings = new DeltaSyncConfig { Enabled = true, ReefIdColumn = "id", IncludeDeleted = passDeleted };
         var random = new Random(20261229);
         var model = new Dictionary<string, string>();
         var source = new Dictionary<string, string>();
@@ -189,12 +192,16 @@ public class SmartSyncStressTests(ReefApiFactory factory)
             }
             if (round % 37 == 36) source.Clear();
 
-            var result = await SyncAsync(source.OrderBy(_ => random.Next()).Select(r => Row(r.Key, r.Value)));
+            var result = await SyncAsync(source.OrderBy(_ => random.Next()).Select(r => Row(r.Key, r.Value)), settings);
+            var missing = model.Keys.Except(source.Keys).ToList();
+            var deletes = passDeleted && source.Count > 0;
 
             result.NewRows.Select(r => (string)r["id"]).Should().BeEquivalentTo(source.Keys.Except(model.Keys), $"round {round}");
             result.ChangedRows.Select(r => (string)r["id"]).Should().BeEquivalentTo(source.Where(r => model.TryGetValue(r.Key, out var old) && old != r.Value).Select(r => r.Key), $"round {round}");
-            result.DeletedReefIds.Should().BeEquivalentTo(model.Keys.Except(source.Keys), $"round {round}");
-            model = new(source);
+            result.DeletedReefIds.Should().BeEquivalentTo(deletes ? missing : [], $"round {round}");
+            result.NotMatchedReefIds.Should().BeEquivalentTo(deletes ? [] : missing, $"round {round}");
+            if (deletes) model.Clear();
+            foreach (var (key, value) in source) model[key] = value;
         }
     }
 
@@ -204,10 +211,11 @@ public class SmartSyncStressTests(ReefApiFactory factory)
         const int total = 100_000;
         List<Dictionary<string, object>> rows = [.. Enumerable.Range(0, total).Select(i => Row(i, $"value {i}"))];
         var times = new List<string>();
+        var settings = new DeltaSyncConfig { Enabled = true, ReefIdColumn = "id", IncludeDeleted = true };
         async Task<DeltaSyncResult> Timed(string name, IEnumerable<Dictionary<string, object>> input)
         {
             var watch = Stopwatch.StartNew();
-            var result = await SyncAsync(input);
+            var result = await SyncAsync(input, settings);
             times.Add($"{name} {watch.Elapsed.TotalSeconds:F1} s");
             watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(60), string.Join(", ", times));
             return result;

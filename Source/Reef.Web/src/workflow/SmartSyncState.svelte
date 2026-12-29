@@ -44,7 +44,7 @@
     checking = true;
     try {
       const found = await api.post<SyncPreview>(`${url}/preview`, {});
-      const counts = `${formatNumber(found.new)} new, ${formatNumber(found.changed)} changed, ${formatNumber(found.unchanged)} unchanged`;
+      const counts = `${formatNumber(found.new)} new, ${formatNumber(found.changed)} changed, ${formatNumber(found.unchanged)} unchanged, ${found.deleted ? `${formatNumber(found.deleted)} deleted` : `${formatNumber(found.notMatched)} not matched`}`;
       notify.info(counts, { key: 'sync-preview' });
     } catch (e) {
       notify.fail(e, 'sync-preview');

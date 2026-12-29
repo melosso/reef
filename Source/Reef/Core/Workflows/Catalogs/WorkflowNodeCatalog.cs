@@ -188,13 +188,13 @@ public static class WorkflowNodeCatalog
                     Options = [new("Strict", "Fail the run"), new("GenerateHash", "Generate an id"), new("Skip", "Skip the row")] },
                 new() { Key = "DecimalPlaces", Advanced = true, Label = "Decimal places compared", Kind = NodeFieldKinds.Number, Default = 6 },
                 new() { Key = "TrackDeletes", Advanced = true, Label = "Pass deleted rows", Kind = NodeFieldKinds.Bool,
-                    Tooltip = "Adds a row with _ReefDeleted for every id missing since the last run" },
+                    Tooltip = "Adds a row with _ReefDeleted for every id that left the source. An empty source deletes nothing" },
                 new() { Key = "RetentionDays", Advanced = true, Label = "Keep history for days", Kind = NodeFieldKinds.Number },
                 new() { Key = "ExcludeIdColumn", ShowWhen = new("MatchMode", ["", "Key"]), Advanced = true, Label = "Leave key columns out", Kind = NodeFieldKinds.Bool },
                 new() { Key = "IdNormalization", ShowWhen = new("MatchMode", ["", "Key"]), Advanced = true, Label = "Compare ids", Kind = NodeFieldKinds.Select, Default = "Trim",
                     Options = [new("Trim", "Ignore leading and trailing spaces"), new("Trim,Lowercase", "Ignore spaces and case"), new("RemoveWhitespace", "Ignore all spaces")] },
                 new() { Key = "RemoveNonPrintable", Advanced = true, Label = "Ignore hidden characters", Kind = NodeFieldKinds.Bool }
-            ]),
+            ]) with { RunsWhenEmpty = true },
             Node("split", "Split", "split", WorkflowNodeGroups.Transform, "Groups rows by a column so the next steps write one file per value",
             [
                 new() { Key = "Column", Label = "Split by column", Required = true, Format = NodeFieldFormats.Column, Tooltip = "Rows with the same value in this column go into one file, so each customer or region gets its own" },

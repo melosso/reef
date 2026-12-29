@@ -93,7 +93,7 @@ public class SmartSyncResetApiTests(ReefApiFactory factory)
         {
             var response = await client.PostAsync($"/api/workflows/{id}/nodes/first/sync-state/preview", null, _ct);
             var preview = (await response.Content.ReadFromJsonAsync<JsonObject>(_ct))!;
-            preview.ToJsonString().Should().Be("""{"new":1,"changed":0,"unchanged":2}""");
+            preview.ToJsonString().Should().Be("""{"new":1,"changed":0,"unchanged":2,"notMatched":0,"deleted":0}""");
         }
     }
 
