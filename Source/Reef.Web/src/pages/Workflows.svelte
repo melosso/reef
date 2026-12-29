@@ -190,7 +190,7 @@
                   <input type="checkbox" aria-label="Select {w.name}" checked={selected.includes(w.id!)} onchange={() => toggle(w.id!)} />
                 </label>
               </td>
-              <td class="strong">{w.name}</td>
+              <td class="strong"><a class="run" href="/workflows/{w.id}">{w.name}</a></td>
               <td class="nowrap">{triggers(w)}</td>
               <td>
                 {#if runs.started.includes(w.id!) && lastStatus(w) !== 'Running'}
