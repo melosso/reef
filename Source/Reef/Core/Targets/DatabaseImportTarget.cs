@@ -1,3 +1,4 @@
+using Reef.Core.Database;
 using Reef.Core.Database.Records;
 using System.Data;
 using System.Data.Common;
@@ -749,13 +750,10 @@ ON CONFLICT ({keyList}) {conflictAction}";
 
     private static string ClassifyException(Exception ex) => ex switch
     {
-        SqlException se when se.Number is 2601 or 2627 => "Constraint",
-        MySqlException me when me.Number == 1062 => "Constraint",
-        PostgresException pe when pe.SqlState == "23505" => "Constraint",
-        SqliteException sqe when sqe.SqliteErrorCode is 19 or 1555 => "Constraint",
-        SqlException se when se.Number == -2 => "Timeout",
-        MySqlException me when me.IsTransient => "Timeout",
-        SqliteException sqe when sqe.SqliteErrorCode == 5 => "Timeout", // SQLITE_BUSY
+        SqlException { Number: 515 or 547 or 2601 or 2627 } => "Constraint",
+        SqliteException { SqliteErrorCode: 19 } => "Constraint",
+        DbException { SqlState: ['2', '3', ..] } => "Constraint",
+        _ when DatabaseErrors.IsTransient(ex) => "Timeout",
         _ when ex.Message.Contains("timeout", StringComparison.OrdinalIgnoreCase) => "Timeout",
         _ when ex.Message.Contains("type", StringComparison.OrdinalIgnoreCase) => "Type",
         _ => "Unknown"

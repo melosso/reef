@@ -41,11 +41,11 @@ public class CommandNodeExecutor(ConnectionService connections, QueryExecutor qu
             return NodeResult.Main(NodeConfig.Flag(settings, "ReturnRows") ? Rows(output) : input);
         }
 
-        var affected = await RunCommandAsync(context, config, processing);
+        var affected = await RunCommandAsync(context, config, processing, ct);
         return NodeResult.Main(input, affected >= 0 ? new("affected", affected) : null);
     }
 
-    private async Task<int> RunCommandAsync(NodeContext context, ProcessingConfig config, ProcessingContext processing)
+    private async Task<int> RunCommandAsync(NodeContext context, ProcessingConfig config, ProcessingContext processing, CancellationToken ct)
     {
         var connection = await connections.GetByIdAsync(NodeConfig.Id(context.Config, "ConnectionId"))
             ?? throw new NodeExecutionException("Connection not found");
@@ -54,7 +54,7 @@ public class CommandNodeExecutor(ConnectionService connections, QueryExecutor qu
         var (command, parameters) = ProcessingCommandBuilder.Build(connection.Type, config, processing);
         foreach (var (name, value) in bound)
             parameters[name] = value;
-        var (success, affected, error, _) = await queries.ExecuteCommandAsync(connection, command, parameters, config.Timeout);
+        var (success, affected, error, _) = await queries.ExecuteCommandAsync(connection, command, parameters, config.Timeout, ct);
         return success ? affected : throw new NodeExecutionException(error ?? "Command failed");
     }
 

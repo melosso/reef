@@ -68,6 +68,8 @@ public static partial class ProcessingCommandBuilder
 
         return connectionType.ToLowerInvariant() switch
         {
+            // Written with its own arguments
+            "mysql" or "postgresql" when procedureName.Contains('(') => $"CALL {procedureName}",
             "mysql" or "postgresql" => $"CALL {procedureName}({parameterList.Trim()})",
             _ => $"EXEC {procedureName}{parameterList}"
         };
