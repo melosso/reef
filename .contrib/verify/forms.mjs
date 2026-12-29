@@ -210,7 +210,7 @@ for (const [kind, f] of Object.entries(FORMS)) {
     await saveButton(p).click();
     await p.waitForURL('**/login?next=*', { timeout: 5000 }).catch(() => {});
     ok('Goes to login and comes back here', new URL(p.url()).searchParams.get('next') === `${f.path}/new`, p.url());
-  }, (t) => /\b401\b/.test(t));
+  }, (t) => /\b401\b|Sign in again/.test(t));
 }
 
 await pool(jobs, 8);

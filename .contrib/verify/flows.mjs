@@ -2,6 +2,7 @@
 // Uses every control outside the record forms: sign-in, shell, runs, inbox, admin, account and the workflow editor
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { check, chromium, pool, results, server, settle, signIn, watch } from './browser.mjs';
 
 const started = Date.now();
@@ -577,6 +578,103 @@ flow('editor: Smart Sync state', '/workflows', async (p, ok) => {
   await p.goto('/workflows');
   for (const id of made) await api('DELETE', `/api/workflows/${id}`);
 }, { allow: (t) => /\b400\b/.test(t) });
+flow('editor: stop a run', '/workflows', async (p, ok) => {
+  const query = (await api('GET', `/api/workflows/${ids.good}`)).data.nodes.find((n) => n.type === 'query');
+  const link = (from, to) => ({ from, fromPort: 'main', to, toPort: 'main' });
+  const { id } = (await api('POST', '/api/workflows', { name: 'Slow run', active: false, nodes: [{ id: 'go', type: 'manual', x: 0, y: 0, config: {} }, { ...query, id: 'read', x: 280, y: 0 }, { id: 'wait', type: 'wait', x: 560, y: 0, config: { Amount: 60, Unit: 'Seconds' } }], edges: [link('go', 'read'), link('read', 'wait')] })).data;
+  await p.goto(`/workflows/${id}`);
+  await settle(p);
+  ok('Stop is hidden without a run', (await button(p, 'Stop run').count()) === 0);
+  await button(p, 'Run workflow').first().click();
+  await button(p, 'Stop run').click();
+  ok('Asks before it stops', /not undone/.test(await p.locator('dialog[open]').innerText()));
+  await p.screenshot({ path: join(process.env.WORK_DIR, 'stop-run.png') });
+  await confirmDialog(p);
+  ok('The run ends as stopped', await toast(p, /Stopped/), await toasts(p));
+  ok('Run is offered again', await p.locator('.tb.run:enabled').waitFor().then(() => true, () => false));
+  const second = api('POST', `/api/workflows/${id}/run`);
+  let run;
+  for (let i = 0; i < 50 && run?.status !== 'Running'; i++) {
+    await p.waitForTimeout(100);
+    run = (await api('GET', `/api/workflows/${id}/executions`)).data[0];
+  }
+  await p.goto(`/executions/${run.id}`);
+  await button(p, 'Stop').click();
+  await confirmDialog(p);
+  await button(p, 'Run again').waitFor();
+  ok('The run page shows the stopped run', /Stopped/.test(await text(p)), await text(p));
+  await second;
+  await p.goto('/workflows');
+  await api('DELETE', `/api/workflows/${id}`);
+});
+flow('executions: run again keeps the request', '/workflows', async (p, ok) => {
+  const { id } = (await api('POST', '/api/workflows', { name: 'Kept request', active: true, nodes: [{ id: 'hook', type: 'webhook', x: 0, y: 0, config: { KeepRequest: true } }], edges: [] })).data;
+  const { url } = (await api('POST', `/api/workflows/${id}/webhooks/hook/token`)).data;
+  await fetch(new URL(url, base), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"total":7}' });
+  const saved = (await api('GET', `/api/workflows/${id}/executions`)).data[0];
+  await p.goto(`/executions/${saved.id}`);
+  const [request] = await Promise.all([p.waitForRequest((r) => r.method() === 'POST' && /workflow/.test(r.url())), button(p, 'Run again').click()]);
+  ok('Repeats this run', request.url().endsWith(`/api/workflow-executions/${saved.id}/retry`), request.url());
+  await p.waitForURL((u) => !u.pathname.endsWith(saved.id));
+  ok('Opens the new run', /\/executions\//.test(p.url()), p.url());
+  ok('The new run has the request', await p.getByText(/total/).first().waitFor().then(() => true, () => false), await text(p));
+  await p.goto('/workflows');
+  await api('DELETE', `/api/workflows/${id}`);
+});
+flow('editor: save while offline', `/workflows/${ids.schedule}`, async (p, ok, context) => {
+  await button(p, 'Add note').click();
+  await context.setOffline(true);
+  await p.keyboard.press('Control+s');
+  ok('Says that nothing is saved', await toast(p, /Not saved/), await toasts(p));
+  await context.setOffline(false);
+}, { allow: (t) => /ERR_INTERNET_DISCONNECTED|Failed to fetch|Not saved/.test(t) });
+flow('workflows: open by keyboard', '/workflows', async (p, ok) => {
+  await p.getByRole('link', { name: 'Good orders', exact: true }).focus();
+  await p.keyboard.press('Enter');
+  ok('Enter opens the workflow', await p.waitForURL(`**/workflows/${ids.good}`).then(() => true, () => false), p.url());
+});
+flow('admin: OIDC settings that do not load', '/workflows', async (p, ok) => {
+  await p.route('**/api/admin/oidc-settings', (r) => r.fulfill({ status: 500, json: { message: 'Verify failure' } }));
+  await p.goto('/admin/oidc');
+  ok('Offers to try again', await button(p, 'Try again').waitFor().then(() => true, () => false), await main(p).innerText());
+  ok('Shows no form to save', (await p.locator('#o-auth').count()) === 0);
+  await p.unroute('**/api/admin/oidc-settings');
+  await button(p, 'Try again').click();
+  ok('The form loads after that', await p.locator('#o-auth').waitFor().then(() => true, () => false));
+}, { allow: (t) => /\b500\b|Verify failure/.test(t) });
+flow('sign-in: backup code', '/login?mfa=session&method=totp', async (p, ok) => {
+  await button(p, 'Use a backup code').click();
+  await p.getByLabel('Backup code').fill('A1B2-C3D4');
+  const [request] = await Promise.all([p.waitForRequest('**/api/auth/mfa'), button(p, 'Verify').click()]);
+  ok('Sends the whole code', request.postDataJSON().code === 'A1B2-C3D4', request.postData());
+  await p.screenshot({ path: join(process.env.WORK_DIR, 'backup-code.png') });
+  await button(p, 'Use authenticator app').click();
+  ok('Goes back to six digits', (await p.getByLabel(/^Digit/).count()) === 6);
+}, { state: null, allow: (t) => /\b(400|401)\b|session|expired/i.test(t) });
+flow('sign-in: required password change', '/login', async (p, ok) => {
+  await api('POST', '/api/admin/users', { username: 'change@reef.local', password: 'First-Pass-123', role: 'User' });
+  const db = new DatabaseSync(join(process.env.WORK_DIR, 'ui', 'data', 'Reef.db'));
+  db.prepare("UPDATE Users SET PasswordChangeRequired = 1 WHERE Username = 'change@reef.local'").run();
+  db.close();
+  await login(p, 'change@reef.local', 'First-Pass-123');
+  const dialog = p.locator('dialog[open]', { hasText: 'Change your password' });
+  ok('Asks for a new password', await dialog.waitFor().then(() => true, () => false), await text(p));
+  await p.keyboard.press('Escape');
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(300);
+  ok('Escape does not close it', await dialog.isVisible());
+  ok('No other errors are shown', (await toasts(p)) === '', await toasts(p));
+  await p.screenshot({ path: join(process.env.WORK_DIR, 'password-required.png') });
+  await dialog.getByRole('link', { name: 'Sign out' }).click();
+  ok('Sign out works', await p.waitForURL('**/login').then(() => true, () => false), p.url());
+  await login(p, 'change@reef.local', 'First-Pass-123');
+  await p.fill('#pw-current', 'First-Pass-123');
+  await p.fill('#pw-new', 'Second-Pass-123');
+  await button(p, 'Change password').click();
+  await p.waitForURL('**/login');
+  await login(p, 'change@reef.local', 'Second-Pass-123');
+  ok('Reef opens with the new password', await p.getByRole('link', { name: 'Good orders', exact: true }).waitFor().then(() => true, () => false), await text(p));
+}, { state: null, allow: (t) => /\b(401|403)\b/.test(t) });
 flow('editor: rows that are not matched and source rows', '/workflows', async (p, ok) => {
   const query = (await api('GET', `/api/workflows/${ids.good}`)).data.nodes.find((n) => n.type === 'query');
   const set = (id, x, value) => ({ id, type: 'set', x, y: 0, config: { Fields: [{ name: 'found', value }], KeepOtherColumns: false } });

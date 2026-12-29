@@ -33,7 +33,18 @@ export function watch(page, allow = () => false) {
   void page.route('https://api.github.com/**', (r) => r.fulfill({ json: { tag_name: 'v0.0.1', html_url: 'https://example.com' } }));
   const issues = [];
   const add = (text) => !allow(text) && issues.push(text);
-  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && add(`console ${m.type()}: ${m.text()} ${m.location().url}`));
+  page.on('console', async (m) => {
+    if (!['error', 'warning'].includes(m.type())) return;
+    const line = `console ${m.type()}: ${m.text()} ${m.location().url}`;
+    if (!add(line)) return;
+    // Reef also logs the messages it shows
+    const shown = page.locator('[data-sonner-toast]').filter({ hasText: /./ });
+    for (let i = 0; i < 10; i++) {
+      const titles = await shown.locator('[data-title]').allInnerTexts().catch(() => []);
+      if (titles.some((t) => m.text().startsWith(t))) return issues.splice(issues.indexOf(line), 1);
+      await page.waitForTimeout(50).catch(() => {});
+    }
+  });
   page.on('pageerror', (e) => add(`pageerror: ${e.message}`));
   page.on('requestfailed', (r) => r.failure()?.errorText !== 'net::ERR_ABORTED' && add(`request: ${r.method()} ${r.url()} ${r.failure()?.errorText}`));
   page.on('response', (r) => r.status() >= 400 && add(`response: ${r.status()} ${r.request().method()} ${r.url()}`));
