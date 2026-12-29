@@ -94,6 +94,10 @@ public class DeltaSyncNodeExecutor(DeltaSyncService deltas) : INodeExecutor
                     else if (Id(failure.Row) is { } id)
                         failed.Add(id);
                 }
+                // Rows that failed before this step can have another ID here
+                var failedRows = context.RunFailures.Select(f => f.Row).ToHashSet<object>(ReferenceEqualityComparer.Instance);
+                if (failedRows.Count > 0)
+                    failed.UnionWith(ids.Where(p => context.Origins.Trace((Dictionary<string, object?>)p.Key).Any(failedRows.Contains)).Select(p => p.Value));
                 foreach (var id in failed)
                     result.NewHashState.Remove(id);
                 result.DeletedReefIds.RemoveAll(failed.Contains);

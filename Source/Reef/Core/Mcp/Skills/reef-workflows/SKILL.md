@@ -79,6 +79,7 @@ Text settings accept `{{ }}`:
 
 - `{{ json.customer }}` is a column of the current row.
 - `{{ node.orders.first.id }}`, `.last` and `.items` read the output of an earlier step.
+- `{{ node.orders.item.id }}` reads the row of `orders` that the current row came from. The step fails when a step in between made new rows, such as `query`, or when the row comes from several rows.
 - `{{ now }}`, `{{ workflow.name }}`, `{{ workflow.execution_id }}` and `{{ item_index }}` are available everywhere.
 
 A step runs once for all rows, and `json` is then the first row. Set `RunPerRow` to `true` on `query`, `fetch`, `command` or `email` to run it for every row.

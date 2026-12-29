@@ -41,7 +41,7 @@ public class NodeInvoker(IEnumerable<INodeExecutor> executors, WorkflowSecrets s
             // An API that is down would otherwise hold the run for every row's retries
             if (streak >= FailuresInARow)
             {
-                results.Add(Failure(ports, row, $"Skipped, {FailuresInARow} rows in a row failed, last: {results[^1].Error}", policy, true));
+                results.Add(Failure(ports, row, $"Skipped, {FailuresInARow} rows in a row failed, last: {results[^1].Error}", policy, true, context.Origins));
                 continue;
             }
             var inputs = new Dictionary<string, WorkflowItems>(context.Inputs) { [WorkflowPorts.Main] = row };
@@ -76,13 +76,13 @@ public class NodeInvoker(IEnumerable<INodeExecutor> executors, WorkflowSecrets s
             return policy switch
             {
                 StepErrors.Stop => throw new NodeExecutionException(result.Warning ?? "Rows failed"),
-                StepErrors.ErrorOutput => SplitFailed(result),
+                StepErrors.ErrorOutput => SplitFailed(result, context.Origins),
                 _ => result
             };
         }
         catch (Exception ex) when (policy is StepErrors.Continue or StepErrors.ErrorOutput && !(ex is OperationCanceledException && ct.IsCancellationRequested))
         {
-            return Failure(definition.OutputPorts(context.Config), WorkflowItems.Combine(context.Inputs.Values), StepErrors.Message(ex), policy, perRow);
+            return Failure(definition.OutputPorts(context.Config), WorkflowItems.Combine(context.Inputs.Values), StepErrors.Message(ex), policy, perRow, context.Origins);
         }
     }
 
@@ -104,10 +104,10 @@ public class NodeInvoker(IEnumerable<INodeExecutor> executors, WorkflowSecrets s
         }
     }
 
-    private static NodeResult Failure(string[] ports, WorkflowItems input, string error, string policy, bool perRow)
+    private static NodeResult Failure(string[] ports, WorkflowItems input, string error, string policy, bool perRow, RowOrigins origins)
     {
         var failures = (input.Items.Count == 0 ? [new()] : input.Items).Select(r => new FailedRow(r, error)).ToList();
-        var rows = WorkflowItems.FromRows(failures.Select(f => f.WithError()));
+        var rows = WorkflowItems.FromRows(failures.Select(f => origins.Link(f.WithError(), f.Row)));
         return new NodeResult
         {
             Outputs = policy == StepErrors.ErrorOutput
@@ -122,7 +122,7 @@ public class NodeInvoker(IEnumerable<INodeExecutor> executors, WorkflowSecrets s
     }
 
     // Rows that failed inside a step that otherwise worked move to the error output
-    private static NodeResult SplitFailed(NodeResult result)
+    private static NodeResult SplitFailed(NodeResult result, RowOrigins origins)
     {
         if (result.FailedRows.Count == 0)
             return result;
@@ -133,7 +133,7 @@ public class NodeInvoker(IEnumerable<INodeExecutor> executors, WorkflowSecrets s
             Outputs = new()
             {
                 [WorkflowPorts.Main] = main.WithRows(main.Items.Where(r => !failed.Contains(r))),
-                [WorkflowPorts.Error] = WorkflowItems.FromRows(result.FailedRows.Select(f => f.WithError()))
+                [WorkflowPorts.Error] = WorkflowItems.FromRows(result.FailedRows.Select(f => origins.Link(f.WithError(), f.Row)))
             }
         };
     }

@@ -87,7 +87,7 @@ public static partial class WorkflowExpressions
         foreach (var (id, outputs) in scope.Nodes)
         {
             var items = (outputs.GetValueOrDefault(WorkflowPorts.Main) ?? outputs.Values.FirstOrDefault(o => o.Items.Count > 0) ?? new WorkflowItems()).Items;
-            nodes[id] = new ScriptObject { ["first"] = items.FirstOrDefault(), ["last"] = items.LastOrDefault(), ["items"] = items };
+            nodes[id] = new StepOutput(span => Origin(id, scope, span)) { ["first"] = items.FirstOrDefault(), ["last"] = items.LastOrDefault(), ["items"] = items };
         }
         var globals = new ScriptObject
         {
@@ -102,6 +102,24 @@ public static partial class WorkflowExpressions
         context.PushGlobal(globals);
         return context;
     }
+
+    // A step that made new rows, or a merge of several, leaves no single row to read
+    private static Dictionary<string, object?> Origin(string stepId, ExpressionScope scope, SourceSpan span)
+    {
+        var name = scope.Workflow.Nodes.FirstOrDefault(n => n.Id == stepId)?.Name is { Length: > 0 } title ? title : stepId;
+        var rows = scope.Item is { } row ? scope.Origins?.From(stepId, row) ?? [] : [];
+        return rows.Count switch
+        {
+            1 => rows[0],
+            0 => throw new ScriptRuntimeException(span, $"this row does not come from a row of {name}. Use node.{stepId}.first or node.{stepId}.items"),
+            _ => throw new ScriptRuntimeException(span, $"this row comes from {rows.Count} rows of {name}. Use node.{stepId}.items")
+        };
+    }
+
+    public static bool ReadsItem(WorkflowDocument workflow) => workflow.Nodes.Any(n => n.Config is { } config && Item().IsMatch(config.ToJsonString()));
+
+    [GeneratedRegex(@"item(?!s|_)")]
+    private static partial Regex Item();
 
     [GeneratedRegex(@"\{\{(.+?)\}\}", RegexOptions.Singleline)]
     private static partial Regex Block();

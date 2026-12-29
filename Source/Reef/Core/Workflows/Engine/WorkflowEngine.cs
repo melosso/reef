@@ -45,7 +45,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         else
             run.Id = await runs.StartAsync(run, ct);
 
-        var state = new WorkflowRunState { Workflow = workflow, Run = run, Graph = new WorkflowGraph(workflow, trigger.Id), TriggerNodeId = trigger.Id };
+        var state = new WorkflowRunState { Workflow = workflow, Run = run, Graph = new WorkflowGraph(workflow, trigger.Id), TriggerNodeId = trigger.Id, Origins = new RowOrigins(WorkflowExpressions.ReadsItem(workflow)) };
         state.Pending.AddFirst(new PendingNode(trigger, new() { [WorkflowPorts.Main] = triggerItems ?? new WorkflowItems() }));
         return (run, token => ContinueAsync(state, token));
     }
@@ -60,6 +60,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         {
             var saved = checkpoints.Read(hold.Payload);
             WorkflowCheckpointCodec.WriteFiles(saved, WorkFolder(run.Id));
+            var (origins, failures) = WorkflowCheckpointCodec.Rows(saved);
             var graph = new WorkflowGraph(saved.Workflow, saved.TriggerNodeId);
             PendingNode Node(CheckpointStep step) => new(graph.Nodes[step.NodeId], step.Inputs);
             state = new WorkflowRunState
@@ -72,10 +73,13 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 Waiting = [.. saved.Waiting.Select(Node)],
                 Latest = saved.Latest,
                 States = saved.States,
-                Passes = saved.Passes
+                Passes = saved.Passes,
+                Origins = origins,
+                Failures = failures
             };
             var outputs = new Dictionary<string, WorkflowItems> { [approved ? WorkflowNodeCatalog.Approved : WorkflowNodeCatalog.Rejected] = saved.Paused.Inputs.Values.First() };
             state.Latest[hold.NodeId] = outputs;
+            origins.Record(hold.NodeId, outputs);
             if (run.Nodes.LastOrDefault(n => n.NodeId == hold.NodeId && n.Status == WorkflowRunStatus.Waiting) is { } record)
             {
                 record.Status = WorkflowRunStatus.Success;
@@ -110,9 +114,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         ExecutionLogContext.Event(resumed ? "Workflow.Resumed" : "Workflow.Started")
             .Information("Workflow {Action} from {Trigger}", resumed ? "resumed" : "started", run.TriggerNodeId);
         var commits = new List<(string NodeId, int Pass, Func<Task> Commit)>();
-        // Failures before an approval pause are not in the checkpoint yet so Smart Sync after a hold misses them
-        var failures = new List<FailedRow>();
-        var origins = new RowOrigins();
+        var (failures, origins) = (state.Failures, state.Origins);
         string? failedNode = null;
         var undos = new List<Func<Task>>();
         PendingNode? paused = null;
@@ -144,6 +146,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                     await SkipAsync(run, record);
                     var empty = inputs.Values.First();
                     latest[node.Id] = (WorkflowNodeCatalog.Catalog.Find(node.Type)?.OutputPorts(node.Config ?? new JsonObject()) ?? WorkflowPorts.Single).Where(p => p != WorkflowPorts.Error).ToDictionary(p => p, _ => empty);
+                    origins.Record(node.Id, latest[node.Id]);
                     Push(pending, Deliver(graph, node.Id, latest[node.Id], waiting));
                     continue;
                 }
@@ -156,6 +159,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                     await SkipAsync(run, record);
                     var port = WorkflowNodeCatalog.Catalog.Find(node.Type)?.OutputPorts(node.Config ?? new JsonObject()).FirstOrDefault() ?? WorkflowPorts.Main;
                     latest[node.Id] = new() { [port] = through };
+                    origins.Record(node.Id, latest[node.Id]);
                     Push(pending, Deliver(graph, node.Id, latest[node.Id], waiting));
                     continue;
                 }
@@ -168,7 +172,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                     Inputs = inputs,
                     WorkFolder = workFolder,
                     Config = node.Config ?? new JsonObject(),
-                    Scope = new ExpressionScope(workflow, run.Id, latest, pass),
+                    Scope = new ExpressionScope(workflow, run.Id, latest, pass, Origins: origins),
                     State = states.TryGetValue(node.Id, out var kept) ? kept : states[node.Id] = new(),
                     RunFailures = failures,
                     Origins = origins
@@ -228,6 +232,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 if (run.Status == WorkflowRunStatus.Failed || paused is not null)
                     break;
                 latest[node.Id] = outputs;
+                origins.Record(node.Id, outputs);
                 Push(pending, Deliver(graph, node.Id, outputs, waiting));
             }
             if (paused is not null)

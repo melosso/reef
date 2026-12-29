@@ -451,7 +451,7 @@
         aria-controls="inspector-panel"
         {@attach tooltip(
           () =>
-            'Text fields accept {{ }} expressions: json.Column for the current row, node.stepid.first for an earlier step, run_index for the pass',
+            'Text fields accept {{ }} expressions: json.Column for the current row, node.stepid.item for the row it came from, node.stepid.first for the first row of a step, run_index for the pass',
         )}
         onclick={() => (tab = 'settings')}
       >

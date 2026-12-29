@@ -1,3 +1,5 @@
+using Reef.Core.Workflows.Engine;
+
 namespace Reef.Core.Workflows.Models;
 
 public record ExpressionScope(
@@ -6,4 +8,5 @@ public record ExpressionScope(
     IReadOnlyDictionary<string, Dictionary<string, WorkflowItems>> Nodes,
     int RunIndex,
     Dictionary<string, object?>? Item = null,
-    int ItemIndex = 0);
+    int ItemIndex = 0,
+    RowOrigins? Origins = null);

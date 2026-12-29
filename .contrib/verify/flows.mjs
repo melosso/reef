@@ -567,6 +567,37 @@ flow('editor: Smart Sync state', '/workflows', async (p, ok) => {
   await p.goto('/workflows');
   for (const id of made) await api('DELETE', `/api/workflows/${id}`);
 }, { allow: (t) => /\b400\b/.test(t) });
+flow('editor: rows that are not matched and source rows', '/workflows', async (p, ok) => {
+  const query = (await api('GET', `/api/workflows/${ids.good}`)).data.nodes.find((n) => n.type === 'query');
+  const set = (id, x, value) => ({ id, type: 'set', x, y: 0, config: { Fields: [{ name: 'found', value }], KeepOtherColumns: false } });
+  const link = (from, to) => ({ from, fromPort: 'main', to, toPort: 'main' });
+  const doc = { name: 'Not matched', active: false, nodes: [{ id: 'go', type: 'manual', x: 0, y: 0, config: {} }, { ...query, id: 'read', x: 280, y: 0 }, { id: 'sync', type: 'deltasync', x: 560, y: 0, config: { MatchMode: 'Key', IdColumn: 'id', TrackDeletes: true } }, set('short', 840, '1'), set('found', 1120, '{{ node.read.item.email }}')], edges: [link('go', 'read'), link('read', 'sync'), link('sync', 'short'), link('short', 'found')] };
+  const { id } = (await api('POST', '/api/workflows', doc)).data;
+  const select = async (step) => {
+    await p.goto(`/workflows/${id}`);
+    await settle(p);
+    await p.locator(`.svelte-flow__node[data-id=${step}]`).click();
+    await p.getByRole('tab', { name: 'Last run' }).click();
+    await p.waitForTimeout(400);
+    return main(p).innerText();
+  };
+  await api('POST', `/api/workflows/${id}/run`);
+  const found = await select('found');
+  ok('A later step shows the source value', found.includes('a@example.com') && found.includes('b@example.com'), found);
+  const saved = (await api('GET', `/api/workflows/${id}`)).data;
+  saved.nodes[1].config.Query = `SELECT * FROM (${query.config.Query}) WHERE id > 9`;
+  await api('PUT', `/api/workflows/${id}`, saved);
+  await api('POST', `/api/workflows/${id}/run`);
+  const synced = await select('sync');
+  ok('The step shows its rows as not matched', /not matched\s*2/.test(synced), synced);
+  ok('No row is shown as deleted', !/deleted\s*[1-9]/.test(synced), synced);
+  await p.screenshot({ path: join(process.env.WORK_DIR, 'not-matched.png') });
+  await p.getByRole('tab', { name: 'Settings' }).click();
+  await button(p, 'Check rows').click();
+  ok('Check rows counts them', await toast(p, /0 unchanged, 2 not matched/), await toasts(p));
+  await p.goto('/workflows');
+  await api('DELETE', `/api/workflows/${id}`);
+});
 flow('editor: unknown workflow', '/workflows/01ARZ3NDEKTSV4RRFFQ69G5FAV', async (p, ok) => {
   ok('Says that it was not found', /not found/i.test(await text(p)), await text(p));
 }, { allow: (t) => /\b404\b/.test(t) });

@@ -422,13 +422,16 @@ async function outage(inst) {
 async function carryState(list) {
   const doc = (inst, rows) => ({
     name: 'T3 state', active: false,
-    nodes: [node('go', 'manual', {}), node('read', 'query', { ConnectionId: inst.refs.ConnectionId, Query: `SELECT n AS "orderId", 'é' || n AS note FROM generate_series(1, ${rows}) n` }, 1), node('sync', 'deltasync', { MatchMode: 'Key', IdColumn: 'orderId' }, 2)],
-    edges: [edge('go', 'read'), edge('read', 'sync')],
+    nodes: [node('go', 'manual', {}), node('read', 'query', { ConnectionId: inst.refs.ConnectionId, Query: `SELECT n AS "orderId", 'é' || n AS note FROM generate_series(1, ${rows}) n` }, 1), node('sync', 'deltasync', { MatchMode: 'Key', IdColumn: 'orderId', TrackDeletes: true }, 2),
+      node('short', 'mapping', { Columns: [{ sourceColumn: 'orderId', targetColumn: 'key' }] }, 3), node('found', 'set', { Fields: [{ name: 'note', value: '{{ node.read.item.note }}' }] }, 4)],
+    edges: [edge('go', 'read'), edge('read', 'sync'), edge('sync', 'short'), edge('short', 'found')],
   });
-  const passed = async (inst, id) => {
+  const steps = async (inst, id) => {
     const run = await inst.must('POST', `/api/workflows/${id}/run`);
-    return (await inst.must('GET', `/api/workflow-executions/${run.id}`)).nodes.find((n) => n.nodeId === 'sync').rowCount;
+    const { nodes } = await inst.must('GET', `/api/workflow-executions/${run.id}`);
+    return (step) => nodes.find((n) => n.nodeId === step);
   };
+  const passed = async (inst, id) => (await steps(inst, id))('sync').rowCount;
   let before;
   for (const [i, inst] of list.entries()) {
     const saved = await inst.must('POST', '/api/workflows', doc(inst, 5 + i));
@@ -440,8 +443,20 @@ async function carryState(list) {
       check(hop, 'T3 state import takes every row', done.status === 200 && done.data.rows === 4 + i, done.text);
       const wrong = await inst.api('POST', `${state}/import?mode=merge`, { ...file, settings: { ...file.settings, columns: 'note' } });
       check(hop, 'T3 state with another ID column is refused', wrong.status === 400, wrong.text);
-      const count = await passed(inst, saved.id);
-      check(hop, 'T3 first run passes only the new row', count === 1, count);
+      const first = await steps(inst, saved.id);
+      check(hop, 'T3 first run passes only the new row', first('sync').rowCount === 1, first('sync').rowCount);
+      check(hop, 'T3 renamed row still reads its source row', first('found').outputSampleJson?.includes(`"é${5 + i}"`) || first('found').outputSampleJson?.includes(`\\u00E9${5 + i}`), first('found').outputSampleJson);
+      const full = await inst.must('GET', `/api/workflows/${saved.id}`);
+      const source = full.nodes.find((n) => n.id === 'read');
+      const query = source.config.Query;
+      source.config.Query = query.replace(/generate_series\(1, \d+\)/, 'generate_series(1, 0)');
+      const emptied = await inst.must('PUT', `/api/workflows/${saved.id}`, full);
+      const none = await passed(inst, saved.id);
+      check(hop, 'T3 empty source deletes nothing', none === 0, none);
+      source.config.Query = query;
+      await inst.must('PUT', `/api/workflows/${saved.id}`, { ...full, version: emptied.version });
+      const back = await passed(inst, saved.id);
+      check(hop, 'T3 rows that return are not sent again', back === 0, back);
     } else await passed(inst, saved.id);
     before = { inst, state };
   }
