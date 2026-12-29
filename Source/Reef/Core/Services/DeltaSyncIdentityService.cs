@@ -11,20 +11,21 @@ public sealed class DeltaSyncIdentityService
 {
     public const string RowHashColumn = "_ReefRowHash";
 
+    // A culture gives the ids and hashes of versions that used the language of the server
     public IEnumerable<(Dictionary<string, object> Row, string? Id, string Hash)> ResolveRows(
-        List<Dictionary<string, object>> rows, string[] columns, DeltaSyncConfig config)
+        List<Dictionary<string, object>> rows, string[] columns, DeltaSyncConfig config, CultureInfo? culture = null)
     {
         if (config.DuplicateStrategy != "CompositeHash")
         {
             foreach (var row in rows)
             {
-                var (id, hash) = Resolve(row, columns, config);
+                var (id, hash) = Resolve(row, columns, config, culture);
                 yield return (row, id, hash);
             }
             yield break;
         }
 
-        var groups = rows.Select(row => (Row: row, Identity: Resolve(row, columns, config))).GroupBy(r => r.Identity.Id);
+        var groups = rows.Select(row => (Row: row, Identity: Resolve(row, columns, config, culture))).GroupBy(r => r.Identity.Id);
         foreach (var group in groups)
         {
             var first = group.First();
@@ -41,11 +42,11 @@ public sealed class DeltaSyncIdentityService
         }
     }
 
-    private (string? Id, string Hash) Resolve(Dictionary<string, object> row, string[] columns, DeltaSyncConfig config)
+    private (string? Id, string Hash) Resolve(Dictionary<string, object> row, string[] columns, DeltaSyncConfig config, CultureInfo? culture)
     {
         if (config.MatchEntireRow)
         {
-            var hash = RowHash(row, config);
+            var hash = RowHash(row, config, culture);
             if (row.Keys.Contains(RowHashColumn, StringComparer.OrdinalIgnoreCase))
                 throw new InvalidOperationException($"Column {RowHashColumn} is reserved for entire row matching");
             row.Add(RowHashColumn, hash);
@@ -66,33 +67,34 @@ public sealed class DeltaSyncIdentityService
             if (config.NullStrategy == "Skip") return (null, "");
             if (config.NullStrategy is not ("Generate" or "GenerateHash"))
                 throw new InvalidOperationException($"Key column {column} contains a null value");
-            row[column] = "GENERATED_" + RowHash(row, config);
+            row[column] = "GENERATED_" + RowHash(row, config, culture);
         }
 
-        var id = Key(columns.Select(c => row[c]), config.ReefIdNormalization);
-        if (columns.Length > 1) return (id, RowHash(row, config));
+        var id = Key(columns.Select(c => row[c]), config.ReefIdNormalization, culture);
+        if (columns.Length > 1) return (id, RowHash(row, config, culture));
 
         // Preserve hashes saved by single key workflows
+        // shortcut: text that holds the next column name can hash alike, use RowHash when old state may be sent again
         var text = new StringBuilder($"REEFID:{id}|");
-        foreach (var key in row.Keys.Order())
-            text.Append($"{key}={NormalizeValueForHash(row[key], config)};");
+        foreach (var key in row.Keys.Order(culture is null ? StringComparer.Ordinal : StringComparer.Create(culture, false)))
+            text.Append($"{key}={(row[key] is "NULL" ? "\"NULL\"" : NormalizeValueForHash(row[key], config, culture))};");
         return (id, CalculateHash(text.ToString(), config.HashAlgorithm));
     }
 
-    private static string RowHash(Dictionary<string, object> row, DeltaSyncConfig config)
+    private static string RowHash(Dictionary<string, object> row, DeltaSyncConfig config, CultureInfo? culture)
     {
         var fields = row.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => new
         {
             c.Key,
             Type = c.Value is null or DBNull ? null : c.Value.GetType().Name,
-            Value = c.Value is null or DBNull ? null : NormalizeValueForHash(c.Value, config)
+            Value = c.Value is null or DBNull ? null : NormalizeValueForHash(c.Value, config, culture)
         });
         return CalculateHash(JsonSerializer.Serialize(fields), config.HashAlgorithm);
     }
 
-    public static string Key(IEnumerable<object> values, string normalization)
+    public static string Key(IEnumerable<object> values, string normalization, CultureInfo? culture = null)
     {
-        var parts = values.Select(v => NormalizeReefId(v, normalization)).ToArray();
+        var parts = values.Select(v => NormalizeReefId(v, normalization, culture)).ToArray();
         return parts.Length == 1 ? parts[0] : JsonSerializer.Serialize(parts);
     }
 
@@ -117,9 +119,11 @@ public sealed class DeltaSyncIdentityService
         return Convert.ToHexStringLower(hashBytes);
     }
 
-    internal static string NormalizeReefId(object reefIdValue, string normalization)
+    private static string Text(object value, CultureInfo? culture) => Convert.ToString(value, culture ?? CultureInfo.InvariantCulture)!;
+
+    internal static string NormalizeReefId(object reefIdValue, string normalization, CultureInfo? culture = null)
     {
-        var strValue = reefIdValue.ToString()!;
+        var strValue = Text(reefIdValue, culture);
 
         if (normalization.Contains("Trim"))
             strValue = strValue.Trim();
@@ -133,7 +137,7 @@ public sealed class DeltaSyncIdentityService
         return strValue;
     }
 
-    private static string NormalizeValueForHash(object value, DeltaSyncConfig config)
+    private static string NormalizeValueForHash(object value, DeltaSyncConfig config, CultureInfo? culture)
     {
         if (value == null || value == DBNull.Value)
             return "NULL";
@@ -148,7 +152,7 @@ public sealed class DeltaSyncIdentityService
             bool b => b ? "TRUE" : "FALSE",
             byte[] bytes => Convert.ToBase64String(bytes),
             string s => NormalizeString(s, config.RemoveNonPrintable),
-            _ => value.ToString()!
+            _ => Text(value, culture)
         };
     }
 

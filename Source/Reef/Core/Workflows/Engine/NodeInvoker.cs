@@ -46,6 +46,8 @@ public class NodeInvoker(IEnumerable<INodeExecutor> executors, WorkflowSecrets s
             }
             var inputs = new Dictionary<string, WorkflowItems>(context.Inputs) { [WorkflowPorts.Main] = row };
             var result = await ExecuteAsync(executor, definition, context with { Inputs = inputs, Scope = context.Scope with { Item = input.Items[i], ItemIndex = i } }, policy, true, ct);
+            foreach (var made in result.Outputs.Values.SelectMany(o => o.Items))
+                context.Origins.Link(made, input.Items[i]);
             streak = result.Error is null ? 0 : streak + 1;
             results.Add(result);
         }

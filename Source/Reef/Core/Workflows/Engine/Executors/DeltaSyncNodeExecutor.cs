@@ -37,17 +37,27 @@ public class DeltaSyncNodeExecutor(DeltaSyncService deltas) : INodeExecutor
         var columns = settings.KeyColumns;
         var scope = Scope(context.Workflow.Id ?? 0, context.Node.Id, columns);
         var rows = input.Items.Select(r => r.ToDictionary(c => c.Key, c => RowValues.Flat(c.Value) ?? DBNull.Value)).ToList();
+        var sources = rows.Zip(input.Items).ToDictionary(p => (object)p.First, p => p.Second, ReferenceEqualityComparer.Instance);
         var result = await deltas.ProcessDeltaAsync(0, rows, settings, scope, NodeConfig.Flag(config, "LegacyImportHashes"));
 
-        var passed = result.NewRows.Concat(result.ChangedRows).Select(r => r.ToDictionary(c => c.Key, c => (object?)c.Value)).ToList();
+        string[] keys = settings.MatchEntireRow ? [DeltaSyncIdentityService.RowHashColumn] : columns;
+        var ids = new Dictionary<object, string>(ReferenceEqualityComparer.Instance);
+        var passed = result.NewRows.Concat(result.ChangedRows).Select(r =>
+        {
+            var row = context.Origins.Link(r.ToDictionary(c => c.Key, c => (object?)c.Value), sources[r]);
+            ids[row] = Id(row)!;
+            return row;
+        }).ToList();
         var groups = new Dictionary<string, WorkflowItems> { ["new"] = Group(result.NewRows), ["changed"] = Group(result.ChangedRows), ["unchanged"] = Group(result.UnchangedRows) };
         if (settings.IncludeDeleted)
         {
             var deleted = Group(result.DeletedReefIds.Select(id => DeltaSyncIdentityService.DeletedRow(id, columns)));
             groups["deleted"] = deleted;
-            passed.AddRange(deleted.Items.Select(row => new Dictionary<string, object?>(row)
+            passed.AddRange(deleted.Items.Zip(result.DeletedReefIds).Select(p =>
             {
-                ["_ReefDeleted"] = true, ["_ReefDeletedAt"] = DateTime.UtcNow
+                var row = new Dictionary<string, object?>(p.First) { ["_ReefDeleted"] = true, ["_ReefDeletedAt"] = DateTime.UtcNow };
+                ids[row] = p.Second;
+                return row;
             }));
         }
         var outputColumns = input.Columns.ToList();
@@ -70,20 +80,29 @@ public class DeltaSyncNodeExecutor(DeltaSyncService deltas) : INodeExecutor
             Groups = groups,
             OnRunSuccess = async () =>
             {
-                string[] keys = settings.MatchEntireRow ? [DeltaSyncIdentityService.RowHashColumn] : columns;
+                var failed = new HashSet<string>();
                 foreach (var failure in context.RunFailures)
                 {
-                    var values = keys.Select(key => failure.Row.FirstOrDefault(c => c.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value).ToArray();
-                    if (values.Any(v => v is null or DBNull)) continue;
-                    var id = DeltaSyncIdentityService.Key(values!, settings.ReefIdNormalization);
-                    result.NewHashState.Remove(id);
-                    result.DeletedReefIds.Remove(id);
+                    var traced = context.Origins.Trace(failure.Row).Where(ids.ContainsKey).Select(r => ids[r]).ToList();
+                    if (traced.Count > 0)
+                        failed.UnionWith(traced);
+                    else if (Id(failure.Row) is { } id)
+                        failed.Add(id);
                 }
+                foreach (var id in failed)
+                    result.NewHashState.Remove(id);
+                result.DeletedReefIds.RemoveAll(failed.Contains);
                 await deltas.CommitDeltaSyncAsync(0, context.ExecutionId, result, scope);
                 if (retention is > 0)
                     await deltas.CleanupOldStateAsync(0, retention.Value, scope);
             }
         };
+
+        string? Id(Dictionary<string, object?> row)
+        {
+            var values = keys.Select(key => row.FirstOrDefault(c => c.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value).ToArray();
+            return values.Any(v => v is null or DBNull) ? null : DeltaSyncIdentityService.Key(values!, settings.ReefIdNormalization);
+        }
     }
 
     private static WorkflowItems Group(IEnumerable<Dictionary<string, object>> rows) =>

@@ -23,7 +23,7 @@ public class MergeNodeExecutor : INodeExecutor
             var row = new Dictionary<string, object?>(right);
             foreach (var (name, value) in left)
                 row[name] = value;
-            return row;
+            return context.Origins.Link(row, left, right);
         }));
         return Task.FromResult(NodeResult.Main(new WorkflowItems { Columns = columns, Items = [.. joined], Files = files }));
     }

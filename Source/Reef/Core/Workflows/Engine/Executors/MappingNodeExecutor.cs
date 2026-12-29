@@ -19,7 +19,7 @@ public class MappingNodeExecutor : INodeExecutor
             if (keepOthers)
                 foreach (var (column, value) in row.Where(c => !mapped.Contains(c.Key)))
                     result.TryAdd(column, value);
-            return result;
+            return context.Origins.Link(result, row);
         }).Where(r => r.Count > 0).ToList();
 
         var columns = mappings.Select(m => new WorkflowColumn(m.TargetColumn, string.IsNullOrWhiteSpace(m.DataType) ? "string" : m.DataType)).DistinctBy(c => c.Name).ToList();

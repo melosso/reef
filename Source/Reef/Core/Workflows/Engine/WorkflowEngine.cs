@@ -112,6 +112,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         var commits = new List<(string NodeId, int Pass, Func<Task> Commit)>();
         // Failures before an approval pause are not in the checkpoint yet so Smart Sync after a hold misses them
         var failures = new List<FailedRow>();
+        var origins = new RowOrigins();
         string? failedNode = null;
         var undos = new List<Func<Task>>();
         PendingNode? paused = null;
@@ -169,7 +170,8 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                     Config = node.Config ?? new JsonObject(),
                     Scope = new ExpressionScope(workflow, run.Id, latest, pass),
                     State = states.TryGetValue(node.Id, out var kept) ? kept : states[node.Id] = new(),
-                    RunFailures = failures
+                    RunFailures = failures,
+                    Origins = origins
                 };
                 // saved before the step runs so the canvas can follow it
                 await runs.SaveNodeAsync(record);
