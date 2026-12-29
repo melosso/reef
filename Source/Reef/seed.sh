@@ -2,7 +2,9 @@
 set -euo pipefail
 
 # Requires python3.
-# Usage: ./seed.sh [--reset] [admin-username]   Settings: REEF_URL, REEF_USER, REEF_PASSWORD, REEF_APP_DIR
+# Usage: ./seed.sh [--reset] [--export] [admin-username]   Settings: REEF_URL, REEF_USER, REEF_PASSWORD, REEF_APP_DIR
+# --export adds a SQL Server demo and needs Docker. It writes orders to a file, runs Smart Sync over the file and
+# updates the orders with a stored procedure. Settings: REEF_SQL_CONTAINER, REEF_SQL_PORT, REEF_SQL_PASSWORD, REEF_SQL_ROWS
 
 for tool in python3 curl; do
     if ! command -v "$tool" &>/dev/null; then
@@ -11,11 +13,15 @@ for tool in python3 curl; do
     fi
 done
 
-export REEF_RESET=0
-if [ "${1:-}" = "--reset" ]; then
-    REEF_RESET=1
+export REEF_RESET=0 REEF_EXPORT=0
+while [[ "${1:-}" == --* ]]; do
+    case "$1" in
+        --reset) REEF_RESET=1 ;;
+        --export) REEF_EXPORT=1 ;;
+        *) echo "ERROR: unknown option $1" >&2; exit 1 ;;
+    esac
     shift
-fi
+done
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 export REEF_URL="${REEF_URL:-http://localhost:8085}"
@@ -33,9 +39,26 @@ if [ -z "${REEF_PASSWORD:-}" ]; then
 fi
 export REEF_PASSWORD
 
+if [ "$REEF_EXPORT" = 1 ]; then
+    command -v docker &>/dev/null || { echo "ERROR: --export needs Docker" >&2; exit 1; }
+    export REEF_SQL_CONTAINER="${REEF_SQL_CONTAINER:-reef-demo-sql}" REEF_SQL_PORT="${REEF_SQL_PORT:-14330}"
+    export REEF_SQL_PASSWORD="${REEF_SQL_PASSWORD:-Reef-Demo-123}" REEF_SQL_ROWS="${REEF_SQL_ROWS:-500}"
+    [[ "$REEF_SQL_ROWS" =~ ^[0-9]+$ ]] || { echo "ERROR: REEF_SQL_ROWS must be a number" >&2; exit 1; }
+    if ! docker container inspect "$REEF_SQL_CONTAINER" &>/dev/null; then
+        docker run -d --name "$REEF_SQL_CONTAINER" -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$REEF_SQL_PASSWORD" -e MSSQL_MEMORY_LIMIT_MB=2048 \
+            -p "127.0.0.1:$REEF_SQL_PORT:1433" mcr.microsoft.com/mssql/server:2022-latest >/dev/null
+    fi
+    docker start "$REEF_SQL_CONTAINER" >/dev/null
+    sql() { docker exec -i -e SQLCMDPASSWORD="$REEF_SQL_PASSWORD" "$REEF_SQL_CONTAINER" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b "$@"; }
+    for _ in $(seq 1 60); do sql -Q "SELECT 1" &>/dev/null && ready=1 && break; sleep 1; done
+    [ "${ready:-}" = 1 ] || { echo "ERROR: SQL Server in $REEF_SQL_CONTAINER did not start" >&2; exit 1; }
+    sql -Q "IF DB_ID('ReefDemo') IS NULL CREATE DATABASE ReefDemo"
+    sql -d ReefDemo -I -v rows="$REEF_SQL_ROWS" reset="$REEF_RESET" <"$SCRIPT_DIR/seed-export.sql"
+fi
+
 echo "=== Reef - Demo Seed ($REEF_URL) ==="
 python3 -I - <<'PY'
-import json, os, random, sqlite3, sys, urllib.request, urllib.error
+import base64, hashlib, json, os, random, sqlite3, sys, urllib.request, urllib.error
 from datetime import datetime, timedelta
 
 BASE = os.environ["REEF_URL"].rstrip("/")
@@ -166,8 +189,17 @@ def chain(*ids):
     return [edge(a, b) for a, b in zip(ids, ids[1:])]
 
 
+def solve_challenge():
+    _, c = call("GET", "/api/auth/altcha")
+    for number in range(c.get("maxnumber", c.get("maxNumber", 0)) + 1):
+        if hashlib.sha256(f"{c['salt']}{number}".encode()).hexdigest() == c["challenge"]:
+            answer = {k: c[k] for k in ("algorithm", "challenge", "salt", "signature")} | {"number": number}
+            return base64.b64encode(json.dumps(answer).encode()).decode()
+    sys.exit("The sign-in challenge has no answer")
+
+
 build_shop()
-_, login = call("POST", "/api/auth/login", {"username": USER, "password": PASSWORD})
+_, login = call("POST", "/api/auth/login", {"username": USER, "password": PASSWORD, "altcha": solve_challenge()})
 if not login or "token" not in login:
     sys.exit(f"sign-in failed: {login}")
 token = login["token"]
@@ -292,6 +324,24 @@ workflows = [
       node("write", "write", {"To": "Database", **db, "Table": "webhook_orders", "Load": "Upsert", "KeyColumns": "reference"}, 600, label="Save order")],
      chain("hook", "map", "write")),
 ]
+
+if os.environ["REEF_EXPORT"] == "1":
+    sql_name = "Demo orders (SQL Server)"
+    sql_conn = {c["name"]: c for c in get_list("/api/connections", token)}.get(sql_name) or must(call("POST", "/api/connections", {
+        "name": sql_name, "type": "SqlServer", "tags": "demo", "isActive": True, "hash": "",
+        "connectionString": f"Server=127.0.0.1,{os.environ['REEF_SQL_PORT']};Database=ReefDemo;User ID=sa;Password={os.environ['REEF_SQL_PASSWORD']};TrustServerCertificate=True"},
+        token), f"connection {sql_name}")
+    sql_db = {"ConnectionId": sql_conn["id"]}
+    workflows.append(("Demo order export (stored procedure)", False,
+        [node("start", "manual", x=40),
+         node("orders", "query", {**sql_db, "Query": "SELECT id, customer, note, CONVERT(varchar(20), total) AS total FROM dbo.orders ORDER BY id"}, 320, label="Orders"),
+         node("file", "destination", save_to("CSV", "export/orders.{format}"), 600, label="Orders file"),
+         node("read", "parse", {"Format": "CSV"}, 880, label="Read the file"),
+         node("changes", "deltasync", {"IdColumn": "id"}, 1160, label="Changed orders"),
+         node("batch", "loop", {"BatchSize": 500}, 1440, label="500 at a time"),
+         node("mark", "command", {**sql_db, "Runs": "StoredProcedure", "TimeoutSeconds": 30,
+              "Command": "dbo.mark_exported @rows = {{ node.batch.items | object.to_json }}"}, 1720, label="Mark as exported")],
+        chain("start", "orders", "file", "read", "changes", "batch") + [edge("batch", "mark", "loop"), edge("mark", "batch")]))
 
 existing = {w["name"]: w for w in get_list("/api/workflows?pageSize=200", token)}
 created = []
