@@ -28,7 +28,7 @@ public class WriteFailureTests(ReefApiFactory factory)
 
     private static JsonObject Rows(string connection, string sql) => Node("rows", "query", new JsonObject { ["ConnectionId"] = connection, ["Query"] = sql });
 
-    [Theory(DisplayName = "A run fails when the target table does not exist")]
+    [Theory(DisplayName = "A missing table fails the run")]
     [InlineData("Upsert")]
     [InlineData("Append")]
     public async Task MissingTableFailsTheRun(string load)
@@ -42,7 +42,7 @@ public class WriteFailureTests(ReefApiFactory factory)
         run["errorMessage"]!.GetValue<string>().Should().Contain("gone").And.Contain("not found");
     }
 
-    [Fact(DisplayName = "A run fails when the database refuses the commit")]
+    [Fact(DisplayName = "A refused commit fails the run")]
     public async Task RefusedCommitFailsTheRun()
     {
         await ExecuteAsync("CREATE TABLE parents (id INTEGER PRIMARY KEY); CREATE TABLE lines (id INTEGER PRIMARY KEY, parent INTEGER REFERENCES parents(id) DEFERRABLE INITIALLY DEFERRED);");
@@ -55,7 +55,7 @@ public class WriteFailureTests(ReefApiFactory factory)
         run["errorMessage"]!.GetValue<string>().Should().Contain("FOREIGN KEY");
     }
 
-    [Fact(DisplayName = "A row that was not written passes Smart Sync again on the next run")]
+    [Fact(DisplayName = "The next run retries a failed row")]
     public async Task FailedRowComesBack()
     {
         await ExecuteAsync("CREATE TABLE source (id INTEGER, qty INTEGER); INSERT INTO source VALUES (1, 5), (2, 0); CREATE TABLE stock (id INTEGER PRIMARY KEY, qty INTEGER CHECK (qty > 0));");
@@ -73,7 +73,7 @@ public class WriteFailureTests(ReefApiFactory factory)
         NodeRun(third, "sync")!["rowCount"]!.GetValue<int>().Should().Be(0);
     }
 
-    [Theory(DisplayName = "Insert and append report rows that break a rule of the table")]
+    [Theory(DisplayName = "Insert and append report invalid rows")]
     [InlineData("Insert", 1)]
     [InlineData("Append", 2)]
     public async Task BrokenRulesAreReported(string load, int failed)
@@ -88,7 +88,7 @@ public class WriteFailureTests(ReefApiFactory factory)
         NodeRun(run, "save")!["errorMessage"]!.GetValue<string>().Should().StartWith($"{failed} rows were not written");
     }
 
-    [Theory(DisplayName = "Postgres keeps the good rows of a batch with a bad row")]
+    [Theory(DisplayName = "Postgres saves the valid rows of a batch")]
     [InlineData("Upsert", 1)]
     [InlineData("Insert", 1)]
     [InlineData("Append", 2)]

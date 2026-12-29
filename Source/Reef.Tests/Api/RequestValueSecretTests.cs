@@ -38,7 +38,7 @@ public class RequestValueSecretTests(ReefApiFactory factory)
         return [.. (await response.Content.ReadFromJsonAsync<JsonArray>(_ct))!.Select(e => e!["field"]!.GetValue<string>())];
     }
 
-    [Fact(DisplayName = "Saved header and query values stay with their name when rows are removed or moved")]
+    [Fact(DisplayName = "Moving a header row keeps its saved value")]
     public async Task ValuesFollowTheirName()
     {
         using var api = new MockHttpServer();
@@ -64,7 +64,7 @@ public class RequestValueSecretTests(ReefApiFactory factory)
         sent.Should().Be("key-1 north extra-1 ?page=p1");
     }
 
-    [Theory(DisplayName = "Saved header and query values are asked again when the host or the name changes")]
+    [Theory(DisplayName = "A new host requires the saved values again")]
     [InlineData("host", "Settings.headers", "Settings.headerList", "Settings.query")]
     [InlineData("header", "Settings.headerList")]
     [InlineData("query", "Settings.query")]
@@ -85,7 +85,7 @@ public class RequestValueSecretTests(ReefApiFactory factory)
         (await refused.Content.ReadFromJsonAsync<JsonObject>(_ct))!["errors"]!.AsArray().Select(e => e!["field"]!.GetValue<string>()).Should().BeEquivalentTo(fields);
     }
 
-    [Fact(DisplayName = "A workflow copied from another Reef asks for its header and query values")]
+    [Fact(DisplayName = "A copied workflow lists its missing header and query values")]
     public async Task CopiedWorkflowAsksForItsValues()
     {
         var (client, _, workflow) = await CreateAsync("https://api.example.com/orders");

@@ -10,7 +10,7 @@ public class AdminSettingsApiTests(ReefApiFactory factory)
 {
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
 
-    [Theory(DisplayName = "An API key needs permissions that Reef can read")]
+    [Theory(DisplayName = "Reef refuses invalid API key permissions")]
     [InlineData("{broken", HttpStatusCode.BadRequest)]
     [InlineData("[]", HttpStatusCode.BadRequest)]
     [InlineData("", HttpStatusCode.OK)]
@@ -26,7 +26,7 @@ public class AdminSettingsApiTests(ReefApiFactory factory)
             (await response.Content.ReadAsStringAsync(_ct)).Should().Contain("JSON");
     }
 
-    [Fact(DisplayName = "A negative database size threshold is refused")]
+    [Fact(DisplayName = "Reef refuses a negative database size threshold")]
     public async Task NegativeThreshold()
     {
         var admin = await factory.CreateAdminClientAsync();
@@ -39,7 +39,7 @@ public class AdminSettingsApiTests(ReefApiFactory factory)
         (await response.Content.ReadAsStringAsync(_ct)).Should().Contain("threshold");
     }
 
-    [Fact(DisplayName = "Notification settings need an email destination")]
+    [Fact(DisplayName = "Notification settings require an email destination")]
     public async Task MissingDestination()
     {
         var admin = await factory.CreateAdminClientAsync();
@@ -50,7 +50,7 @@ public class AdminSettingsApiTests(ReefApiFactory factory)
         (await response.Content.ReadAsStringAsync(_ct)).Should().Contain("destination");
     }
 
-    [Theory(DisplayName = "The test email reports what the mail server answers")]
+    [Theory(DisplayName = "The test email shows the mail server's answer")]
     [InlineData(null, true)]
     [InlineData("550 5.1.1 mailbox unavailable", false)]
     public async Task TestEmail(string? refusal, bool success)

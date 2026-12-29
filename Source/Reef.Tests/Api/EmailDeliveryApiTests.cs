@@ -41,7 +41,7 @@ public class EmailDeliveryApiTests(ReefApiFactory factory)
         smtp.Messages.Should().ContainSingle().Which.Should().Contain("user1@example.com user2@example.com user3@example.com");
     }
 
-    [Fact(DisplayName = "The subject reads the row its email is about")]
+    [Fact(DisplayName = "Each email subject uses its own row")]
     public async Task SubjectUsesTheRowOfTheEmail()
     {
         await using var smtp = new FakeSmtpServer();
@@ -58,7 +58,7 @@ public class EmailDeliveryApiTests(ReefApiFactory factory)
             "Subject: Order 1 for user1@example.com", "Subject: Order 2 for user2@example.com", "Subject: Invoice 1", "Subject: Invoice 2", "Subject: Invoice 3");
     }
 
-    [Fact(DisplayName = "Rows without a recipient are reported when emails wait for approval")]
+    [Fact(DisplayName = "Emails waiting for approval report missing recipients")]
     public async Task ApprovalReportsRowsWithoutRecipient()
     {
         var admin = await factory.CreateAdminClientAsync();

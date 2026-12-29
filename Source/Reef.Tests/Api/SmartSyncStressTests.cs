@@ -45,7 +45,7 @@ public class SmartSyncStressTests(ReefApiFactory factory)
         return result;
     }
 
-    [Theory(DisplayName = "A failed row comes back when a step removed or renamed its ID")]
+    [Theory(DisplayName = "Smart Sync retries a failed row without its ID column")]
     [InlineData("excluded")]
     [InlineData("renamed")]
     [InlineData("renamed and sorted")]
@@ -70,7 +70,7 @@ public class SmartSyncStressTests(ReefApiFactory factory)
         Count(second, "sync").Should().Be(1, second["nodes"]!.ToJsonString());
     }
 
-    [Fact(DisplayName = "Parallel runs of one workflow leave one state row per ID")]
+    [Fact(DisplayName = "Parallel runs save each ID once")]
     public async Task ParallelRuns()
     {
         await ExecuteAsync("CREATE TABLE source (id INTEGER, qty INTEGER); WITH n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) INSERT INTO source SELECT i, i FROM n;");
@@ -85,7 +85,7 @@ public class SmartSyncStressTests(ReefApiFactory factory)
         Count(await RunAsync(client, id), "sync").Should().Be(0);
     }
 
-    [Fact(DisplayName = "Changing the server language does not send rows again")]
+    [Fact(DisplayName = "A new server language keeps rows unchanged")]
     public async Task ServerLanguage()
     {
         var before = CultureInfo.CurrentCulture;
@@ -107,7 +107,7 @@ public class SmartSyncStressTests(ReefApiFactory factory)
         }
     }
 
-    [Theory(DisplayName = "An update keeps the state that followed the server language")]
+    [Theory(DisplayName = "An upgrade keeps rows unchanged")]
     [InlineData("nl-NL")]
     [InlineData("sv-SE")]
     [InlineData("en-US")]
@@ -137,7 +137,7 @@ public class SmartSyncStressTests(ReefApiFactory factory)
         }
     }
 
-    [Theory(DisplayName = "A changed value is always seen")]
+    [Theory(DisplayName = "Smart Sync detects a changed value")]
     [InlineData(null, "NULL")]
     [InlineData(null, "")]
     [InlineData("a", "A")]
@@ -153,7 +153,7 @@ public class SmartSyncStressTests(ReefApiFactory factory)
         (await SyncAsync([Row(1, to ?? DBNull.Value)])).UnchangedRows.Should().ContainSingle();
     }
 
-    [Fact(DisplayName = "A commit that breaks halfway keeps the old state")]
+    [Fact(DisplayName = "A failed save keeps the previous state")]
     public async Task CommitIsAtomic()
     {
         await SyncAsync([Row(1, "a"), Row(2, "b"), Row(3, "c")]);
@@ -172,7 +172,7 @@ public class SmartSyncStressTests(ReefApiFactory factory)
         (await Service.GetPreviousHashStateAsync(0, _scope)).Should().BeEquivalentTo(before);
     }
 
-    [Fact(DisplayName = "Random changes over 150 rounds match a simple model")]
+    [Fact(DisplayName = "Smart Sync tracks 150 rounds of random changes")]
     public async Task RandomRounds()
     {
         var random = new Random(20261229);
@@ -198,7 +198,7 @@ public class SmartSyncStressTests(ReefApiFactory factory)
         }
     }
 
-    [Fact(DisplayName = "100,000 rows sync, stay quiet and leave within seconds")]
+    [Fact(DisplayName = "Smart Sync handles 100,000 rows within a minute")]
     public async Task ManyRows()
     {
         const int total = 100_000;
