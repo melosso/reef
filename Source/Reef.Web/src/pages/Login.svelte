@@ -28,6 +28,7 @@
   let passwordError = $state(false);
   let code = $state('');
   let busy = $state(false);
+  let backup = $state(false);
   let mfa = $state<{ sessionId: string; method: string } | null>(null);
   let oidc = $state<{ enabled: boolean; name: string } | null>(null);
 
@@ -80,7 +81,7 @@
 
   async function verify(e?: SubmitEvent) {
     e?.preventDefault();
-    if (!mfa || code.length !== 6) return;
+    if (!mfa || !code || (!backup && code.length !== 6)) return;
     busy = true;
     try {
       const data = await request<LoginResult>('POST', '/api/auth/mfa', { mfaSessionId: mfa.sessionId, code });
@@ -105,7 +106,7 @@
   }
 
   $effect(() => {
-    if (code.length === 6) verify();
+    if (!backup && code.length === 6) verify();
   });
 
   function focus(node: HTMLInputElement) {
@@ -164,22 +165,48 @@
     </form>
   {:else}
     <p class="hint">
-      {mfa.method === 'email'
-        ? 'Enter the 6-digit code sent to your email address.'
-        : 'Enter the 6-digit code from your authenticator app.'}
+      {#if backup}
+        Enter one of your backup codes. Each code works once.
+      {:else}
+        {mfa.method === 'email'
+          ? 'Enter the 6-digit code sent to your email address.'
+          : 'Enter the 6-digit code from your authenticator app.'}
+      {/if}
     </p>
     <form onsubmit={verify} class="fields">
-      <CodeInput bind:value={code} />
-      <button class="btn primary full" type="submit" aria-busy={busy} disabled={busy || code.length !== 6}>Verify</button>
+      {#if backup}
+        <div class="field">
+          <label for="backup-code">Backup code</label>
+          <input id="backup-code" bind:value={code} placeholder="A1B2-C3D4" autocomplete="off" spellcheck="false" {@attach focus} />
+        </div>
+      {:else}
+        <CodeInput bind:value={code} />
+      {/if}
+      <button class="btn primary full" type="submit" aria-busy={busy} disabled={busy || (backup ? !code : code.length !== 6)}>
+        Verify
+      </button>
     </form>
     <div class="links">
-      {#if mfa.method === 'email'}<button type="button" class="link" onclick={resend}>Send a new code</button>{/if}
+      {#if mfa.method === 'email'}<button type="button" class="link" onclick={resend}>Send a new code</button>
+      {:else}
+        <button
+          type="button"
+          class="link"
+          onclick={() => {
+            code = '';
+            backup = !backup;
+          }}
+        >
+          {backup ? 'Use authenticator app' : 'Use a backup code'}
+        </button>
+      {/if}
       <button
         type="button"
         class="link"
         onclick={() => {
           mfa = null;
           code = '';
+          backup = false;
         }}
       >
         Use another account
