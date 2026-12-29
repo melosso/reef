@@ -1,3 +1,4 @@
+using Reef.Core.Security;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -12,28 +13,6 @@ public class SendGridEmailProvider : IEmailProvider
 {
     private static Serilog.ILogger Log => Serilog.Log.ForContext<SendGridEmailProvider>();
     private const string SendGridApiUrl = "https://api.sendgrid.com/v3/mail/send";
-
-    /// <summary>
-    /// Partially mask email address for logging
-    /// </summary>
-    private static string MaskEmailForLog(string email)
-    {
-        if (string.IsNullOrEmpty(email) || !email.Contains('@'))
-            return "***@***";
-
-        var parts = email.Split('@');
-        if (parts.Length != 2)
-            return "***@***";
-
-        var localPart = parts[0];
-        var domain = parts[1];
-
-        if (localPart.Length <= 2)
-            return $"**@{domain}";
-
-        var maskedLocal = localPart[0].ToString() + new string('*', localPart.Length - 2) + localPart[^1];
-        return $"{maskedLocal}@{domain}";
-    }
 
     /// <summary>
     /// Extract email address from "Name;email@address.com" format
@@ -78,7 +57,7 @@ public class SendGridEmailProvider : IEmailProvider
                 return (false, null, "SendGrid API key is required");
             }
 
-            var maskedRecipients = string.Join(", ", message.To.OfType<MailboxAddress>().Select(r => MaskEmailForLog(r.Address)));
+            var maskedRecipients = string.Join(", ", message.To.OfType<MailboxAddress>().Select(r => EmailLogMask.Mask(r.Address)));
             Log.Debug("Sending email via SendGrid to {Recipients}", maskedRecipients);
 
             // Read file attachment
@@ -166,7 +145,7 @@ public class SendGridEmailProvider : IEmailProvider
 
                 // SendGrid returns 202 Accepted with no body on success
                 var recipients = string.Join(", ", message.To.OfType<MailboxAddress>().Select(r => r.Address));
-                var maskedRecipientsForLog = string.Join(", ", message.To.OfType<MailboxAddress>().Select(r => MaskEmailForLog(r.Address)));
+                var maskedRecipientsForLog = string.Join(", ", message.To.OfType<MailboxAddress>().Select(r => EmailLogMask.Mask(r.Address)));
                 var messageId = response.Headers.Contains("X-Message-Id")
                     ? response.Headers.GetValues("X-Message-Id").FirstOrDefault()
                     : "unknown";

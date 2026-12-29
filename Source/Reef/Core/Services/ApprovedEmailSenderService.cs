@@ -1,3 +1,4 @@
+using Reef.Core.Security;
 using System.Text.Json;
 using Dapper;
 using Microsoft.Data.Sqlite;
@@ -307,7 +308,7 @@ public class ApprovedEmailSenderService : BackgroundService
                 ";
                 await connection.ExecuteAsync(redactSql, new { Id = approval.Id });
 
-                Log.Information("Successfully sent approved email {ApprovalId} to {Recipients}", approval.Id, MaskEmailForLog(approval.Recipients));
+                Log.Information("Successfully sent approved email {ApprovalId} to {Recipients}", approval.Id, EmailLogMask.Mask(approval.Recipients));
 
                 try
                 {
@@ -398,7 +399,7 @@ public class ApprovedEmailSenderService : BackgroundService
             }
             catch (Exception ex)
             {
-                Log.Warning(ex, "Failed to parse recipient email: {Recipient}", recipient);
+                Log.Warning(ex, "Failed to parse recipient email: {Recipient}", EmailLogMask.Mask(recipient));
             }
         }
 
@@ -478,35 +479,13 @@ public class ApprovedEmailSenderService : BackgroundService
                 throw new InvalidOperationException(errorMessage ?? "Failed to send email");
             }
 
-            Log.Information("Email sent successfully to {Recipients} via {Provider}", MaskEmailForLog(approval.Recipients), provider);
+            Log.Information("Email sent successfully to {Recipients} via {Provider}", EmailLogMask.Mask(approval.Recipients), provider);
         }
         catch (Exception ex)
         {
             Log.Error(ex, "Failed to send email via {Provider}", provider);
             throw;
         }
-    }
-
-    /// <summary>
-    /// Partially mask email address for logging
-    /// </summary>
-    private static string MaskEmailForLog(string email)
-    {
-        if (string.IsNullOrEmpty(email) || !email.Contains("@"))
-            return "***@***";
-
-        var parts = email.Split('@');
-        if (parts.Length != 2)
-            return "***@***";
-
-        var localPart = parts[0];
-        var domain = parts[1];
-
-        if (localPart.Length <= 2)
-            return $"**@{domain}";
-
-        var maskedLocal = localPart[0].ToString() + new string('*', localPart.Length - 2) + localPart[^1];
-        return $"{maskedLocal}@{domain}";
     }
 
 

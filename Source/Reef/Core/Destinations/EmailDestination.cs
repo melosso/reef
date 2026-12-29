@@ -12,29 +12,6 @@ public class EmailDestination : IDestination
     private static Serilog.ILogger Log => Serilog.Log.ForContext<EmailDestination>();
 
     /// <summary>
-    /// Partially mask email address for logging (e.g., "user@example.com" -> "u*@example.com")
-    /// </summary>
-    private static string MaskEmailForLog(string email)
-    {
-        if (string.IsNullOrEmpty(email) || !email.Contains("@"))
-            return "***@***";
-
-        var parts = email.Split('@');
-        if (parts.Length != 2)
-            return "***@***";
-
-        var localPart = parts[0];
-        var domain = parts[1];
-
-        // Show first 2 chars + last char of local part, mask the rest
-        if (localPart.Length <= 2)
-            return $"**@{domain}";
-
-        var maskedLocal = localPart[0].ToString() + new string('*', localPart.Length - 2) + localPart[^1];
-        return $"{maskedLocal}@{domain}";
-    }
-
-    /// <summary>
     /// Convert security mode string to SecureSocketOptions
     /// </summary>
     private static SecureSocketOptions GetSecureSocketOptions(string? securityMode)

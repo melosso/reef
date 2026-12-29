@@ -1,3 +1,4 @@
+using Reef.Core.Security;
 using System.Text.Json;
 using MimeKit;
 using MailKit.Net.Smtp;
@@ -33,29 +34,6 @@ public class EmailExportService
         _variableResolver = new AttachmentVariableResolver();
         _binaryResolver = new BinaryAttachmentResolver(_variableResolver);
         _deduplicationCache = new HashSet<string>();
-    }
-
-    /// <summary>
-    /// Partially mask email address for logging (e.g., "user@example.com" -> "us****@example.com")
-    /// </summary>
-    private static string MaskEmailForLog(string email)
-    {
-        if (string.IsNullOrEmpty(email) || !email.Contains("@"))
-            return "***@***";
-
-        var parts = email.Split('@');
-        if (parts.Length != 2)
-            return "***@***";
-
-        var localPart = parts[0];
-        var domain = parts[1];
-
-        // Show first 2 chars + last char of local part, mask the rest
-        if (localPart.Length <= 2)
-            return $"**@{domain}";
-
-        var maskedLocal = localPart[0].ToString() + new string('*', localPart.Length - 2) + localPart[^1];
-        return $"{maskedLocal}@{domain}";
     }
 
     /// <summary>
@@ -308,7 +286,7 @@ public class EmailExportService
                     var recipient = useHardcodedRecipient
                         ? (profile.EmailRecipientsHardcoded ?? "unknown")
                         : (firstRecipient ?? "unknown");
-                    var splitKey = MaskEmailForLog(recipient);
+                    var splitKey = EmailLogMask.Mask(recipient);
 
                     if (result.Success)
                     {
@@ -362,7 +340,7 @@ public class EmailExportService
 
                         // Use row index or email address (masked) as split key when no split key column is set
                         var recipient = SafeGetValue(row, profile.EmailRecipientsColumn ?? string.Empty)?.ToString() ?? "unknown";
-                        var splitKey = MaskEmailForLog(recipient);
+                        var splitKey = EmailLogMask.Mask(recipient);
 
                         if (result.Success)
                         {
@@ -548,7 +526,7 @@ public class EmailExportService
                         sendCount++;
                         continue;
                     }
-                    Log.Warning("Email {Number} to {Recipient} was not sent: {Error}", i + 1, MaskEmailForLog(recipient ?? ""), error);
+                    Log.Warning("Email {Number} to {Recipient} was not sent: {Error}", i + 1, EmailLogMask.Mask(recipient ?? ""), error);
                     rejected.Add((recipient ?? "unknown", error, [row]));
                 }
 

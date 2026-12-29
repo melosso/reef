@@ -1,3 +1,4 @@
+using Reef.Core.Security;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -25,28 +26,6 @@ public class ResendEmailProvider : IEmailProvider
 
     // Rate limiter: 2 requests per second (Resend API limit)
     private static readonly RateLimiter RateLimiter = new RateLimiter(requestsPerSecond: 2.0, burstSize: 1);
-
-    /// <summary>
-    /// Partially mask email address for logging
-    /// </summary>
-    private static string MaskEmailForLog(string email)
-    {
-        if (string.IsNullOrEmpty(email) || !email.Contains("@"))
-            return "***@***";
-
-        var parts = email.Split('@');
-        if (parts.Length != 2)
-            return "***@***";
-
-        var localPart = parts[0];
-        var domain = parts[1];
-
-        if (localPart.Length <= 2)
-            return $"**@{domain}";
-
-        var maskedLocal = localPart[0].ToString() + new string('*', localPart.Length - 2) + localPart[^1];
-        return $"{maskedLocal}@{domain}";
-    }
 
     /// <summary>
     /// Extract email address from "Name;email@address.com" format
@@ -95,7 +74,7 @@ public class ResendEmailProvider : IEmailProvider
                 return (false, null, endpointError);
             }
 
-            var maskedRecipients = string.Join(", ", message.To.OfType<MailboxAddress>().Select(r => MaskEmailForLog(r.Address)));
+            var maskedRecipients = string.Join(", ", message.To.OfType<MailboxAddress>().Select(r => EmailLogMask.Mask(r.Address)));
             Log.Debug("Sending email via Resend to {Recipients}", maskedRecipients);
 
             // Read file attachment
@@ -180,7 +159,7 @@ public class ResendEmailProvider : IEmailProvider
             var jsonString = await response.Content.ReadAsStringAsync();
             var responseData = JsonSerializer.Deserialize(jsonString, ResendJsonContext.Default.ResendEmailResponse);
             var recipients = string.Join(", ", message.To.OfType<MailboxAddress>().Select(r => r.Address));
-            var maskedRecipientsForLog = string.Join(", ", message.To.OfType<MailboxAddress>().Select(r => MaskEmailForLog(r.Address)));
+            var maskedRecipientsForLog = string.Join(", ", message.To.OfType<MailboxAddress>().Select(r => EmailLogMask.Mask(r.Address)));
 
             Log.Debug("Email sent successfully via Resend (MessageId: {MessageId}) to {Recipients}",
             responseData?.Id, maskedRecipientsForLog);

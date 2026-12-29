@@ -1,3 +1,4 @@
+using Reef.Core.Security;
 using MimeKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
@@ -44,7 +45,7 @@ public class SmtpEmailProvider : IEmailProvider
                 return (false, null, "SMTP host is required");
             }
 
-            var maskedRecipients = string.Join(", ", config.ToAddresses.Select(MaskEmailForLog));
+            var maskedRecipients = string.Join(", ", config.ToAddresses.Select(EmailLogMask.Mask));
             Log.Information("Sending email via SMTP to {Recipients} using {SmtpHost}:{SmtpPort}",
                 maskedRecipients, smtpHost, config.SmtpPort);
 
@@ -52,7 +53,7 @@ public class SmtpEmailProvider : IEmailProvider
                 await sender.SendAsync(message);
 
             var recipients = string.Join(", ", config.ToAddresses);
-            var maskedRecipientsForLog = string.Join(", ", config.ToAddresses.Select(MaskEmailForLog));
+            var maskedRecipientsForLog = string.Join(", ", config.ToAddresses.Select(EmailLogMask.Mask));
             Log.Information("Email sent successfully via SMTP to {Recipients}", maskedRecipientsForLog);
 
             return (true, $"Email sent to {recipients}", null);
@@ -142,23 +143,4 @@ public class SmtpEmailProvider : IEmailProvider
         }
     }
 
-    private static string MaskEmailForLog(string email)
-    {
-        if (string.IsNullOrEmpty(email) || !email.Contains("@"))
-            return "***@***";
-
-        var parts = email.Split('@');
-        if (parts.Length != 2)
-            return "***@***";
-
-        var localPart = parts[0];
-        var domain = parts[1];
-
-        // Show first 2 chars + last char of local part, mask the rest
-        if (localPart.Length <= 2)
-            return $"**@{domain}";
-
-        var maskedLocal = localPart[0].ToString() + new string('*', localPart.Length - 2) + localPart[^1];
-        return $"{maskedLocal}@{domain}";
-    }
 }
