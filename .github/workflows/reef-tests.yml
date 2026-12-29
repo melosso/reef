@@ -3,9 +3,9 @@ name: Tests
 on:
   push:
     branches: [main, "v*"]
-    paths: ["Source/**", ".contrib/**", "Templates/**", ".github/workflows/reef-tests.yml"]
+    paths: ["Source/**", ".contrib/**", "Templates/**", "Scripts/**", ".github/workflows/reef-tests.yml"]
   pull_request:
-    paths: ["Source/**", ".contrib/**", "Templates/**", ".github/workflows/**", "global.json", "Dockerfile"]
+    paths: ["Source/**", ".contrib/**", "Templates/**", "Scripts/**", ".github/workflows/**", "global.json", "Dockerfile"]
 
 jobs:
   test:
@@ -56,6 +56,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Check the Linux installer
+        run: bash Scripts/tests/test-install.sh
 
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
