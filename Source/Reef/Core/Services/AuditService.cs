@@ -58,8 +58,7 @@ public class AuditService
                     Timestamp = DateTime.UtcNow
                 });
 
-            Log.Debug("Audit log: {EntityType} {EntityId} {Action} by {PerformedBy}",
-                entityType, entityId, action, performedBy);
+            Log.Debug("Audit log: {EntityType} {EntityId} {Action}", entityType, entityId, action);
         }
         catch (Exception ex)
         {

@@ -300,7 +300,7 @@ public static class AuthEndpoints
         {
             valid = ValidateTotp(encryptionService.DecryptField(user.TotpSecret), code);
             if (!valid && code.Length == BackupCodeLength)
-                valid = await ValidateAndConsumeBackupCodeAsync(user, code, connection, encryptionService);
+                valid = await ValidateAndConsumeBackupCodeAsync(user, code, connection, encryptionService, UserLogId.For(httpContext, user.Id));
         }
         else
         {
@@ -335,7 +335,7 @@ public static class AuthEndpoints
         catch { return false; }
     }
 
-    private static async Task<bool> ValidateAndConsumeBackupCodeAsync(User user, string normalizedCode, SqliteConnection connection, EncryptionService encryptionService)
+    private static async Task<bool> ValidateAndConsumeBackupCodeAsync(User user, string normalizedCode, SqliteConnection connection, EncryptionService encryptionService, string logId)
     {
         if (string.IsNullOrEmpty(user.BackupCodes)) return false;
         try
@@ -367,7 +367,7 @@ public static class AuthEndpoints
                 "UPDATE Users SET BackupCodes = @Codes WHERE Id = @Id",
                 new { Codes = encryptionService.Encrypt(JsonSerializer.Serialize(hashes)), user.Id });
 
-            Log.Warning("User {Username} signed in with a backup code. {Remaining} code(s) remaining.", user.Username, hashes.Count);
+            Log.Warning("User {UserId} signed in with a backup code. {Remaining} code(s) remaining.", logId, hashes.Count);
             return true;
         }
         catch { return false; }

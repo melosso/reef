@@ -621,7 +621,7 @@ public class AdminService
 
             if (rowsAffected > 0)
             {
-                Log.Information("Soft deleted user {UserId} by {DeletedBy}", userId, deletedBy);
+                Log.Information("Soft deleted user {UserId}", UserLogId.For(_ids, userId));
             }
 
             return rowsAffected > 0;
