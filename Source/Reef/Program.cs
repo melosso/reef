@@ -233,6 +233,8 @@ public partial class Program
             Log.Debug("Done! Job cleanup completed");
 
             var app = builder.Build();
+            using (var scope = app.Services.CreateScope())
+                await scope.ServiceProvider.GetRequiredService<Reef.Core.Workflows.Engine.WorkflowEngine>().ReleaseInterruptedAsync();
 
             // Record application startup time for uptime tracking and get startup token
             var startupToken = await RecordApplicationStartupAsync(connectionString);

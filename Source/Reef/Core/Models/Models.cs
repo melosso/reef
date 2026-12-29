@@ -367,6 +367,7 @@ public class DeltaSyncResult
     public List<(Dictionary<string, object> Row, string Reason)> SkippedRows { get; set; } = new();
     public int TotalRowsProcessed { get; set; }
     public Dictionary<string, string> NewHashState { get; set; } = new();
+    public Dictionary<string, string> PreviousHashes { get; set; } = new();
 }
 
 /// <summary>

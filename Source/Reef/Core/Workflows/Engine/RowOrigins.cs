@@ -35,13 +35,15 @@ public class RowOrigins(bool tracksSteps = false)
     public List<Row> From(string stepId, Row row) =>
         _steps.TryGetValue(stepId, out var rows) ? [.. Walk(row, rows).Where(rows.Contains)] : [];
 
-    public CheckpointRows Save(IEnumerable<Row> known, IEnumerable<FailedRow> failures)
+    public CheckpointRows Save(IEnumerable<Row> known, IEnumerable<FailedRow> failures, List<SyncReservation> reservations)
     {
         var ids = new Dictionary<object, int>(ReferenceEqualityComparer.Instance);
         var rows = new List<Row>();
         List<int> positions = [.. known.Select(Id)];
         var count = rows.Count;
         List<CheckpointFailure> failed = [.. failures.Select(f => new CheckpointFailure(Id(f.Row), f.Error))];
+        foreach (var reservation in reservations)
+            reservation.Numbers = reservation.Ids.ToDictionary(p => Id((Row)p.Key), p => p.Value);
         var links = new List<int[]>();
         for (var i = 0; i < rows.Count; i++)
         {
@@ -55,7 +57,8 @@ public class RowOrigins(bool tracksSteps = false)
             Others = rows[count..],
             Links = links,
             Steps = _steps.ToDictionary(s => s.Key, s => s.Value.Where(ids.ContainsKey).Select(r => ids[r]).ToList()),
-            Failures = failed
+            Failures = failed,
+            Reservations = reservations
         };
 
         int Id(Row row)
@@ -89,6 +92,9 @@ public class RowOrigins(bool tracksSteps = false)
             origins._origins.Add(rows[link[0]], [.. link.Skip(1).Select(id => rows[id])]);
         foreach (var (step, ids) in saved.Steps)
             origins._steps[step] = new(ids.Select(id => rows[id]), ReferenceEqualityComparer.Instance);
+        foreach (var reservation in saved.Reservations)
+            foreach (var (number, id) in reservation.Numbers)
+                reservation.Ids[rows[number]] = id;
         return (origins, [.. saved.Failures.Select(f => new FailedRow(rows[f.Row], f.Error))]);
     }
 

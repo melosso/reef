@@ -22,7 +22,7 @@ public class WorkflowCheckpointCodec(EncryptionService encryption)
             States = state.States,
             Files = Directory.EnumerateFiles(workFolder, "*", SearchOption.AllDirectories).ToDictionary(f => Path.GetRelativePath(workFolder, f), File.ReadAllBytes)
         };
-        checkpoint.Rows = state.Origins.Save(Lists(checkpoint).SelectMany(l => l), state.Failures);
+        checkpoint.Rows = state.Origins.Save(Lists(checkpoint).SelectMany(l => l), state.Failures, [.. state.Reserved, .. state.Reservations]);
         return encryption.Encrypt(JsonSerializer.Serialize(checkpoint, Json));
     }
 

@@ -44,11 +44,12 @@ public class DeltaSyncNodeExecutor(DeltaSyncService deltas) : INodeExecutor
         var result = await deltas.ProcessDeltaAsync(0, rows, settings, scope, NodeConfig.Flag(config, "LegacyImportHashes"));
 
         string[] keys = settings.MatchEntireRow ? [DeltaSyncIdentityService.RowHashColumn] : columns;
-        var ids = new Dictionary<object, string>(ReferenceEqualityComparer.Instance);
+        var reserved = new SyncReservation { NodeId = context.Node.Id, Scope = scope, Keys = keys, Normalization = settings.ReefIdNormalization };
         var passed = result.NewRows.Concat(result.ChangedRows).Select(r =>
         {
             var row = context.Origins.Link(r.ToDictionary(c => c.Key, c => (object?)c.Value), sources[r]);
-            ids[row] = Id(row)!;
+            var id = reserved.Ids[row] = reserved.Id(row)!;
+            reserved.Rows[id] = new(result.NewHashState[id], result.PreviousHashes.GetValueOrDefault(id));
             return row;
         }).ToList();
         var groups = new Dictionary<string, WorkflowItems> { ["new"] = Group(result.NewRows), ["changed"] = Group(result.ChangedRows), ["unchanged"] = Group(result.UnchangedRows) };
@@ -59,7 +60,8 @@ public class DeltaSyncNodeExecutor(DeltaSyncService deltas) : INodeExecutor
             passed.AddRange(deleted.Items.Zip(result.DeletedReefIds).Select(p =>
             {
                 var row = new Dictionary<string, object?>(p.First) { ["_ReefDeleted"] = true, ["_ReefDeletedAt"] = DateTime.UtcNow };
-                ids[row] = p.Second;
+                reserved.Ids[row] = p.Second;
+                reserved.Rows[p.Second] = new(null, null);
                 return row;
             }));
         }
@@ -79,25 +81,14 @@ public class DeltaSyncNodeExecutor(DeltaSyncService deltas) : INodeExecutor
             groups["skipped"] = Group(result.SkippedRows.Select(s => new Dictionary<string, object>(s.Row) { ["_ReefSkipReason"] = s.Reason }));
 
         var retention = int.TryParse(NodeConfig.Text(config, "RetentionDays"), out var days) ? days : (int?)null;
+        context.Reservations.Add(reserved);
         return new NodeResult
         {
             Outputs = { [WorkflowPorts.Main] = input.WithRows(passed, outputColumns) },
             Groups = groups,
             OnRunSuccess = async () =>
             {
-                var failed = new HashSet<string>();
-                foreach (var failure in context.RunFailures)
-                {
-                    var traced = context.Origins.Trace(failure.Row).Where(ids.ContainsKey).Select(r => ids[r]).ToList();
-                    if (traced.Count > 0)
-                        failed.UnionWith(traced);
-                    else if (Id(failure.Row) is { } id)
-                        failed.Add(id);
-                }
-                // Rows that failed before this step can have another ID here
-                var failedRows = context.RunFailures.Select(f => f.Row).ToHashSet<object>(ReferenceEqualityComparer.Instance);
-                if (failedRows.Count > 0)
-                    failed.UnionWith(ids.Where(p => context.Origins.Trace((Dictionary<string, object?>)p.Key).Any(failedRows.Contains)).Select(p => p.Value));
+                var failed = reserved.FailedIds(context.RunFailures, context.Origins);
                 foreach (var id in failed)
                     result.NewHashState.Remove(id);
                 result.DeletedReefIds.RemoveAll(failed.Contains);
@@ -107,12 +98,6 @@ public class DeltaSyncNodeExecutor(DeltaSyncService deltas) : INodeExecutor
                     await deltas.CleanupOldStateAsync(0, retention.Value, scope, settings.IncludeDeleted);
             }
         };
-
-        string? Id(Dictionary<string, object?> row)
-        {
-            var values = keys.Select(key => row.FirstOrDefault(c => c.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value).ToArray();
-            return values.Any(v => v is null or DBNull) ? null : DeltaSyncIdentityService.Key(values!, settings.ReefIdNormalization);
-        }
     }
 
     private static WorkflowItems Group(IEnumerable<Dictionary<string, object>> rows) =>

@@ -11,4 +11,5 @@ public class CheckpointRows
     public List<int[]> Links { get; init; } = [];
     public Dictionary<string, List<int>> Steps { get; init; } = [];
     public List<CheckpointFailure> Failures { get; init; } = [];
+    public List<SyncReservation> Reservations { get; init; } = [];
 }

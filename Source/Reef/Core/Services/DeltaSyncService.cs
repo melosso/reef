@@ -5,6 +5,7 @@ using System.Text;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Reef.Core.Models;
+using Reef.Core.Workflows.Models;
 using Serilog;
 
 namespace Reef.Core.Services;
@@ -70,7 +71,10 @@ public class DeltaSyncService(DatabaseConfig config, DeltaSyncIdentityService id
             else if (previousHash == hash || legacyImportHashes && LegacyImportHash(row, config.HashAlgorithm) == previousHash)
                 result.UnchangedRows.Add(row);
             else
+            {
                 result.ChangedRows.Add(row);
+                result.PreviousHashes[reefId] = previousHash!;
+            }
         }
 
         // Without a single readable id the source itself may be wrong, so nothing counts as deleted
@@ -106,6 +110,25 @@ public class DeltaSyncService(DatabaseConfig config, DeltaSyncIdentityService id
         await transaction.CommitAsync();
 
         ExecutionLogContext.Event("DeltaSync.Committed").Debug("Saved state for {RowCount} rows", deltaSyncResult.NewHashState.Count);
+    }
+
+    // Puts back what a paused run saved, unless a later run saved something newer
+    public async Task ReleaseAsync(string scope, IEnumerable<KeyValuePair<string, SyncReservedRow>> rows)
+    {
+        await using var db = new SqliteConnection(_connectionString);
+        await db.OpenAsync();
+        await using var transaction = await db.BeginTransactionAsync();
+        foreach (var (id, row) in rows)
+        {
+            var sql = row switch
+            {
+                { Hash: null } => "UPDATE DeltaSyncState SET IsDeleted = 0, DeletedAt = NULL WHERE Scope = @scope AND ReefId = @id AND IsDeleted = 1",
+                { PreviousHash: null } => "DELETE FROM DeltaSyncState WHERE Scope = @scope AND ReefId = @id AND RowHash = @Hash AND IsDeleted = 0",
+                _ => "UPDATE DeltaSyncState SET RowHash = @PreviousHash WHERE Scope = @scope AND ReefId = @id AND RowHash = @Hash AND IsDeleted = 0"
+            };
+            await db.ExecuteAsync(sql, new { scope, id, row.Hash, row.PreviousHash }, transaction);
+        }
+        await transaction.CommitAsync();
     }
 
     /// <summary>
