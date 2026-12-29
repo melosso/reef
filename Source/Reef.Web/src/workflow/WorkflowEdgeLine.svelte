@@ -34,7 +34,7 @@
   </EdgeLabel>
 {/if}
 <EdgeLabel x={geometry[1]} y={geometry[2]} transparent>
-  {#if !actions.readonly}<div class={['tools', 'nopan', { shown: selected || hovered, cramped }]}>
+  {#if !actions.readonly}<div class={['tools', 'nopan', { shown: selected || hovered, cramped, below: targetY > sourceY }]}>
       <button
         type="button"
         tabindex={selected ? 0 : -1}
@@ -80,6 +80,9 @@
   }
   .tools.cramped {
     padding-bottom: 30px;
+  }
+  .tools.cramped.below {
+    padding: 30px 0 0;
   }
   .tools.shown,
   .tools:hover,
