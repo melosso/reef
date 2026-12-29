@@ -86,7 +86,7 @@ const still = async (name, path, prepare) => {
 const orderImport = workflows.find((workflow) => workflow.name === 'ERP order import').id;
 const imported = await context.request.post(`${BASE_URL}/api/workflows/${orderImport}/run?trigger=received`, { headers });
 assert.equal((await imported.json()).status, 'Success');
-await page.setViewportSize({ width: 1440, height: 960 });
+await page.setViewportSize({ width: 1280, height: 815 });
 await still('screenshot-site', `/workflows/${orderImport}`);
 await page.setViewportSize({ width: 1440, height: 890 });
 await still('screenshot', `/workflows/${orderImport}`);
@@ -224,7 +224,7 @@ const { 'screenshot-site': site, ...wide } = stills;
 for (const [name, png] of [...Object.entries(wide), ['screenshot-site', site]]) {
     if (name === 'screenshot-site') {
         await poster.setViewportSize({ width: 1200, height: 900 });
-        await poster.addStyleTag({ content: 'body { height: 900px } #window, #shade { top: 97px; height: 706px } #screen { height: 680px }' });
+        await poster.addStyleTag({ content: 'body { height: 900px } #window, #shade { left: 36px; top: 78px; width: 1128px; height: 744px } #screen { width: 1128px; height: 718px }' });
     }
     await poster.evaluate(async (data) => {
         const over = document.getElementById('over');
