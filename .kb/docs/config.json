@@ -1,6 +1,6 @@
 {
   "title": "Reef",
-  "titleTemplate": ":title · :siteName",
+  "titleTemplate": ":title - :siteName",
   "description": "Low-code, API-first integration platform",
   "lang": "en",
   "brand": "Reef",
