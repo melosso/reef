@@ -178,8 +178,8 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 {
                     var result = await invoker.InvokeAsync(context, ct);
                     outputs = result.Outputs;
-                    // Rows on an error output run again next time, Continue means the failure is accepted
-                    if (WorkflowNodeCatalog.Catalog.Find(node.Type) is { } definition && StepErrors.HasErrorPort(definition, context.Config))
+                    // Failed rows run again next time, Continue means the failure is accepted
+                    if (WorkflowNodeCatalog.Catalog.Find(node.Type) is { } definition && StepErrors.Policy(definition, context.Config) is StepErrors.Rows or StepErrors.ErrorOutput)
                         failures.AddRange(result.FailedRows);
                     if (result.Hold is { } hold)
                     {

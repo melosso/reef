@@ -237,18 +237,17 @@ public class DatabaseImportTarget : IImportTarget
             try
             {
                 var batchResult = await InsertBatchInternalAsync(db, tx, batch, context, ct);
-                result.RowsInserted += batchResult.RowsInserted;
+                var undone = batchResult.RowsFailed > 0 && context.OnRowFailure == "Rollback";
+                if (undone)
+                    await tx.RollbackAsync(ct);
+                else
+                    await tx.CommitAsync(ct);
+
+                result.RowsInserted += undone ? 0 : batchResult.RowsInserted;
+                result.RowsUpdated += undone ? 0 : batchResult.RowsUpdated;
                 result.RowsSkipped += batchResult.RowsSkipped;
                 result.RowsFailed += batchResult.RowsFailed;
                 result.Errors.AddRange(batchResult.Errors);
-
-                if (batchResult.RowsFailed > 0 && context.OnRowFailure == "Rollback")
-                {
-                    await tx.RollbackAsync(ct);
-                    continue;
-                }
-
-                await tx.CommitAsync(ct);
             }
             catch (Exception ex)
             {
@@ -293,7 +292,7 @@ public class DatabaseImportTarget : IImportTarget
             {
                 var cols = string.Join(", ", mappedRow.Keys.Select(c => QuoteIdentifier(connType, c)));
                 var parms = string.Join(", ", mappedRow.Keys.Select(c => Param(mappedRow, c)));
-                var sql = $"INSERT INTO {QuoteTable(connType, table)} ({cols}) VALUES ({parms})";
+                var sql = RowSql(connType, $"INSERT INTO {QuoteTable(connType, table)} ({cols}) VALUES ({parms})");
 
                 var dynParams = Params(mappedRow);
 
@@ -304,6 +303,7 @@ public class DatabaseImportTarget : IImportTarget
             }
             catch (Exception ex) when (IsConstraintViolation(ex))
             {
+                await UndoRowAsync(db, tx, connType, ct);
                 if (context.OnConstraintViolation == "SkipRow")
                 {
                     result.RowsSkipped++;
@@ -329,8 +329,9 @@ public class DatabaseImportTarget : IImportTarget
                     if (context.OnRowFailure == "Fail") throw;
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
+                await UndoRowAsync(db, tx, connType, ct);
                 HandleRowError(result, rowNum, null, ex, context.OnRowFailure);
                 if (context.OnRowFailure == "Fail") throw;
             }
@@ -338,6 +339,17 @@ public class DatabaseImportTarget : IImportTarget
 
         return result;
     }
+
+    // One failed statement ends a Postgres transaction, so each row gets a savepoint in the same round trip
+    private static string RowSql(string connType, string sql) => IsPostgres(connType) ? $"SAVEPOINT reef_row; {sql}; RELEASE SAVEPOINT reef_row" : sql;
+
+    private static async Task UndoRowAsync(IDbConnection db, IDbTransaction tx, string connType, CancellationToken ct)
+    {
+        if (IsPostgres(connType))
+            await db.ExecuteAsync(new CommandDefinition("ROLLBACK TO SAVEPOINT reef_row", transaction: tx, cancellationToken: ct));
+    }
+
+    private static bool IsPostgres(string connType) => connType is "POSTGRESQL" or "POSTGRES";
 
     // Upsert batch──
 
@@ -369,8 +381,9 @@ public class DatabaseImportTarget : IImportTarget
                         result.RowsInserted += upsertResult.Inserted;
                         result.RowsUpdated += upsertResult.Updated;
                     }
-                    catch (Exception ex)
+                    catch (Exception ex) when (!ct.IsCancellationRequested)
                     {
+                        await UndoRowAsync(db, tx, connType, ct);
                         HandleRowError(result, rowNum, null, ex, context.OnRowFailure);
                         if (context.OnRowFailure == "Fail") throw;
                     }
@@ -380,8 +393,10 @@ public class DatabaseImportTarget : IImportTarget
             }
             catch
             {
-                await tx.RollbackAsync(ct);
-                if (context.OnRowFailure == "Fail") throw;
+                // The server may have ended the transaction already
+                if (tx.Connection is not null)
+                    await tx.RollbackAsync(CancellationToken.None);
+                throw;
             }
         }
 
@@ -408,7 +423,7 @@ public class DatabaseImportTarget : IImportTarget
             var parms = string.Join(", ", row.Keys.Select(c => Param(row, c)));
             var insertSql = $"INSERT INTO {QuoteTable(connType, table)} ({cols}) VALUES ({parms})";
             var dp = Params(row);
-            await db.ExecuteAsync(new CommandDefinition(insertSql, dp, tx,
+            await db.ExecuteAsync(new CommandDefinition(RowSql(connType, insertSql), dp, tx,
                 commandTimeout: context.CommandTimeoutSeconds, cancellationToken: ct));
             return (1, 0);
         }
@@ -513,7 +528,7 @@ RETURNING xmax";
         var dp = Params(row);
 
         var xmax = await db.QueryFirstOrDefaultAsync<long?>(
-            new CommandDefinition(sql, dp, tx, commandTimeout: context.CommandTimeoutSeconds, cancellationToken: ct));
+            new CommandDefinition(RowSql("POSTGRESQL", sql), dp, tx, commandTimeout: context.CommandTimeoutSeconds, cancellationToken: ct));
 
         // xmax = 0 means INSERT, non-zero means UPDATE
         return xmax == 0 ? (1, 0) : (0, 1);
@@ -726,7 +741,7 @@ ON CONFLICT ({keyList}) {conflictAction}";
         SqlException se => se.Number is 2601 or 2627,
         MySqlException me => me.Number is 1062,
         PostgresException pe => pe.SqlState == "23505",
-        SqliteException sqe => sqe.SqliteErrorCode is 19 or 1555, // SQLITE_CONSTRAINT, SQLITE_CONSTRAINT_PRIMARYKEY
+        SqliteException sqe => sqe.SqliteExtendedErrorCode is 1555 or 2067, // Primary key and unique, not a check or a foreign key
         _ => ex.Message.Contains("duplicate", StringComparison.OrdinalIgnoreCase)
              || ex.Message.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase)
              || ex.Message.Contains("PRIMARY KEY", StringComparison.OrdinalIgnoreCase)

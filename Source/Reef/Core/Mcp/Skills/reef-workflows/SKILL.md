@@ -93,7 +93,7 @@ File names use single braces: `{workflow}`, `{date}`, `{time}`, `{timestamp}`, `
 
 ### Import only what is new
 
-Smart Sync remembers a row when the run succeeds. A row that failed while the run went on would never come back, so the write step stops on a failed row.
+Smart Sync remembers a row when the run succeeds. A row that failed while the run went on comes back on the next run, unless `OnError` is `Continue`. Here the write step stops on a failed row, so you see the problem at once.
 
 ```json
 {

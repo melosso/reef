@@ -18,17 +18,20 @@ public class WriteNodeExecutor(ConnectionService connections, DatabaseImportTarg
             ?? throw new NodeExecutionException("Target connection not found");
         var format = NodeConfig.Text(config, "FileFormat") is { Length: > 0 } fileFormat ? fileFormat : "CSV";
         var filePath = NodeConfig.Text(config, "FilePath");
+        var load = NodeConfig.Text(config, "Load") is { Length: > 0 } chosen ? chosen : "Upsert";
         var write = new ImportWriteContext
         {
             TargetType = isLocal ? "LocalFile" : "Database",
             TargetConnection = connection,
             TargetTable = NodeConfig.Text(config, "Table"),
-            LoadStrategy = NodeConfig.Text(config, "Load") is { Length: > 0 } load ? load : "Upsert",
+            LoadStrategy = load,
             UpsertKeyColumns = [.. NodeConfig.Text(config, "KeyColumns").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)],
             CommandTimeoutSeconds = Number(config, "TimeoutSeconds", 120),
             BatchSize = Number(config, "BatchSize", 500),
             TargetFilePath = filePath.Length == 0 ? null : FileNames.Generate(filePath, context.Workflow.Name, format.ToLowerInvariant()),
             TargetFormat = format,
+            // Insert skips rows that exist, Append promised to write them
+            OnConstraintViolation = load == "Append" ? "Report" : "SkipRow",
             TargetWriteMode = NodeConfig.Text(config, "ExistingFile") is { Length: > 0 } mode ? mode : "Overwrite"
         };
         IImportTarget target = isLocal ? localFile : database;
@@ -52,11 +55,15 @@ public class WriteNodeExecutor(ConnectionService connections, DatabaseImportTarg
             }
 
         var failed = results.Sum(r => r.RowsFailed);
+        var written = results.Sum(r => r.RowsInserted + r.RowsUpdated);
+        // Without the table every row fails, and that is no problem of the rows
+        if (connection is not null && failed > 0 && written == 0 && await database.TestAsync(connection, write.TargetTable, ct) is { Success: false } test)
+            throw new NodeExecutionException(test.Message ?? "Target table not found");
         var firstError = results.SelectMany(r => r.Errors).Select(e => e.ErrorMessage).FirstOrDefault();
         return new NodeResult
         {
             Outputs = { [WorkflowPorts.Main] = input },
-            Activity = new("written", results.Sum(r => r.RowsInserted + r.RowsUpdated)),
+            Activity = new("written", written),
             Warning = failed == 0 ? null : $"{failed} rows were not written, first: {firstError}",
             RowsFailed = failed > 0,
             FailedRows = failures

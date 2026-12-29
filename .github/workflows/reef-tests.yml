@@ -13,7 +13,14 @@ jobs:
     env:
       RABBITMQ_TEST_URL: amqp://guest:guest@127.0.0.1:5672/
       KAFKA_TEST_SERVERS: 127.0.0.1:29092
+      POSTGRES_TEST_CONNECTION: Host=127.0.0.1;Username=postgres;Password=postgres
     services:
+      postgres:
+        image: postgres:18-alpine
+        ports: ["5432:5432"]
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
       rabbitmq:
         image: rabbitmq:4.4-alpine
         ports: ["5672:5672"]
