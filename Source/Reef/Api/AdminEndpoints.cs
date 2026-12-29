@@ -144,6 +144,8 @@ public static class AdminEndpoints
                 return Results.Forbid();
             }
 
+            if (request.DatabaseSizeThresholdBytes < 0)
+                return Results.BadRequest(new { error = "The database size threshold cannot be negative" });
             var success = await service.UpdateNotificationSettingsAsync(request);
 
             if (success)
@@ -311,13 +313,8 @@ public static class AdminEndpoints
                 UpdatedAt = DateTime.UtcNow,
                 Hash = ""
             };
-            // Send a test notification (fire and forget)
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    var subject = "[Reef] Test Notification";
-                    var body = $@"
+            var subject = "[Reef] Test Notification";
+            var body = $@"
 <!doctype html>
 <html lang=""en"">
 <head>
@@ -381,83 +378,74 @@ public static class AdminEndpoints
 </html>
 ";
 
-                    // Decrypt destination config and send
-                    var decryptedConfig = destination.ConfigurationJson;
+            // Decrypt destination config and send
+            var decryptedConfig = destination.ConfigurationJson;
 
-                    // Check if configuration is encrypted before attempting decryption
-                    if (encryptionService.IsEncrypted(decryptedConfig))
-                    {
-                        decryptedConfig = encryptionService.Decrypt(decryptedConfig);
-                    }
+            // Check if configuration is encrypted before attempting decryption
+            if (encryptionService.IsEncrypted(decryptedConfig))
+            {
+                decryptedConfig = encryptionService.Decrypt(decryptedConfig);
+            }
 
-                    var emailConfig = System.Text.Json.JsonSerializer.Deserialize<EmailDestinationConfiguration>(decryptedConfig);
-                    if (emailConfig == null) throw new Exception("Failed to deserialize email configuration");
+            var emailConfig = System.Text.Json.JsonSerializer.Deserialize<EmailDestinationConfiguration>(decryptedConfig);
+            if (emailConfig == null) throw new Exception("Failed to deserialize email configuration");
 
-                    // Override recipients if specified
-                    if (!string.IsNullOrWhiteSpace(request.RecipientEmails))
-                    {
-                        emailConfig.ToAddresses = request.RecipientEmails
-                            .Split(',')
-                            .Select(e => e.Trim())
-                            .Where(e => !string.IsNullOrWhiteSpace(e))
-                            .ToList();
-                    }
+            // Override recipients if specified
+            if (!string.IsNullOrWhiteSpace(request.RecipientEmails))
+            {
+                emailConfig.ToAddresses = request.RecipientEmails
+                    .Split(',')
+                    .Select(e => e.Trim())
+                    .Where(e => !string.IsNullOrWhiteSpace(e))
+                    .ToList();
+            }
 
-                    // Construct message
-                    var message = new MimeKit.MimeMessage();
-                    message.From.Add(new MimeKit.MailboxAddress(emailConfig.FromName ?? "Reef", emailConfig.FromAddress));
-                    foreach (var recipient in emailConfig.ToAddresses)
-                    {
-                        if (!string.IsNullOrWhiteSpace(recipient))
-                        {
-                            try { message.To.Add(MimeKit.MailboxAddress.Parse(recipient.Trim())); }
-                            catch { }
-                        }
-                    }
-                    message.Subject = subject;
-                    var bodyBuilder = new MimeKit.BodyBuilder { HtmlBody = body };
-                    message.Body = bodyBuilder.ToMessageBody();
-
-                    // Detect email provider (with fallback detection for backward compatibility)
-                    string providerType = emailConfig.EmailProvider?.ToLower() ?? "";
-
-                    // If EmailProvider is not set, detect from configuration fields
-                    if (string.IsNullOrEmpty(providerType))
-                    {
-                        if (!string.IsNullOrEmpty(emailConfig.ResendApiKey))
-                        {
-                            providerType = "resend";
-                        }
-                        else if (!string.IsNullOrEmpty(emailConfig.SendGridApiKey))
-                        {
-                            providerType = "sendgrid";
-                        }
-                        else
-                        {
-                            providerType = "smtp";
-                        }
-                    }
-
-                    var emailProvider = EmailDestination.ProviderFor(providerType);
-
-                    var result = await emailProvider.SendEmailAsync(message, emailConfig);
-                    if (result.Success)
-                    {
-                        Log.Information("Test notification sent successfully to {RecipientCount} recipients",
-                            emailConfig.ToAddresses.Count);
-                    }
-                    else
-                    {
-                        Log.Warning("Test notification failed: {Error}", result.ErrorMessage);
-                    }
-                }
-                catch (Exception testEx)
+            // Construct message
+            var message = new MimeKit.MimeMessage();
+            message.From.Add(new MimeKit.MailboxAddress(emailConfig.FromName ?? "Reef", emailConfig.FromAddress));
+            foreach (var recipient in emailConfig.ToAddresses)
+            {
+                if (!string.IsNullOrWhiteSpace(recipient))
                 {
-                    Log.Error(testEx, "Error sending test notification");
+                    try { message.To.Add(MimeKit.MailboxAddress.Parse(recipient.Trim())); }
+                    catch { }
                 }
-            });
+            }
+            message.Subject = subject;
+            var bodyBuilder = new MimeKit.BodyBuilder { HtmlBody = body };
+            message.Body = bodyBuilder.ToMessageBody();
 
-            return Results.Ok(new { message = "Test notification queued for sending. Check your email." });
+            // Detect email provider (with fallback detection for backward compatibility)
+            string providerType = emailConfig.EmailProvider?.ToLower() ?? "";
+
+            // If EmailProvider is not set, detect from configuration fields
+            if (string.IsNullOrEmpty(providerType))
+            {
+                if (!string.IsNullOrEmpty(emailConfig.ResendApiKey))
+                {
+                    providerType = "resend";
+                }
+                else if (!string.IsNullOrEmpty(emailConfig.SendGridApiKey))
+                {
+                    providerType = "sendgrid";
+                }
+                else
+                {
+                    providerType = "smtp";
+                }
+            }
+
+            var emailProvider = EmailDestination.ProviderFor(providerType);
+
+            var result = await emailProvider.SendEmailAsync(message, emailConfig);
+            if (result.Success)
+            {
+                Log.Information("Test notification sent successfully to {RecipientCount} recipients",
+                    emailConfig.ToAddresses.Count);
+                return Results.Ok(new { success = true, message = "Test email sent" });
+            }
+            Log.Warning("Test notification failed: {Error}", result.ErrorMessage);
+            return Results.Ok(new { success = false, message = result.ErrorMessage ?? "Sending failed" });
         }
         catch (Exception ex)
         {
@@ -1223,11 +1211,13 @@ public static class AdminEndpoints
             {
                 return Results.BadRequest(new { error = "API key name is required" });
             }
+            if (!string.IsNullOrWhiteSpace(request.Permissions) && !ApiKeyValidator.IsValid(request.Permissions))
+                return Results.BadRequest(new { error = "Enter the permissions as a JSON object, for example {\"write\":true}" });
 
             var createdBy = context.User.Identity?.Name ?? "Unknown";
             var (keyId, apiKeyValue) = await service.CreateApiKeyAsync(
                 request.Name.Trim(),
-                request.Permissions ?? "{}",
+                string.IsNullOrWhiteSpace(request.Permissions) ? "{}" : request.Permissions,
                 request.ExpiresAt);
 
             // Audit log
