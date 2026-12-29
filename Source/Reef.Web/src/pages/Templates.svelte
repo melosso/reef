@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RetryLoad from '../components/RetryLoad.svelte';
   import { openPreview } from '../lib/preview';
   import { peek } from '../lib/responseCache';
   import { overviewTabs } from '../lib/nav';
@@ -10,12 +11,13 @@
   import { sorting } from '../lib/sorting.svelte';
   import StatusMark from '../components/StatusMark.svelte';
   import CodeEditor from '../editor/CodeEditor.svelte';
-  import { api } from '../lib/api';
+  import { api, ApiError, type FieldError } from '../lib/api';
   import { confirm } from '../lib/confirm.svelte';
   import { copyText, notify } from '../lib/notify';
   import { navigate } from '../lib/router.svelte';
   import { detailRoute } from '../lib/detailRoute.svelte';
   import { tooltip } from '../lib/tooltip';
+  import { unsavedChanges } from '../lib/unsavedChanges.svelte';
   import type { GitHubFile } from '../models/GitHubFile';
   import type { QueryTemplate } from '../models/QueryTemplate';
   import type { TemplatePreview } from '../models/TemplatePreview';
@@ -91,9 +93,12 @@
 
   let templates = $state<QueryTemplate[]>(peek('/api/templates') ?? []);
   let loaded = $state(peek('/api/templates') !== undefined);
+  let failed = $state(false);
   let search = $state('');
   let typeFilter = $state('');
   let form = $state<Form | null>(null);
+  const changes = unsavedChanges(() => form);
+  let errors = $state<FieldError[]>([]);
   let validated = $state<'pending' | 'valid' | 'invalid' | null>(null);
   let busy = $state<string | null>(null);
   let gallery = $state<GitTemplate[] | null>(null);
@@ -102,11 +107,14 @@
   let pendingGuide = $state<string>('');
 
   async function load() {
-    templates = await api.get<QueryTemplate[]>('/api/templates').catch((e) => {
+    try {
+      templates = await api.get<QueryTemplate[]>('/api/templates');
+      loaded = true;
+      failed = false;
+    } catch (e) {
+      failed = !loaded;
       notify.fail(e, 'templates');
-      return [];
-    });
-    loaded = true;
+    }
   }
 
   $effect(() => {
@@ -162,6 +170,7 @@
 
   function create() {
     form = blank();
+    changes.markSaved();
     validated = 'pending';
   }
 
@@ -179,6 +188,7 @@
         template: t.type === 'DocumentTemplate' ? stripDirectives(t.template ?? '').trim() : (t.template ?? ''),
         doc: parseDirectives(t.template ?? ''),
       };
+      changes.markSaved();
       validated = VALIDATED.includes(t.type) ? 'pending' : null;
     } catch (e) {
       notify.fail(e);
@@ -187,11 +197,16 @@
 
   function dismiss() {
     form = null;
+    errors = [];
   }
 
   function close() {
-    dismiss();
     records.close();
+  }
+
+  function finish() {
+    changes.markSaved();
+    close();
   }
 
   function changeType(type: string) {
@@ -260,11 +275,12 @@
       else await api.post('/api/templates', body);
       notify.success(`${form.name} saved`, { key: 'tpl-save' });
       const name = form.name;
-      close();
+      finish();
       await load();
       if (pendingGuide) showGuidance(name, pendingGuide);
       pendingGuide = '';
     } catch (err) {
+      errors = err instanceof ApiError ? err.errors : [];
       notify.fail(err, 'tpl-save');
     } finally {
       busy = null;
@@ -284,7 +300,7 @@
     try {
       await api.del(`/api/templates/${t.id}`);
       notify.success(`${t.name} deleted`);
-      if (form?.id === t.id) close();
+      if (form?.id === t.id) finish();
       await load();
     } catch (e) {
       notify.fail(e);
@@ -526,7 +542,8 @@
           {:else}
             <tr>
               <td colspan="6" class="empty">
-                {#if !loaded}Loading templates
+                {#if failed}<RetryLoad what="templates" onretry={load} />
+                {:else if !loaded}Loading templates
                 {:else if templates.length === 0}
                   <div class="empty-state">
                     <StrokeBackground subtle />
@@ -556,7 +573,14 @@
   <Sheet title={form.id ? form.name || 'Template' : 'New template'} onclose={close} wide>
     <form id="template-form" class="fields" onsubmit={save}>
       <div class="grid2">
-        <div class="field"><label for="t-name">Name</label><input id="t-name" bind:value={form.name} autocomplete="off" /></div>
+        <div class="field">
+          <label for="t-name">Name</label><input
+            id="t-name"
+            bind:value={form.name}
+            autocomplete="off"
+            aria-invalid={errors.some((x) => x.field === 'Name') ? 'true' : undefined}
+          />
+        </div>
         <div class="field">
           <label for="t-type">Type</label>
           <select id="t-type" value={form.type} onchange={(e) => changeType(e.currentTarget.value)}>
@@ -581,6 +605,7 @@
         </label>
         <CodeEditor
           id="t-content"
+          label="Template"
           value={form.template}
           rows={14}
           invalid={validated === 'invalid'}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RetryLoad from '../components/RetryLoad.svelte';
   import { navigate, route } from '../lib/router.svelte';
   import { peek } from '../lib/responseCache';
   import { overviewTabs } from '../lib/nav';
@@ -24,6 +25,7 @@
   import { notify } from '../lib/notify';
   import { detailRoute } from '../lib/detailRoute.svelte';
   import { tooltip } from '../lib/tooltip';
+  import { unsavedChanges } from '../lib/unsavedChanges.svelte';
   import type { CheckResult } from '../models/CheckResult';
   import type { Destination } from '../models/Destination';
   import type { DestinationConfig } from '../models/DestinationConfig';
@@ -52,20 +54,25 @@
 
   let list = $state<Destination[]>(peek('/api/destinations') ?? []);
   let loaded = $state(peek('/api/destinations') !== undefined);
+  let failed = $state(false);
   let search = $state('');
   let typeFilter = $state('');
   let form = $state<Form | null>(null);
+  const changes = unsavedChanges(() => form);
   let advanced = $state(false);
   let busy = $state<string | null>(null);
   let endpoints = $state<Endpoint[]>([]);
   let endpointForm = $state<Endpoint | null>(null);
 
   async function load() {
-    list = await api.get<Destination[]>('/api/destinations').catch((e) => {
+    try {
+      list = await api.get<Destination[]>('/api/destinations');
+      loaded = true;
+      failed = false;
+    } catch (e) {
+      failed = !loaded;
       notify.fail(e, 'destinations');
-      return [];
-    });
-    loaded = true;
+    }
   }
 
   $effect(() => {
@@ -97,6 +104,7 @@
   function create() {
     const type = fromNotifications ? 'Email' : 'Local';
     form = { name: '', type, description: '', tags: '', isActive: true, config: defaultsFor(type) };
+    changes.markSaved();
     endpoints = [];
     advanced = false;
   }
@@ -120,6 +128,7 @@
         isActive: d.isActive,
         config: maskSecrets(d.type, fromStored(d.type, d.configurationJson)),
       };
+      changes.markSaved();
       advanced = false;
       endpointForm = null;
       endpoints = ENDPOINT_TYPES.includes(d.type) ? await api.get<Endpoint[]>(`/api/destinations/${id}/endpoints`).catch(() => []) : [];
@@ -130,16 +139,20 @@
 
   function dismiss() {
     form = null;
+    errors = [];
     endpointForm = null;
   }
 
   let errors = $state<FieldError[]>([]);
 
   function close() {
-    errors = [];
-    dismiss();
     if (fromNotifications) void navigate('/admin/notifications', true);
     else records.close();
+  }
+
+  function finish() {
+    changes.markSaved();
+    close();
   }
 
   async function testConfig(configurationJson: string, label: string) {
@@ -184,7 +197,7 @@
       else await api.post('/api/destinations', body);
       errors = [];
       notify.success(`${form.name} saved`, { key: 'dest-save' });
-      close();
+      finish();
       await load();
     } catch (err) {
       errors = err instanceof ApiError ? err.errors : [];
@@ -212,7 +225,7 @@
       const current = await api.get<Destination>(`/api/destinations/${form.id}`);
       await api.put(`/api/destinations/${form.id}`, { ...current, isActive: !off });
       notify.success(`${form.name} turned ${off ? 'off' : 'on'}`);
-      close();
+      finish();
       await load();
     } catch (e) {
       notify.fail(e);
@@ -232,7 +245,7 @@
     try {
       await api.del(`/api/destinations/${d.id}`);
       notify.success(`${d.name} deleted`);
-      if (form?.id === d.id) close();
+      if (form?.id === d.id) finish();
       await load();
     } catch (e) {
       notify.fail(e);
@@ -417,7 +430,8 @@
           {:else}
             <tr>
               <td colspan="6" class="empty">
-                {#if !loaded}Loading destinations
+                {#if failed}<RetryLoad what="destinations" onretry={load} />
+                {:else if !loaded}Loading destinations
                 {:else if list.length === 0}
                   <div class="empty-state">
                     <StrokeBackground subtle />

@@ -258,7 +258,7 @@
     width: 54px;
   }
   td.copy .btn {
-    min-height: 0;
+    min-height: 24px;
     padding: 3px;
     color: var(--muted);
   }

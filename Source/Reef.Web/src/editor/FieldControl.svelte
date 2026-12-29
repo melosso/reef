@@ -103,6 +103,7 @@
     {:else if field.kind === 'code'}
       <CodeEditor
         {id}
+        label={field.label}
         value={textOf(value)}
         language={/query|sql/i.test(field.key) ? 'sql' : 'plain'}
         placeholder={field.placeholder}

@@ -147,7 +147,7 @@
   <section class="panel">
     <h2 class="panel-head"><label for="e-body">HTML body</label></h2>
     <div class="source">
-      <CodeEditor id="e-body" value={t.htmlBody ?? ''} rows={14} onchange={(v) => (t!.htmlBody = v)} />
+      <CodeEditor id="e-body" label="HTML body" value={t.htmlBody ?? ''} rows={14} onchange={(v) => (t!.htmlBody = v)} />
     </div>
   </section>
 {/if}

@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Connections from '../src/pages/Connections.svelte';
 import { navigate } from '../src/lib/router.svelte';
 
 describe('record connections', () => {
   afterEach(async () => {
+    cleanup();
     await navigate('/connections');
     vi.unstubAllGlobals();
   });

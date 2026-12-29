@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RetryLoad from '../RetryLoad.svelte';
   import { unsavedChanges } from '../../lib/unsavedChanges.svelte';
   import { Pencil, Plus, Trash2 } from '@lucide/svelte';
   import Sheet from '../Sheet.svelte';
@@ -29,11 +30,18 @@
   const changes = unsavedChanges(() => form);
   let busy = $state(false);
 
+  let loaded = $state(false);
+  let failed = $state(false);
+
   async function load() {
-    users = await api.get<User[]>('/api/admin/users').catch((e) => {
+    try {
+      users = await api.get<User[]>('/api/admin/users');
+      loaded = true;
+      failed = false;
+    } catch (e) {
+      failed = !loaded;
       notify.fail(e, 'users');
-      return [];
-    });
+    }
   }
 
   $effect(() => {
@@ -176,7 +184,13 @@
           </td>
         </tr>
       {:else}
-        <tr><td colspan="6" class="empty">No users</td></tr>
+        <tr>
+          <td colspan="6" class="empty">
+            {#if failed}<RetryLoad what="users" onretry={load} />
+            {:else if !loaded}Loading users
+            {:else}No users{/if}
+          </td>
+        </tr>
       {/each}
     </tbody>
   </table>

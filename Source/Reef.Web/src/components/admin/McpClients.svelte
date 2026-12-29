@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RetryLoad from '../RetryLoad.svelte';
   import { Plus, Trash2 } from '@lucide/svelte';
   import CreatedKey from './CreatedKey.svelte';
   import { api } from '../../lib/api';
@@ -18,11 +19,18 @@
   let busy = $state(false);
   const changes = unsavedChanges(() => [name, canWrite]);
 
+  let loaded = $state(false);
+  let failed = $state(false);
+
   async function load() {
-    clients = await api.get<McpClient[]>('/api/admin/mcp/clients').catch((e) => {
+    try {
+      clients = await api.get<McpClient[]>('/api/admin/mcp/clients');
+      loaded = true;
+      failed = false;
+    } catch (e) {
+      failed = !loaded;
       notify.fail(e, 'mcp-clients');
-      return [];
-    });
+    }
   }
 
   $effect(() => {
@@ -107,7 +115,13 @@
           </td>
         </tr>
       {:else}
-        <tr><td colspan="3" class="empty">No clients</td></tr>
+        <tr>
+          <td colspan="3" class="empty">
+            {#if failed}<RetryLoad what="clients" onretry={load} />
+            {:else if !loaded}Loading clients
+            {:else}No clients{/if}
+          </td>
+        </tr>
       {/each}
     </tbody>
   </table>

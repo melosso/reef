@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RetryLoad from '../components/RetryLoad.svelte';
   import { isAdmin } from '../lib/session.svelte';
   import { peek } from '../lib/responseCache';
   import { overviewTabs } from '../lib/nav';
@@ -43,6 +44,7 @@
   let total = $state(seed?.totalCount ?? 0);
   let pages = $state(Math.max(1, seed?.totalPages ?? 1));
   let loaded = $state(seed !== undefined);
+  let failed = $state(false);
   let detail = $state<WorkflowExecution | null>(null);
   let rerunning = $state(false);
 
@@ -54,10 +56,12 @@
       runs = result.data;
       total = result.totalCount;
       pages = Math.max(1, result.totalPages);
+      loaded = true;
+      failed = false;
     } catch (e) {
+      failed = !loaded;
       notify.fail(e, 'executions');
     }
-    loaded = true;
   }
 
   $effect(() => {
@@ -194,7 +198,8 @@
           {:else}
             <tr>
               <td colspan="6" class="empty">
-                {#if !loaded}Loading runs
+                {#if failed}<RetryLoad what="runs" onretry={load} />
+                {:else if !loaded}Loading runs
                 {:else if workflowFilter || statusFilter}No run matches the filters.
                 {:else}
                   <div class="empty-state">

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RetryLoad from '../RetryLoad.svelte';
   import { unsavedChanges } from '../../lib/unsavedChanges.svelte';
   import { Plus, RotateCw, Trash2 } from '@lucide/svelte';
   import CreatedKey from './CreatedKey.svelte';
@@ -24,11 +25,18 @@
   const changes = unsavedChanges(() => [name, permissions, expiresAt]);
   let busy = $state(false);
 
+  let loaded = $state(false);
+  let failed = $state(false);
+
   async function load() {
-    keys = await api.get<ApiKey[]>('/api/admin/api-keys').catch((e) => {
+    try {
+      keys = await api.get<ApiKey[]>('/api/admin/api-keys');
+      loaded = true;
+      failed = false;
+    } catch (e) {
+      failed = !loaded;
       notify.fail(e, 'apikeys');
-      return [];
-    });
+    }
   }
 
   $effect(() => {
@@ -184,7 +192,13 @@
           </td>
         </tr>
       {:else}
-        <tr><td colspan="6" class="empty">No API keys</td></tr>
+        <tr>
+          <td colspan="6" class="empty">
+            {#if failed}<RetryLoad what="API keys" onretry={load} />
+            {:else if !loaded}Loading API keys
+            {:else}No API keys{/if}
+          </td>
+        </tr>
       {/each}
     </tbody>
   </table>

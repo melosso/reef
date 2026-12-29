@@ -55,6 +55,12 @@
     min-height: 0;
     padding: 0;
   }
+  .bar:not(.hidden) {
+    z-index: 41;
+  }
+  .bar:not(.hidden) + :global(.view .sheet) {
+    top: 32px;
+  }
   .restored {
     background: color-mix(in srgb, var(--ok) 20%, var(--surface));
   }

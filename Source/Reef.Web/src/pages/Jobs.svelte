@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RetryLoad from '../components/RetryLoad.svelte';
   import { unsavedChanges } from '../lib/unsavedChanges.svelte';
   import { peek } from '../lib/responseCache';
   import { CircleCheck, Copy, History, Pencil, Play, Plus, RotateCcw, Trash2, TriangleAlert, X } from '@lucide/svelte';
@@ -9,7 +10,7 @@
   import { sorting } from '../lib/sorting.svelte';
   import StatusMark from '../components/StatusMark.svelte';
   import type { StatusKind } from '../components/StatusMark.svelte';
-  import { api } from '../lib/api';
+  import { api, ApiError, type FieldError } from '../lib/api';
   import { confirm } from '../lib/confirm.svelte';
   import { formatDateTime, formatNumber, formatRelative } from '../lib/format';
   import { copyText, notify } from '../lib/notify';
@@ -106,9 +107,11 @@
   let jobs = $state<Job[]>(Array.isArray(seed) ? seed : (seed?.data ?? []));
   let metrics = $state<QueueMetrics | null>(peek('/api/jobs/queue/metrics') ?? null);
   let loaded = $state(seed !== undefined);
+  let failed = $state(false);
   let filters = $state(stored());
   let form = $state<Form | null>(null);
   const changes = unsavedChanges(() => form);
+  let errors = $state<FieldError[]>([]);
   let tab = $state<'settings' | 'webhooks'>('settings');
   let hooks = $state<Webhook[]>([]);
   let revealed = $state('');
@@ -121,12 +124,16 @@
   });
 
   async function load() {
-    const j = await api.get<Job[] | PagedResult<Job>>('/api/jobs').catch((e) => {
+    try {
+      const j = await api.get<Job[] | PagedResult<Job>>('/api/jobs');
+      jobs = Array.isArray(j) ? j : (j?.data ?? []);
+      loaded = true;
+      failed = false;
+    } catch (e) {
+      failed = !loaded;
       notify.fail(e, 'jobs');
-      return [];
-    });
-    jobs = Array.isArray(j) ? j : (j?.data ?? []);
-    loaded = true;
+      return;
+    }
     const paused = jobs.filter(isPaused).length;
     if (paused)
       notify.warning(`${paused} ${paused === 1 ? 'job is' : 'jobs are'} auto-paused after repeated failures.`, { key: 'jobs-paused' });
@@ -257,6 +264,7 @@
 
   function dismiss() {
     form = null;
+    errors = [];
   }
 
   function close() {
@@ -295,6 +303,7 @@
       close();
       await load();
     } catch (err) {
+      errors = err instanceof ApiError ? err.errors : [];
       notify.fail(err, 'job-save');
     } finally {
       busy = null;
@@ -366,7 +375,10 @@
     try {
       await api.del(`/api/jobs/${j.id}`);
       notify.success(`${j.name} deleted`);
-      if (form?.id === j.id) close();
+      if (form?.id === j.id) {
+        changes.markSaved();
+        close();
+      }
       await load();
     } catch (e) {
       notify.fail(e);
@@ -583,7 +595,8 @@
           {:else}
             <tr>
               <td colspan="6" class="empty">
-                {#if !loaded}Loading jobs
+                {#if failed}<RetryLoad what="jobs" onretry={load} />
+                {:else if !loaded}Loading jobs
                 {:else if jobs.length === 0}
                   <div class="empty-state">
                     <StrokeBackground subtle />
@@ -613,7 +626,14 @@
     {/if}
     {#if tab === 'settings'}
       <form id="job-form" class="fields" onsubmit={save}>
-        <div class="field"><label for="j-name">Name</label><input id="j-name" bind:value={form.name} autocomplete="off" /></div>
+        <div class="field">
+          <label for="j-name">Name</label><input
+            id="j-name"
+            bind:value={form.name}
+            autocomplete="off"
+            aria-invalid={errors.some((x) => x.field === 'Name') ? 'true' : undefined}
+          />
+        </div>
         <div class="field">
           <label for="j-desc">Description</label><textarea id="j-desc" rows="2" bind:value={form.description}></textarea>
         </div>

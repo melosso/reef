@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RetryLoad from '../components/RetryLoad.svelte';
   import { peek } from '../lib/responseCache';
   import { overviewTabs } from '../lib/nav';
   import { Play, Plus } from '@lucide/svelte';
@@ -27,19 +28,19 @@
   let workflows = $state<Workflow[]>(peek('/api/workflows') ?? []);
   const lastRuns = $derived(runs.latest);
   let loaded = $state(peek('/api/workflows') !== undefined);
+  let failed = $state(false);
   let search = $state('');
   let busy = $state<string | null>(null);
 
   async function load() {
-    const [list] = await Promise.all([
-      listWorkflows().catch((e) => {
-        notify.fail(e, 'workflows');
-        return [];
-      }),
-      refreshRuns().catch(() => {}),
-    ]);
-    workflows = list;
-    loaded = true;
+    try {
+      [workflows] = await Promise.all([listWorkflows(), refreshRuns().catch(() => {})]);
+      loaded = true;
+      failed = false;
+    } catch (e) {
+      failed = !loaded;
+      notify.fail(e, 'workflows');
+    }
   }
 
   $effect(() => {
@@ -227,7 +228,8 @@
           {:else}
             <tr>
               <td colspan="8" class="empty">
-                {#if !loaded}Loading workflows
+                {#if failed}<RetryLoad what="workflows" onretry={load} />
+                {:else if !loaded}Loading workflows
                 {:else if workflows.length === 0}
                   <div class="empty-state">
                     <StrokeBackground subtle />

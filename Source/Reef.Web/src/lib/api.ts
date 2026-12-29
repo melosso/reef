@@ -53,7 +53,7 @@ function messageOf(body: unknown, status: number): string {
     if (typeof text === 'string' && text) return text;
   }
   if (typeof body === 'string' && body && body.length < 300) return body;
-  return `Request failed with status ${status}`;
+  return status === 404 ? 'Not found. It may have been deleted.' : `Request failed with status ${status}`;
 }
 
 function errorsOf(body: unknown): FieldError[] {
