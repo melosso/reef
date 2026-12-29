@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.Internal;
@@ -49,4 +50,20 @@ public class AltchaServiceTests
     [Fact]
     public void DevelopmentAcceptsAnyPayloadSoLocalAgentsCanSignIn() =>
         Service(Environments.Development).Verify(null).Should().BeTrue();
+
+    [Theory]
+    [InlineData("https", "reef.example.com", true)]
+    [InlineData("http", "localhost:8085", true)]
+    [InlineData("http", "app.localhost", true)]
+    [InlineData("http", "127.0.0.1:8085", true)]
+    [InlineData("http", "[::1]:8085", true)]
+    [InlineData("http", "192.168.1.20:8085", false)]
+    [InlineData("http", "reef.example.com", false)]
+    public void AppliesOnlyWhereBrowsersCanSolveIt(string scheme, string host, bool expected)
+    {
+        var request = new DefaultHttpContext().Request;
+        request.Scheme = scheme;
+        request.Host = new HostString(host);
+        AltchaService.Applies(request).Should().Be(expected);
+    }
 }

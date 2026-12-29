@@ -138,7 +138,7 @@ public class WorkflowsMigration(string connectionString)
         {
             await conn.ExecuteAsync("PRAGMA foreign_keys = ON");
         }
-        Log.Information("DeltaSyncState now accepts workflow scopes");
+        Log.Debug("DeltaSyncState now accepts workflow scopes");
     }
 
     // Workflow approvals have no profile
@@ -172,7 +172,7 @@ public class WorkflowsMigration(string connectionString)
         {
             await conn.ExecuteAsync("PRAGMA foreign_keys = ON");
         }
-        Log.Information("PendingEmailApprovals now accepts workflow approvals");
+        Log.Debug("PendingEmailApprovals now accepts workflow approvals");
     }
 
     private static string Replace(string sql, string find, string replacement)

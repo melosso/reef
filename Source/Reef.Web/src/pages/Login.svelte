@@ -155,12 +155,14 @@
         <input type="checkbox" role="switch" bind:checked={rememberMe} disabled={busy} />
         Keep me signed in
       </label>
-      <altcha-widget
-        bind:this={altchaWidget}
-        challenge="/api/auth/altcha"
-        auto="onload"
-        onstatechange={(e) => (altcha = e.detail.state === 'verified' ? (e.detail.payload ?? '') : '')}
-      ></altcha-widget>
+      {#if window.isSecureContext}
+        <altcha-widget
+          bind:this={altchaWidget}
+          challenge="/api/auth/altcha"
+          auto="onload"
+          onstatechange={(e) => (altcha = e.detail.state === 'verified' ? (e.detail.payload ?? '') : '')}
+        ></altcha-widget>
+      {/if}
       <button class="btn primary full" type="submit" aria-busy={busy} disabled={busy}>Sign in</button>
     </form>
   {:else}

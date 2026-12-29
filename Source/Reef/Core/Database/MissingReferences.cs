@@ -49,7 +49,7 @@ public static partial class MissingReferences
         {
             await connection.ExecuteAsync("PRAGMA foreign_keys = ON");
         }
-        Log.Information("Removed references to {Tables} from {Table}", string.Join(", ", missing), name);
+        Log.Debug("Removed references to {Tables} from {Table}", string.Join(", ", missing), name);
     }
 
     private const string Actions = @"\s+ON\s+(DELETE|UPDATE)\s+(SET\s+NULL|SET\s+DEFAULT|CASCADE|RESTRICT|NO\s+ACTION)";

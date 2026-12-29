@@ -31,7 +31,7 @@ public static class TrustedForwardedHeadersExtensions
         var settings = app.Services.GetRequiredService<IOptions<TrustedProxySettings>>().Value;
         if (settings.KnownProxies.Length == 0 && settings.KnownNetworks.Length == 0)
         {
-            Log.Warning("No trusted proxies configured, X-Forwarded headers are ignored. Set KNOWN_PROXIES or KNOWN_NETWORKS behind a reverse proxy.");
+            Log.Information("No trusted proxies configured, X-Forwarded headers are ignored. Set KNOWN_PROXIES or KNOWN_NETWORKS behind a reverse proxy.");
             return app;
         }
 

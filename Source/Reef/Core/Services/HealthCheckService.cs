@@ -203,13 +203,13 @@ public class HealthCheckService : BackgroundService
             {
                 component.Status = "Unhealthy";
                 component.Message = $"Critical: Only {availableGB:F2}GB available";
-                Log.Warning("Disk space critical: {AvailableGB}GB available", availableGB);
+                Log.Warning("Disk space critical: {AvailableGB:F2}GB available", availableGB);
             }
             else if (availableGB < 5)
             {
                 component.Status = "Degraded";
                 component.Message = $"Warning: Only {availableGB:F2}GB available";
-                Log.Warning("Disk space low: {AvailableGB}GB available", availableGB);
+                Log.Warning("Disk space low: {AvailableGB:F2}GB available", availableGB);
             }
             else
             {

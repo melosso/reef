@@ -37,7 +37,7 @@ public static class NotificationTemplateSeeder
                     VALUES (@TemplateType, @Subject, @HtmlBody, 1, @CTAButtonText, @Now, @Now)
                     """,
                     new { TemplateType = type, template.Subject, template.HtmlBody, template.CTAButtonText, Now = now });
-                Log.Information("Added default notification template {TemplateType}", type);
+                Log.Debug("Added default notification template {TemplateType}", type);
             }
             else if (PreviousNotificationTemplates.IsPreviousBody(type, row.HtmlBody))
             {

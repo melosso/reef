@@ -394,7 +394,8 @@ elif [ "$UPDATE" = "yes" ]; then
 else
   echo "Reef $TAG is installed in $DIR."
 fi
-if [ "${NEWKEY:-}" = "yes" ]; then echo "The encryption key is in $DIR/.env. Back it up: stored secrets cannot be read without it."; fi
+echo "Settings: $DIR/.env"
+if [ "${NEWKEY:-}" = "yes" ]; then echo "Back up this file. It holds the encryption key, and stored secrets cannot be read without it."; fi
 echo
 "$BIN/reef" help
 

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -27,6 +28,14 @@ public sealed class AltchaService(IConfiguration configuration, IHostEnvironment
 
     // Development skips the check so local tools and agents can sign in, the widget still renders
     public bool Verify(string? payload) => environment.IsDevelopment() || Check(payload);
+
+    // Browsers run the widget only in a secure context, so plain http from another host signs in without it
+    public static bool Applies(HttpRequest request)
+    {
+        var host = request.Host.Host.Trim('[', ']');
+        return request.IsHttps || host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
+            || IPAddress.TryParse(host, out var ip) && IPAddress.IsLoopback(ip);
+    }
 
     private bool Check(string? payload)
     {

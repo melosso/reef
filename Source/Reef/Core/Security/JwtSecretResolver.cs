@@ -26,7 +26,7 @@ public static class JwtSecretResolver
         File.WriteAllText(path, secret);
         if (!OperatingSystem.IsWindows())
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        Log.Warning("JWT_SECRET_KEY is not set or uses the published default. Reef generated a signing secret in {Path}.", path);
+        Log.Information("Generated a JWT signing secret in {Path}", path);
         return secret;
     }
 }

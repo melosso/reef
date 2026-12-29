@@ -150,7 +150,7 @@ public static class AuthEndpoints
                 return Results.Json(new { message = "Too many login attempts. Please try again later." }, statusCode: 429);
             }
 
-            if (!altcha.Verify(request.Altcha))
+            if (AltchaService.Applies(httpContext.Request) && !altcha.Verify(request.Altcha))
                 return Results.BadRequest(new { message = "Verification failed. Try again.", errors = new[] { new { field = "Altcha", message = "Verification failed. Try again." } } });
 
             await using var connection = new SqliteConnection(dbConfig.ConnectionString);
