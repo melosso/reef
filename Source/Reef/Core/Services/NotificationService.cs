@@ -830,36 +830,6 @@ public class NotificationService
         return context;
     }
 
-    private ScriptObject BuildImportSuccessEmailContext(ImportProfileExecution execution, ImportProfile profile, NotificationSettings settings, string? ctaButtonText = null, string? ctaUrlOverride = null)
-    {
-        var context = new ScriptObject();
-        context["ProfileName"] = profile.Name;
-        context["ProfileId"] = _ids.ToUlid(PublicIdTables.ImportProfiles, profile.Id);
-        context["ExecutionId"] = _ids.ToUlid(PublicIdTables.ImportProfileExecutions, execution.Id);
-        context["StartedAt"] = execution.StartedAt;
-        context["CompletedAt"] = execution.CompletedAt;
-        context["ExecutionTime"] = execution.CompletedAt.HasValue
-            ? $"{(execution.CompletedAt.Value - execution.StartedAt).TotalSeconds:F2}s"
-            : "N/A";
-        context["RowsImported"] = (execution.RowsInserted + execution.RowsUpdated).ToString();
-        context["RowsFailed"] = execution.RowsFailed.ToString();
-        AddCTAToContext(context, settings, ctaButtonText, ctaUrlOverride);
-        return context;
-    }
-
-    private ScriptObject BuildImportFailureEmailContext(ImportProfileExecution execution, ImportProfile profile, NotificationSettings settings, string? ctaButtonText = null, string? ctaUrlOverride = null)
-    {
-        var context = new ScriptObject();
-        context["ProfileName"] = profile.Name;
-        context["ProfileId"] = _ids.ToUlid(PublicIdTables.ImportProfiles, profile.Id);
-        context["ExecutionId"] = _ids.ToUlid(PublicIdTables.ImportProfileExecutions, execution.Id);
-        context["StartedAt"] = execution.StartedAt;
-        context["CompletedAt"] = execution.CompletedAt;
-        context["ErrorMessage"] = execution.ErrorMessage ?? "Unknown error";
-        AddCTAToContext(context, settings, ctaButtonText, ctaUrlOverride);
-        return context;
-    }
-
     private ScriptObject BuildJobSuccessContext(int jobId, string jobName, Dictionary<string, object> jobDetails, NotificationSettings settings, string? ctaButtonText = null, string? ctaUrlOverride = null)
     {
         var context = new ScriptObject();

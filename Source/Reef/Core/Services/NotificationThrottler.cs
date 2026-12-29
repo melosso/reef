@@ -95,33 +95,6 @@ public class NotificationThrottler
     }
 
     /// <summary>
-    /// Clear throttle history for a specific event (useful for testing or manual triggers)
-    /// </summary>
-    public void ClearThrottle(string eventType, string key)
-    {
-        var cacheKey = $"{eventType}:{key}";
-        _lastSentTime.TryRemove(cacheKey, out _);
-        Log.Information("Throttle cleared: {CacheKey}", cacheKey);
-    }
-
-    /// <summary>
-    /// Clear all throttle history
-    /// </summary>
-    public void ClearAllThrottles()
-    {
-        _lastSentTime.Clear();
-        Log.Information("All throttles cleared");
-    }
-
-    /// <summary>
-    /// Get current throttle state for diagnostics
-    /// </summary>
-    public Dictionary<string, DateTime> GetThrottleState()
-    {
-        return new Dictionary<string, DateTime>(_lastSentTime);
-    }
-
-    /// <summary>
     /// Start background task to clean up old entries
     /// </summary>
     private void StartCleanupTask()

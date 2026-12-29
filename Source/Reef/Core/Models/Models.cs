@@ -454,17 +454,6 @@ public class DocumentTemplateAttachmentMode
 }
 
 /// <summary>
-/// Validation result for attachment configuration
-/// </summary>
-public class AttachmentValidationResult
-{
-    public bool IsValid { get; set; } = true;
-    public List<string> Errors { get; set; } = new();
-    public List<string> Warnings { get; set; } = new();
-    public List<string> Info { get; set; } = new();
-}
-
-/// <summary>
 /// Email attachment resolved from query result or file system
 /// </summary>
 public class EmailAttachment

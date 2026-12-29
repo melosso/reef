@@ -888,26 +888,6 @@ public class JobService
         return await conn.QuerySingleOrDefaultAsync<JobExecution>(sql, new { JobId = jobId });
     }
 
-    public async Task<bool> CancelExecutionAsync(long executionId)
-    {
-        using var conn = new SqliteConnection(_connectionString);
-
-        var sql = @"
-            UPDATE JobExecutions 
-            SET Status = @Cancelled, CompletedAt = @Now
-            WHERE Id = @ExecutionId AND Status = @Running";
-
-        var rows = await conn.ExecuteAsync(sql, new
-        {
-            ExecutionId = executionId,
-            Cancelled = JobStatus.Cancelled,
-            Running = JobStatus.Running,
-            Now = DateTime.UtcNow
-        });
-
-        return rows > 0;
-    }
-
     #endregion
 
     #region Schedule Calculation - CRITICAL FIXES HERE
@@ -1259,8 +1239,6 @@ public class JobService
     }
 
     // Call before the host starts: a run that is Running at that point belongs to a stopped process.
-        // A claimed email without a result was stopped halfway, a person decides if it must go out again
-        await conn.ExecuteAsync("UPDATE PendingEmailApprovals SET Status = 'Failed', ErrorMessage = 'Reef stopped while it sent this email. Check if it arrived.' WHERE Status = 'Approved' AND SentAt IS NOT NULL");
     public async Task ResetInterruptedRunsAsync()
     {
         using var conn = new SqliteConnection(_connectionString);
@@ -1272,6 +1250,8 @@ public class JobService
                 UPDATE NodeRuns SET Status = 'Failed', CompletedAt = @Now, ErrorMessage = 'Interrupted by restart' WHERE Status = 'Running';
                 UPDATE WorkflowExecutions SET Status = 'Failed', CompletedAt = @Now, ErrorMessage = 'Interrupted by restart' WHERE Status = 'Running';
                 """, args);
+        // A claimed email without a result was stopped halfway, a person decides if it must go out again
+        await conn.ExecuteAsync("UPDATE PendingEmailApprovals SET Status = 'Failed', ErrorMessage = 'Reef stopped while it sent this email. Check if it arrived.' WHERE Status = 'Approved' AND SentAt IS NOT NULL");
         if (executions + jobs + runs > 0)
             Log.Warning("Reset {Jobs} jobs, {Executions} job executions and {Runs} workflow runs interrupted by restart", jobs, executions, runs);
     }

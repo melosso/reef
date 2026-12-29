@@ -40,42 +40,6 @@ public class DestinationConfigEncryption
     }
 
     /// <summary>
-    /// Encrypt secret fields within a destination configuration JSON; only encrypts fields that are marked as secrets for the given destination type
-    /// </summary>
-    public string EncryptSecretFields(string configJson, DestinationType type)
-    {
-        if (string.IsNullOrWhiteSpace(configJson))
-            return configJson;
-
-        try
-        {
-            Log.Debug("Encrypting secret fields for {DestinationType}, config length: {Length}", type, configJson.Length);
-
-            var jsonNode = JsonNode.Parse(configJson);
-            if (jsonNode == null)
-            {
-                Log.Warning("JSON parsing returned null for {DestinationType}", type);
-                return configJson;
-            }
-
-            var secretFieldNames = GetSecretFields(type);
-            var secretMapNames = GetSecretMaps(type);
-            Log.Debug("Secret fields for {DestinationType}: {Fields}", type, string.Join(", ", secretFieldNames));
-
-            EncryptFieldsRecursive(jsonNode, secretFieldNames, secretMapNames);
-
-            var result = jsonNode.ToJsonString();
-            Log.Debug("Encrypted config length: {Length}", result.Length);
-            return result;
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "Failed to encrypt secret fields for {DestinationType}", type);
-            return configJson;
-        }
-    }
-
-    /// <summary>
     /// Decrypt secret fields within a destination configuration JSON
     /// </summary>
     public string DecryptSecretFields(string configJson, DestinationType type)

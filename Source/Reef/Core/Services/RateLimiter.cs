@@ -59,27 +59,6 @@ public class RateLimiter
     }
 
     /// <summary>
-    /// Synchronously tries to acquire a token without waiting
-    /// </summary>
-    /// <param name="tokensNeeded">Number of tokens to acquire (default 1)</param>
-    /// <returns>True if tokens were acquired, false if rate limit would be exceeded</returns>
-    public bool TryAcquire(int tokensNeeded = 1)
-    {
-        lock (_lock)
-        {
-            RefillTokens();
-
-            if (_availableTokens >= tokensNeeded)
-            {
-                _availableTokens -= tokensNeeded;
-                return true;
-            }
-
-            return false;
-        }
-    }
-
-    /// <summary>
     /// Refills tokens based on elapsed time since last refill
     /// </summary>
     private void RefillTokens()

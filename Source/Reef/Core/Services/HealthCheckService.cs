@@ -29,17 +29,6 @@ public class HealthCheckService : BackgroundService
     }
 
     /// <summary>
-    /// Get current health status
-    /// </summary>
-    public HealthStatus GetHealthStatus()
-    {
-        lock (_statusLock)
-        {
-            return _currentStatus;
-        }
-    }
-
-    /// <summary>
     /// Execute health checks periodically
     /// </summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

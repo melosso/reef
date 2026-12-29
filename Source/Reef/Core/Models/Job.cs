@@ -115,21 +115,6 @@ public class JobSchedule
     public string? RecurrenceRule { get; set; }
 }
 
-public class JobDependency
-{
-    public int JobId { get; set; }
-    public int DependsOnJobId { get; set; }
-    public DependencyType Type { get; set; }
-    public string? Condition { get; set; }
-}
-
-public enum DependencyType
-{
-    MustSucceed = 1,     // Parent must complete successfully
-    MustComplete = 2,    // Parent must complete (success or failure)
-    MustFail = 3         // Parent must fail (negative dependency)
-}
-
 public class JobTriggerRequest
 {
     public int JobId { get; set; }
