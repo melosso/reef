@@ -44,3 +44,86 @@ You need Docker, Node.js, the .NET SDK and a folder with Playwright and Chromium
 - Hash in the address: Reef does not use it.
 
 <!-- results -->
+
+## Last run
+
+Date: 2026-12-29. Not applicable: 3. Blocked: 0. Flaky: 0. Hops: dev (HEAD), staging (v0.8.0), homelab-a (HEAD), homelab-b (v0.7.0), prod (HEAD).
+
+| Script | Total | Passed | Failed |
+| --- | --- | --- | --- |
+| chain | 288 | 288 | 0 |
+| pages | 2263 | 2263 | 0 |
+| forms | 235 | 235 | 0 |
+| flows | 144 | 144 | 0 |
+| sweep | 672 | 672 | 0 |
+
+## Controls per route
+
+The sweep used every control once.
+
+- [x] `/workflows`: a Reef, button New workflow, button Search or run a command, a Overview, a Inbox, button Collapse sidebar, a Admin, button Account menu, a #, a Workflows, a Executions, a Connections, a Secrets, a Destinations, a Templates, input Search workflows, select Last run, button Select …, button Name, button Triggers, button Last run, button Updated, button Status, input Select …, a Failed just now, button Run …, a Success just now
+- [x] `/secrets`: button New secret, a #, a Workflows, a Executions, a Connections, a Secrets, a Destinations, a Templates, input Search secrets, button Name, button Type, button Allowed host, button Updated, button Edit …, button Delete …
+- [x] `/connections/:id`: button Close panel, input Name, select Type, textarea Connection string, input Tags, button Delete, button Disable, button Test connection, button Save
+- [x] `/connections`: button New connection, a #, a Workflows, a Executions, a Connections, a Secrets, a Destinations, a Templates, input Search connections, select Tag, button Name, button Type, button Tags, button Last test, button Status, button erp, button test, button Edit …, button Delete …, button &lt;b>x&lt;/b>
+- [x] `/connections/new`: button Close panel, input Name, select Type, button Insert example, textarea Connection string Insert example, input Tags, button Test connection, button Save
+- [x] `/workflows/new`: a Workflows, input Name, input Active, button Workflow settings, button Save, button Run …, button Disable, button Duplicate, button Delete, div Handle, button Add or connect a step after success, button Fit, button Zoom in, button Zoom out, button #%, button Tidy up, button Add step, button Add note, button Setup, button Logs
+- [x] `/workflows/:id webhook`: a Workflows, span Webhook orders, input Active, button Workflow settings, button Insert a step here, button Delete …, button Open webhook, button Disable, button Duplicate, button Delete, div Handle, button Add or connect a step after success, button Run …, button Add or connect a step after true, button Add or connect a step after false, button Editor, button Executions, button Fit, button Zoom in, button Zoom out, button #%, button Tidy up, button Add step, button Add note, button Setup, button Logs
+- [x] `/workflows/:id 30 steps`: a Workflows, span Thirty steps, input Active, button Workflow settings, button Insert a step here, button Delete …, button Run …, button Disable, button Duplicate, button Delete, div Handle, button Add or connect a step after success, button Editor, button Executions, button Fit, button Zoom in, button Zoom out, button #%, button Tidy up, button Add step, button Add note, button Setup, button Logs
+- [x] `/workflows/:id`: a Workflows, span Good orders, input Active, button Workflow settings, button Insert a step here, button Delete …, button Run …, button Disable, button Duplicate, button Delete, div Handle, button Add or connect a step after success, button Add or connect a step after true, button Add or connect a step after false, button Editor, button Executions, button Fit, button Zoom in, button Zoom out, button #%, button Tidy up, button Add step, button Add note, button Setup, button Logs
+- [x] `/workflows/:id failing`: a Workflows, span Failing orders, input Active, button Workflow settings, button Insert a step here, button Delete …, button Run …, button Disable, button Duplicate, button Delete, div Handle, button Add or connect a step after success, button Editor, button Executions, button Fit, button Zoom in, button Zoom out, button #%, button Tidy up, button Add step, button Add note, button Setup, button Logs
+- [x] `/secrets/new`: button Close panel, input Name, select Type, input Value, input Allowed host, button Save
+- [x] `/secrets/:id`: button Close panel, input Name, select Type, input Value, input Allowed host, button Delete, button Save
+- [x] `/destinations`: button New destination, a #, a Workflows, a Executions, a Connections, a Secrets, a Destinations, a Templates, input Search destinations, select Type, button Name, button Type, button Description, button Tags, button Status, button Edit …, button Delete …
+- [x] `/destinations/new`: button Close panel, input Name, select Type, input Description, input Tags, input Base path, input Resolve the path relative to the Reef folder, button Test connection, button Save
+- [x] `/destinations/:id`: button Close panel, input Name, select Type, input Description, input Tags, select Provider, input SMTP host, input SMTP port, select Authentication, input Username, input Password or app password, input From address, input From name, button Delete, button Disable, button Test connection, button Save
+- [x] `/templates`: button Template gallery, button New template, a #, a Workflows, a Executions, a Connections, a Secrets, a Destinations, a Templates, input Search templates, select Type, button Name, button Type, button Format, button Tags, button Status, button On, button Edit …, button Export CSV - Pipe Delimited as TOML, button Delete …, button Export CSV - Tab Delimited as TOML, button Export FOR JSON AUTO as TOML, button Export FOR JSON PATH as TOML, button Export FOR XML AUTO as TOML, button Export FOR XML PATH as TOML, button Export Fixed-Width Text as TOML, button Export HTML - Data Table as TOML, button Export JSON - Nested Catalog Structure as TOML, button Export JSON - Simple Array as TOML, button Export Order mail as TOML, button Export XML - Items with Attributes as TOML, button Export XML - SOAP Envelope as TOML
+- [x] `/templates/new`: button Close panel, input Name, select Type, input Description, div Template, button Validate, button Preview, select Output format, input Tags, input Active template, button Cancel, button Save
+- [x] `/templates/:id`: button Close panel, input Name, select Type, input Description, div Template, button Validate, button Preview, select Output format, input Tags, input Active template, button Cancel, button Save
+- [x] `/jobs`: a System, a Logs, a Audit log, a Users, a API keys, a OIDC, a MCP, a Context, a Notifications, a Email templates, a Interpreters, a Jobs, a Danger zone, button New job, input Search jobs, select Health, select Status, button Job, button Schedule, button Status, button Health, button Runs, button Run …, button History of …, button Edit …, button Delete …
+- [x] `/executions`: button Refresh, a #, a Workflows, a Executions, a Connections, a Secrets, a Destinations, a Templates, select Workflow, select Status, button Workflow, button Trigger, button Status, button Reason, button Started, button Duration, a Failing orders, a Thirty steps, a Mail with approval, a Good orders, select Rows per page, button Next page
+- [x] `/executions/:id`: button Close panel, a System logs, button Open in editor, button Run …
+- [x] `/inbox`: button Resize inbox list, button Pending #, button Approved #, button History #, input Select …, button Order # just now Mail with approval
+- [x] `/inbox/history`: button Resize inbox list, button Pending #, button Approved #, button History #
+- [x] `/admin`: a System, a Logs, a Audit log, a Users, a API keys, a OIDC, a MCP, a Context, a Notifications, a Email templates, a Interpreters, a Jobs, a Danger zone, a Release notes, a # of #, a #
+- [x] `/admin/logs`: select Log history, select Filter by workflow, input Search logs, input Auto-refresh (#s), button Refresh, button All #, button Fatal #, button Error #, button Warning #, button Information #, button Debug #, button Copy …, select Rows per page, button Next page
+- [x] `/admin/audit`: select Entity type, select Action, input Username, button Refresh, button Time, button Action, button Entity, button Performed by, button Changes, button Show changes, select Rows per page, button Next page
+- [x] `/admin/users`: button New user, button Username, button Role, button Status, button Last seen, button Created, button Edit …, button Delete …
+- [x] `/admin/api-keys`: button New API key, button Name, button Status, button Created, button Expires, button Last used
+- [x] `/admin/oidc`: input OIDC sign-in enabled, input Provider name, input Issuer URL, button Copy …, input Client ID, input Client secret, input Scopes, input Username claim, input Email claim, input Create accounts on first sign-in, button Save settings
+- [x] `/admin/mcp`: input MCP access enabled, button Save settings, button Copy …, input Build workflows, input Read and add preferences, input Share new workflows, input Failing orders, input Good orders, input Hourly orders, input Mail with approval, input Thirty steps, input Very long name with many words to see how rows, headers and , input Webhook orders, button New client
+- [x] `/admin/context`: button New preference, button New skill, button View …
+- [x] `/admin/notifications`: input Send email notifications, button Send test email, button Save settings, select Email destination, input Recipients, input Add a link button to Reef, input Database size above threshold, input Threshold in MB, input New pending email approvals, input Workflow failed, input Workflow succeeded, input Job failed, input Job succeeded, input API key created, input User created, input Webhook created
+- [x] `/admin/email-templates`: select Notification, button Preview, button Reset to default, button Save template, input Subject, input Button text, input Button URL, div HTML body
+- [x] `/admin/interpreters`: button Interpreter, button Status, button Details, button Test
+- [x] `/admin/danger`: input Keep entries from the last days, button Delete …, input Keep executions from the last days, button Reset database
+- [x] `/account`: input Display name, input Email, button Change password, button Set up, select Theme
+- [x] `/account/security`: input Display name, input Email, button Change password, button Set up, select Theme
+- [x] `/nope (not found)`: a Open overview
+
+## Step types
+
+- [x] manual
+- [x] webhook
+- [x] schedule
+- [x] queue
+- [x] query
+- [x] fetch
+- [x] parse
+- [x] mapping
+- [x] set
+- [x] sort
+- [x] deltasync
+- [x] split
+- [x] splitout
+- [x] template
+- [x] if
+- [x] switch
+- [x] loop
+- [x] wait
+- [x] approval
+- [x] merge
+- [x] destination
+- [x] email
+- [x] write
+- [x] publish
+- [x] command
