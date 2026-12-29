@@ -1,3 +1,4 @@
+using System.Globalization;
 using Reef.Core.TemplateEngines;
 using Serilog;
 using System.Text.RegularExpressions;
@@ -227,16 +228,16 @@ public class DocumentTemplateEngine
                     layout.PageSetup.Orientation = value;
                     break;
                 case "margintop":
-                    layout.PageSetup.Margins.Top = float.Parse(value);
+                    layout.PageSetup.Margins.Top = float.Parse(value, CultureInfo.InvariantCulture);
                     break;
                 case "marginbottom":
-                    layout.PageSetup.Margins.Bottom = float.Parse(value);
+                    layout.PageSetup.Margins.Bottom = float.Parse(value, CultureInfo.InvariantCulture);
                     break;
                 case "marginleft":
-                    layout.PageSetup.Margins.Left = float.Parse(value);
+                    layout.PageSetup.Margins.Left = float.Parse(value, CultureInfo.InvariantCulture);
                     break;
                 case "marginright":
-                    layout.PageSetup.Margins.Right = float.Parse(value);
+                    layout.PageSetup.Margins.Right = float.Parse(value, CultureInfo.InvariantCulture);
                     break;
             }
         }

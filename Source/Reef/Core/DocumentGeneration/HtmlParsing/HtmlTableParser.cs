@@ -7,6 +7,28 @@ namespace Reef.Core.DocumentGeneration.HtmlParsing;
 /// </summary>
 public class HtmlTableParser
 {
+    // Text and tables in the order of the page
+    public static List<HtmlBlock> Blocks(string html)
+    {
+        var blocks = new List<HtmlBlock>();
+        while (html.IndexOf("<table", StringComparison.OrdinalIgnoreCase) is var start and >= 0)
+        {
+            AddText(html[..start]);
+            var close = html.IndexOf("</table>", start, StringComparison.OrdinalIgnoreCase);
+            var end = close < 0 ? html.Length : close + "</table>".Length;
+            blocks.AddRange(ParseTables(html[start..end]).Select(t => new HtmlBlock(null, t)));
+            html = html[end..];
+        }
+        AddText(html);
+        return blocks;
+
+        void AddText(string text)
+        {
+            if (!string.IsNullOrWhiteSpace(text))
+                blocks.Add(new(text, null));
+        }
+    }
+
     public static List<TableData> ParseTables(string html)
     {
         var tables = new List<TableData>();
@@ -30,7 +52,7 @@ public class HtmlTableParser
                 var headerCells = headerRow.SelectNodes(".//th");
                 if (headerCells != null)
                 {
-                    tableData.Headers = headerCells.Select(cell => cell.InnerText.Trim()).ToList();
+                    tableData.Headers = headerCells.Select(cell => HtmlEntity.DeEntitize(cell.InnerText).Trim()).ToList();
                     tableData.ColumnCount = tableData.Headers.Count;
                 }
             }
@@ -46,7 +68,7 @@ public class HtmlTableParser
                     var cells = row.SelectNodes(".//td");
                     if (cells != null)
                     {
-                        var rowData = cells.Select(cell => cell.InnerText.Trim()).ToList();
+                        var rowData = cells.Select(cell => HtmlEntity.DeEntitize(cell.InnerText).Trim()).ToList();
                         tableData.Rows.Add(rowData);
 
                         // Update column count if no headers

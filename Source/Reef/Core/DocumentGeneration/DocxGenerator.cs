@@ -32,7 +32,14 @@ public class DocxGenerator : IDocumentGenerator
                     mainPart.Document = new Document();
                     Body body = mainPart.Document.AppendChild(new Body());
 
-                    // Apply page setup
+                    // Render content section
+                    var contentSection = layoutDefinition.Sections.FirstOrDefault(s => s.Name == "content");
+                    if (contentSection != null && !string.IsNullOrWhiteSpace(contentSection.RenderedContent))
+                    {
+                        RenderSectionAsWordContent(body, contentSection, data);
+                    }
+
+                    // Word expects the section settings after the content
                     ApplyPageSetup(body, layoutDefinition.PageSetup);
 
                     // Render header section
@@ -40,13 +47,6 @@ public class DocxGenerator : IDocumentGenerator
                     if (headerSection != null && !string.IsNullOrWhiteSpace(headerSection.RenderedContent))
                     {
                         CreateHeaderPart(mainPart, headerSection);
-                    }
-
-                    // Render content section
-                    var contentSection = layoutDefinition.Sections.FirstOrDefault(s => s.Name == "content");
-                    if (contentSection != null && !string.IsNullOrWhiteSpace(contentSection.RenderedContent))
-                    {
-                        RenderSectionAsWordContent(body, contentSection, data);
                     }
 
                     // Render footer section
@@ -159,13 +159,9 @@ public class DocxGenerator : IDocumentGenerator
                 )
             );
 
-            var pageNumRun = new Run();
-            pageNumRun.Append(new Text("Page "));
-            pageNumRun.Append(new SimpleField { Instruction = "PAGE" });
-            pageNumRun.Append(new Text(" of "));
-            pageNumRun.Append(new SimpleField { Instruction = "NUMPAGES" });
-
-            pageNumParagraph.Append(pageNumRun);
+            pageNumParagraph.Append(
+                Words("Page "), new SimpleField { Instruction = "PAGE" },
+                Words(" of "), new SimpleField { Instruction = "NUMPAGES" });
             footerPart.Footer.Append(pageNumParagraph);
         }
 
@@ -179,6 +175,9 @@ public class DocxGenerator : IDocumentGenerator
         };
         sectPr.PrependChild(footerReference);
     }
+
+    // Word drops spaces at the ends of a text without this setting
+    private static Run Words(string text) => new(new Text(text) { Space = SpaceProcessingModeValues.Preserve });
 
     private void RenderSectionAsWordContent(Body body, DocumentSection section, List<Dictionary<string, object>> data)
     {
@@ -212,36 +211,28 @@ public class DocxGenerator : IDocumentGenerator
 
     private void RenderHtmlContent(Body body, string html)
     {
-        // Parse and render tables
-        var tables = HtmlTableParser.ParseTables(html);
-        var parts = SplitHtmlByTables(html);
-
-        for (int i = 0; i < parts.Count; i++)
+        foreach (var block in HtmlTableParser.Blocks(html))
         {
-            // Render text content
-            if (!string.IsNullOrWhiteSpace(parts[i]))
-            {
-                RenderFormattedText(body, parts[i]);
-            }
+            if (block.Text is { } text)
+                RenderFormattedText(body, text);
 
-            // Render table if exists at this position
-            if (i < tables.Count)
+            if (block.Table is { } tableData)
             {
-                var tableData = tables[i];
                 var table = new Table();
 
                 // Table properties
                 var tableProperties = new TableProperties(
                     new TableBorders(
                         new TopBorder { Val = new EnumValue<BorderValues>(BorderValues.Single), Size = 4 },
-                        new BottomBorder { Val = new EnumValue<BorderValues>(BorderValues.Single), Size = 4 },
                         new LeftBorder { Val = new EnumValue<BorderValues>(BorderValues.Single), Size = 4 },
+                        new BottomBorder { Val = new EnumValue<BorderValues>(BorderValues.Single), Size = 4 },
                         new RightBorder { Val = new EnumValue<BorderValues>(BorderValues.Single), Size = 4 },
                         new InsideHorizontalBorder { Val = new EnumValue<BorderValues>(BorderValues.Single), Size = 4 },
                         new InsideVerticalBorder { Val = new EnumValue<BorderValues>(BorderValues.Single), Size = 4 }
                     )
                 );
                 table.AppendChild(tableProperties);
+                table.AppendChild(new TableGrid(Enumerable.Range(0, Math.Max(1, tableData.ColumnCount)).Select(_ => new GridColumn())));
 
                 // Header row
                 if (tableData.Headers.Any())
@@ -318,7 +309,7 @@ public class DocxGenerator : IDocumentGenerator
             if (segment.Style.IsHeading)
                 runProperties.Append(new FontSize { Val = (segment.Style.FontSize * 2).ToString() }); // Half-points
 
-            var run = new Run(runProperties, new Text(segment.Content.Replace("\n", "")));
+            var run = new Run(runProperties, new Text(segment.Content.Replace("\n", "")) { Space = SpaceProcessingModeValues.Preserve });
             currentParagraph.Append(run);
         }
 
@@ -326,38 +317,6 @@ public class DocxGenerator : IDocumentGenerator
         {
             body.Append(currentParagraph);
         }
-    }
-
-    private List<string> SplitHtmlByTables(string html)
-    {
-        var parts = new List<string>();
-        var remainingHtml = html;
-
-        while (remainingHtml.Contains("<table"))
-        {
-            var tableStart = remainingHtml.IndexOf("<table");
-
-            // Add text before table
-            if (tableStart > 0)
-            {
-                parts.Add(remainingHtml.Substring(0, tableStart));
-            }
-
-            // Find table end
-            var tableEnd = remainingHtml.IndexOf("</table>", tableStart);
-            if (tableEnd == -1) break;
-
-            tableEnd += "</table>".Length;
-            remainingHtml = remainingHtml.Substring(tableEnd);
-        }
-
-        // Add remaining text
-        if (!string.IsNullOrWhiteSpace(remainingHtml))
-        {
-            parts.Add(remainingHtml);
-        }
-
-        return parts;
     }
 
     private string StripHtml(string html)
