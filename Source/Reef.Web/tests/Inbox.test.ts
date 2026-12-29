@@ -175,7 +175,7 @@ describe('inbox', () => {
 
     const title = await screen.findByText('Check totals');
     expect(title.closest('li')!.firstElementChild).toBe(title.closest('button'));
-    expect(screen.getByRole('heading', { name: 'It’s empty over here.' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Nothing selected' })).toBeTruthy();
     await fireEvent.click(title);
     expect(await screen.findByText('Look at the sums')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
