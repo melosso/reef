@@ -226,7 +226,7 @@ public static class AccountEndpoints
         await auditService.LogAsync("User", user.Id, "MfaEnabled", username,
             new { method = "totp" }, httpContext);
 
-        Log.Information("User {Username} enabled TOTP MFA", username);
+        Log.Information("User {UserId} enabled TOTP MFA", UserLogId.For(httpContext));
         return Results.Ok(new { success = true, backupCodes = plainCodes });
     }
 
@@ -264,7 +264,7 @@ public static class AccountEndpoints
         await auditService.LogAsync("User", user.Id, "MfaEnabled", username,
             new { method = "email" }, httpContext);
 
-        Log.Information("User {Username} enabled Email MFA", username);
+        Log.Information("User {UserId} enabled Email MFA", UserLogId.For(httpContext));
         return Results.Ok(new { success = true });
     }
 
@@ -286,7 +286,7 @@ public static class AccountEndpoints
         if (user == null) return Results.NotFound();
         if (!passwordHasher.VerifyPassword(request.Password, user.PasswordHash))
         {
-            Log.Warning("Turning off MFA failed for user {Username} because the password was incorrect", username);
+            Log.Warning("Turning off MFA failed for user {UserId} because the password was incorrect", UserLogId.For(httpContext));
             return FieldProblem.Result("Password", "Password is incorrect");
         }
 
@@ -296,7 +296,7 @@ public static class AccountEndpoints
 
         await auditService.LogAsync("User", user.Id, "MfaDisabled", username, null, httpContext);
 
-        Log.Information("User {Username} disabled MFA", username);
+        Log.Information("User {UserId} disabled MFA", UserLogId.For(httpContext));
         return Results.Ok(new { success = true });
     }
 }

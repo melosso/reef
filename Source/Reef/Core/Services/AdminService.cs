@@ -7,6 +7,7 @@ using Microsoft.Data.Sqlite;
 using Reef.Core.Exceptions;
 using Reef.Core.Models;
 using Reef.Core.Security;
+using Reef.Core.PublicIds;
 using Reef.Core.Data;
 using Serilog;
 
@@ -21,9 +22,11 @@ public class AdminService
     private readonly UserPasswordHasher _userPasswordHasher;
     private readonly EncryptionService _encryptionService;
     private readonly NotificationService _notificationService;
+    private readonly PublicIdMap _ids;
 
-    public AdminService(DatabaseConfig config, UserPasswordHasher userPasswordHasher, EncryptionService encryptionService, NotificationService notificationService)
+    public AdminService(DatabaseConfig config, UserPasswordHasher userPasswordHasher, EncryptionService encryptionService, NotificationService notificationService, PublicIdMap ids)
     {
+        _ids = ids;
         _connectionString = config.ConnectionString;
         _userPasswordHasher = userPasswordHasher;
         _encryptionService = encryptionService;
@@ -295,7 +298,7 @@ public class AdminService
                     CreatedAt = DateTime.UtcNow
                 });
 
-            Log.Information("Created user {Username} with role {Role}", normalizedUsername, role);
+            Log.Information("Created user {UserId} with role {Role}", UserLogId.For(_ids, userId), role);
 
             // Send user creation notification (fire and forget)
             _notificationService.NotifyUserCreationAsync(normalizedUsername, $"{normalizedUsername}@local");
@@ -304,7 +307,7 @@ public class AdminService
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Error creating user {Username}", username);
+            Log.Error(ex, "Error creating a user");
             throw;
         }
     }
@@ -496,8 +499,7 @@ public class AdminService
                 // Commit the transaction
                 transaction.Commit();
 
-                Log.Information("User {OldUsername} changed username for user {UserId} from '{OldUsername}' to '{NewUsername}'",
-                    currentUsername, userId, currentUsername, normalizedUsername);
+                Log.Information("Changed the username of user {UserId}", UserLogId.For(_ids, userId));
 
                 return true;
             }
@@ -509,7 +511,7 @@ public class AdminService
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Error changing username for user {UserId}", userId);
+            Log.Error(ex, "Error changing username for user {UserId}", UserLogId.For(_ids, userId));
             throw;
         }
     }

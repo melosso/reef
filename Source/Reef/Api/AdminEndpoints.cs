@@ -73,8 +73,8 @@ public static class AdminEndpoints
     {
         if (!IsAdmin(context))
         {
-            Log.Warning("Non-admin user {Username} attempted to access application logs",
-                context.User.Identity?.Name ?? "Unknown");
+            Log.Warning("Non-admin user {UserId} attempted to access application logs",
+                UserLogId.For(context));
             return Results.Forbid();
         }
         try
@@ -104,8 +104,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to access notification settings",
-                    context.User.Identity?.Name ?? "Unknown");
+                Log.Warning("Non-admin user {UserId} attempted to access notification settings",
+                    UserLogId.For(context));
                 return Results.Forbid();
             }
 
@@ -139,8 +139,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to update notification settings",
-                    context.User.Identity?.Name ?? "Unknown");
+                Log.Warning("Non-admin user {UserId} attempted to update notification settings",
+                    UserLogId.For(context));
                 return Results.Forbid();
             }
 
@@ -277,8 +277,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to send test notification",
-                    context.User.Identity?.Name ?? "Unknown");
+                Log.Warning("Non-admin user {UserId} attempted to send test notification",
+                    UserLogId.For(context));
                 return Results.Forbid();
             }
 
@@ -467,8 +467,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to access notification templates",
-                    context.User.Identity?.Name ?? "Unknown");
+                Log.Warning("Non-admin user {UserId} attempted to access notification templates",
+                    UserLogId.For(context));
                 return Results.Forbid();
             }
 
@@ -494,8 +494,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to access notification template {Type}",
-                    context.User.Identity?.Name ?? "Unknown", templateType);
+                Log.Warning("Non-admin user {UserId} attempted to access notification template {Type}",
+                    UserLogId.For(context), templateType);
                 return Results.Forbid();
             }
 
@@ -527,8 +527,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to create notification template",
-                    context.User.Identity?.Name ?? "Unknown");
+                Log.Warning("Non-admin user {UserId} attempted to create notification template",
+                    UserLogId.For(context));
                 return Results.Forbid();
             }
 
@@ -593,8 +593,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to update notification template {Type}",
-                    context.User.Identity?.Name ?? "Unknown", templateType);
+                Log.Warning("Non-admin user {UserId} attempted to update notification template {Type}",
+                    UserLogId.For(context), templateType);
                 return Results.Forbid();
             }
 
@@ -639,8 +639,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to delete notification template {Type}",
-                    context.User.Identity?.Name ?? "Unknown", templateType);
+                Log.Warning("Non-admin user {UserId} attempted to delete notification template {Type}",
+                    UserLogId.For(context), templateType);
                 return Results.Forbid();
             }
 
@@ -672,8 +672,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to reset notification template {Type}",
-                    context.User.Identity?.Name ?? "Unknown", templateType);
+                Log.Warning("Non-admin user {UserId} attempted to reset notification template {Type}",
+                    UserLogId.For(context), templateType);
                 return Results.Forbid();
             }
 
@@ -714,8 +714,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to access metrics",
-                    context.User.Identity?.Name ?? "Unknown");
+                Log.Warning("Non-admin user {UserId} attempted to access metrics",
+                    UserLogId.For(context));
                 return Results.Forbid();
             }
 
@@ -749,8 +749,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to access audit logs",
-                    context.User.Identity?.Name ?? "Unknown");
+                Log.Warning("Non-admin user {UserId} attempted to access audit logs",
+                    UserLogId.For(context));
                 return Results.Forbid();
             }
 
@@ -796,8 +796,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to access users",
-                    context.User.Identity?.Name ?? "Unknown");
+                Log.Warning("Non-admin user {UserId} attempted to access users",
+                    UserLogId.For(context));
                 return Results.Forbid();
             }
 
@@ -839,8 +839,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to create user",
-                    context.User.Identity?.Name ?? "Unknown");
+                Log.Warning("Non-admin user {UserId} attempted to create user",
+                    UserLogId.For(context));
                 return Results.Forbid();
             }
 
@@ -898,8 +898,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to update user",
-                    context.User.Identity?.Name ?? "Unknown");
+                Log.Warning("Non-admin user {UserId} attempted to update user",
+                    UserLogId.For(context));
                 return Results.Forbid();
             }
 
@@ -983,8 +983,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to change username",
-                    context.User.Identity?.Name ?? "Unknown");
+                Log.Warning("Non-admin user {UserId} attempted to change username",
+                    UserLogId.For(context));
                 return Results.Forbid();
             }
 
@@ -1042,8 +1042,7 @@ public static class AdminEndpoints
                     if (sessionId is null) return Results.Unauthorized();
                     var newToken = jwtService.GenerateToken(request.NewUsername, existingUser.Role, existingUser.Id, existingUser.PasswordHash, sessionId);
 
-                    Log.Debug("User {OldUsername} changed their own username to {NewUsername}, new token generated",
-                        oldUsername, request.NewUsername);
+                    Log.Debug("User {UserId} changed their own username, new token generated", UserLogId.For(context, existingUser.Id));
 
                     return Results.Ok(new
                     {
@@ -1081,8 +1080,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to count active admins",
-                    context.User.Identity?.Name ?? "Unknown");
+                Log.Warning("Non-admin user {UserId} attempted to count active admins",
+                    UserLogId.For(context));
                 return Results.Forbid();
             }
 
@@ -1109,8 +1108,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to delete user",
-                    context.User.Identity?.Name ?? "Unknown");
+                Log.Warning("Non-admin user {UserId} attempted to delete user",
+                    UserLogId.For(context));
                 return Results.Forbid();
             }
 
@@ -1161,8 +1160,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to access API keys",
-                    context.User.Identity?.Name ?? "Unknown");
+                Log.Warning("Non-admin user {UserId} attempted to access API keys",
+                    UserLogId.For(context));
                 return Results.Forbid();
             }
 
@@ -1203,8 +1202,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to create API key",
-                    context.User.Identity?.Name ?? "Unknown");
+                Log.Warning("Non-admin user {UserId} attempted to create API key",
+                    UserLogId.For(context));
                 return Results.Forbid();
             }
 
@@ -1293,8 +1292,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to revoke API key",
-                    context.User.Identity?.Name ?? "Unknown");
+                Log.Warning("Non-admin user {UserId} attempted to revoke API key",
+                    UserLogId.For(context));
                 return Results.Forbid();
             }
 
@@ -1326,8 +1325,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to access version info",
-                    context.User.Identity?.Name ?? "Unknown");
+                Log.Warning("Non-admin user {UserId} attempted to access version info",
+                    UserLogId.For(context));
                 return Results.Forbid();
             }
 
@@ -1378,8 +1377,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to get confirmation string",
-                    context.User.Identity?.Name ?? "Unknown");
+                Log.Warning("Non-admin user {UserId} attempted to get confirmation string",
+                    UserLogId.For(context));
                 return Results.Forbid();
             }
 
@@ -1408,8 +1407,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to reset database",
-                    context.User.Identity?.Name ?? "Unknown");
+                Log.Warning("Non-admin user {UserId} attempted to reset database",
+                    UserLogId.For(context));
                 return Results.Forbid();
             }
 
@@ -1426,7 +1425,7 @@ public static class AdminEndpoints
                 await auditService.LogAsync("Database", 0, "Reset", username,
                     "Complete database reset performed", context);
 
-                Log.Warning("DANGER: Database reset performed by {Username}", username);
+                Log.Warning("DANGER: Database reset performed by {UserId}", UserLogId.For(context));
                 return Results.Ok(new { message = "Database reset successfully" });
             }
 
@@ -1452,8 +1451,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to clear audit logs",
-                    context.User.Identity?.Name ?? "Unknown");
+                Log.Warning("Non-admin user {UserId} attempted to clear audit logs",
+                    UserLogId.For(context));
                 return Results.Forbid();
             }
 
@@ -1498,8 +1497,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to clear execution logs",
-                    context.User.Identity?.Name ?? "Unknown");
+                Log.Warning("Non-admin user {UserId} attempted to clear execution logs",
+                    UserLogId.For(context));
                 return Results.Forbid();
             }
 
@@ -1541,8 +1540,8 @@ public static class AdminEndpoints
         {
             if (!IsAdmin(context))
             {
-                Log.Warning("Non-admin user {User} attempted to clear all execution logs",
-                    context.User.Identity?.Name ?? "Unknown");
+                Log.Warning("Non-admin user {UserId} attempted to clear all execution logs",
+                    UserLogId.For(context));
                 return Results.Forbid();
             }
 
@@ -1557,7 +1556,7 @@ public static class AdminEndpoints
             await auditService.LogAsync("WorkflowExecutions", 0, "ClearedAll", username,
                 $"Deleted ALL execution logs ({deletedCount} entries)", context);
 
-            Log.Warning("DANGER: All execution logs cleared by {Username}", username);
+            Log.Warning("DANGER: All execution logs cleared by {UserId}", UserLogId.For(context));
             return Results.Ok(new
             {
                 message = $"Deleted all execution log entries",

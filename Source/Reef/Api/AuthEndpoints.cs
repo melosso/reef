@@ -141,8 +141,6 @@ public static class AuthEndpoints
     {
         try
         {
-            Log.Debug("Auth endpoint called: /api/auth/login for user {Username}", request.Username);
-
             var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
             if (loginThrottle.IsLocked(clientIp, request.Username))
             {
@@ -167,14 +165,14 @@ public static class AuthEndpoints
             {
                 passwordHasher.VerifyWithoutAccount(request.Password);
                 loginThrottle.RecordFailure(clientIp, request.Username);
-                Log.Warning("Login attempt failed for user {Username}. Reason: user not found", request.Username);
+                Log.Warning("Login attempt failed from IP {IP}. Reason: user not found", clientIp);
                 return Results.Json(new { message = "Email or password is incorrect." }, statusCode: 401);
             }
 
             if (!passwordHasher.VerifyPassword(request.Password, user.PasswordHash, out var needsRehash))
             {
                 loginThrottle.RecordFailure(clientIp, request.Username);
-                Log.Warning("Login attempt failed for user {Username}. Reason: invalid password", request.Username);
+                Log.Warning("Login attempt failed for user {UserId} from IP {IP}. Reason: invalid password", UserLogId.For(httpContext, user.Id), clientIp);
                 return Results.Json(new { message = "Email or password is incorrect." }, statusCode: 401);
             }
 
@@ -201,7 +199,7 @@ public static class AuthEndpoints
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Error during login for user {Username}", request.Username);
+            Log.Error(ex, "Error during login");
             return Results.Problem("An error occurred during login");
         }
     }
@@ -223,16 +221,17 @@ public static class AuthEndpoints
             // Generate and send a cryptographically secure 6-digit OTP
             loginThrottle.RecordFailure(OtpScope, user.Username);
             emailOtp = GenerateSecureOtp();
+            var logId = UserLogId.For(httpContext, user.Id);
             _ = Task.Run(async () =>
             {
                 try { await notificationService.SendMfaOtpEmailAsync(user.Email, emailOtp); }
-                catch (Exception ex) { Log.Warning("Failed to send MFA OTP email to {Email}: {Error}", user.Email, ex.Message); }
+                catch (Exception ex) { Log.Warning(ex, "Failed to send MFA OTP email to user {UserId}", logId); }
             });
         }
 
         var sessionId = Guid.NewGuid().ToString("N");
         _mfaSessions[sessionId] = new MfaPendingSession(user.Username, DateTime.UtcNow.AddMinutes(5), user.MfaMethod!, emailOtp, GetClientFingerprint(httpContext), rememberMe);
-        Log.Information("MFA challenge issued for user {Username} (method: {Method})", user.Username, user.MfaMethod);
+        Log.Information("MFA challenge issued for user {UserId} (method: {Method})", UserLogId.For(httpContext, user.Id), user.MfaMethod);
         return (sessionId, null);
     }
 
@@ -264,8 +263,7 @@ public static class AuthEndpoints
 
         if (session.ClientFingerprint != clientFingerprint)
         {
-            Log.Warning("MFA session fingerprint mismatch for user {Username}. Original: {OriginalIP}, Current: {CurrentIP}",
-                session.Username, session.ClientFingerprint, clientFingerprint);
+            Log.Warning("MFA session fingerprint mismatch. Original: {OriginalIP}, Current: {CurrentIP}", session.ClientFingerprint, clientFingerprint);
             _mfaSessions.TryRemove(request.MfaSessionId, out _);
             return Results.Json(new { message = "Session validation failed. Please sign in again." }, statusCode: 401);
         }
@@ -313,7 +311,7 @@ public static class AuthEndpoints
 
         if (!valid)
         {
-            Log.Warning("MFA verification failed for user {Username} (method: {Method})", user.Username, session.Method);
+            Log.Warning("MFA verification failed for user {UserId} (method: {Method})", UserLogId.For(httpContext, user.Id), session.Method);
             return Results.Json(new { message = "Invalid code. Please try again." }, statusCode: 401);
         }
 
@@ -391,7 +389,7 @@ public static class AuthEndpoints
         await auditService.LogAsync("User", user.Id, "Login", user.Username, null, httpContext);
 
         var remoteIp = httpContext.Connection.RemoteIpAddress?.ToString();
-        Log.Information("User {Username} logged in successfully from IP {IP}", user.Username, remoteIp);
+        Log.Information("User {UserId} logged in successfully from IP {IP}", UserLogId.For(httpContext, user.Id), remoteIp);
 
         var sessions = httpContext.RequestServices.GetRequiredService<BrowserSessions>();
         var id = sessions.Start(httpContext, user, rememberMe);
@@ -527,7 +525,7 @@ public static class AuthEndpoints
             // Verify current password
             if (!passwordHasher.VerifyPassword(request.CurrentPassword, user.PasswordHash))
             {
-                Log.Warning("Password change failed for user {Username} - incorrect current password", username);
+                Log.Warning("Password change failed for user {UserId}: the current password is incorrect", UserLogId.For(httpContext));
                 return FieldProblem.Result("CurrentPassword", "Current password is incorrect");
             }
 
@@ -571,7 +569,7 @@ public static class AuthEndpoints
                 context: httpContext
             );
 
-            Log.Information("User {Username} changed their password successfully", username);
+            Log.Information("User {UserId} changed their password successfully", UserLogId.For(httpContext));
 
             return Results.Ok(new
             {
@@ -616,7 +614,7 @@ public static class AuthEndpoints
 
         if (session.ClientFingerprint != clientFingerprint)
         {
-            Log.Warning("MFA session fingerprint mismatch on resend for user {Username}", session.Username);
+            Log.Warning("MFA session fingerprint mismatch on resend");
             _mfaSessions.TryRemove(request.MfaSessionId, out _);
             return Results.Json(new { message = "Session validation failed. Please sign in again." }, statusCode: 401);
         }
@@ -657,7 +655,7 @@ public static class AuthEndpoints
 
         _ = Task.Run(async () => await notificationService.SendMfaOtpEmailAsync(user.Email, newOtp));
 
-        Log.Information("New OTP sent to user {Username}", user.Username);
+        Log.Information("New OTP sent to user {UserId}", UserLogId.For(httpContext, user.Id));
 
         return Results.Ok(new { message = "A new code has been sent to your email." });
     }

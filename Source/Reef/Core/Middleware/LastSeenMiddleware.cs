@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Dapper;
 using System.Collections.Concurrent;
+using Reef.Core.Security;
 
 namespace Reef.Core.Middleware;
 
@@ -39,6 +40,7 @@ public class LastSeenMiddleware
                 if (ShouldUpdateLastSeen(username))
                 {
                     // Fire and forget - don't wait for the database update
+                    var logId = UserLogId.For(context);
                     _ = Task.Run(async () =>
                     {
                         try
@@ -48,7 +50,7 @@ public class LastSeenMiddleware
                         }
                         catch (Exception ex)
                         {
-                            Log.Warning(ex, "Failed to update last seen for user {Username}", username);
+                            Log.Warning(ex, "Failed to update last seen for user {UserId}", logId);
                         }
                     });
                 }
@@ -78,6 +80,5 @@ public class LastSeenMiddleware
 
         await connection.ExecuteAsync(sql, new { Username = username });
 
-        Log.Debug("Updated last seen for user {Username}", username);
     }
 }

@@ -38,7 +38,7 @@ public sealed class LoginThrottle(TimeProvider time)
 
         if (entry.Count < MaxAccountFailures || entry.LockedUntil > now) return;
         _failures[key] = entry with { LockedUntil = now + Lockout };
-        Log.Warning("Sign-in locked for {Key} after {Count} failed attempts", key, entry.Count);
+        Log.Warning("Sign-in locked for one account from {Address} after {Count} failed attempts", key[..key.IndexOf('|')], entry.Count);
     }
 
     private void Prune(DateTimeOffset now)
