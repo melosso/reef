@@ -165,7 +165,7 @@ public class NotificationService
             // Check throttling - max once per 30 minutes per profile
             if (!_throttler.ShouldNotifyProfileSuccess(profile.Id))
             {
-                Log.Debug("Profile success notification throttled for profile {ProfileCode} ({ProfileName})", profile.Code, profile.Name);
+                Log.Debug("Success notification throttled for workflow {WorkflowName}", profile.Name);
                 return;
             }
 
@@ -179,8 +179,8 @@ public class NotificationService
             var renderedBody = await RenderEmailTemplateAsync(body, context);
 
             await SendSystemNotificationAsync(renderedSubject, renderedBody, settings, ct);
-            Log.Information("Sent success notification for execution {ExecutionId} (profile {ProfileCode} {ProfileName})",
-                execution.Id, profile.Code, profile.Name);
+            Log.Information("Sent success notification for execution {ExecutionId} (workflow {WorkflowName})",
+                execution.Id, profile.Name);
         }
         catch (Exception ex)
         {
@@ -204,7 +204,7 @@ public class NotificationService
             // Check throttling - max once per 5 minutes per profile (failures are more important)
             if (!_throttler.ShouldNotifyProfileFailure(profile.Id))
             {
-                Log.Debug("Profile failure notification throttled for profile {ProfileCode} ({ProfileName})", profile.Code, profile.Name);
+                Log.Debug("Failure notification throttled for workflow {WorkflowName}", profile.Name);
                 return;
             }
 
@@ -218,8 +218,8 @@ public class NotificationService
             var renderedBody = await RenderEmailTemplateAsync(body, context);
 
             await SendSystemNotificationAsync(renderedSubject, renderedBody, settings, ct);
-            Log.Information("Sent failure notification for execution {ExecutionId} (profile {ProfileCode} {ProfileName})",
-                execution.Id, profile.Code, profile.Name);
+            Log.Information("Sent failure notification for execution {ExecutionId} (workflow {WorkflowName})",
+                execution.Id, profile.Name);
         }
         catch (Exception ex)
         {
@@ -800,6 +800,8 @@ public class NotificationService
     private ScriptObject BuildSuccessEmailContext(ProfileExecution execution, Profile profile, NotificationSettings settings, string? ctaButtonText = null, string? ctaUrlOverride = null)
     {
         var context = new ScriptObject();
+        context["WorkflowName"] = profile.Name;
+        // Saved templates still use the old name
         context["ProfileName"] = profile.Name;
         context["ProfileId"] = _ids.ToUlid(PublicIdTables.Profiles, profile.Id);
         context["ExecutionId"] = _ids.ToUlid(PublicIdTables.ProfileExecutions, execution.Id);
@@ -820,6 +822,8 @@ public class NotificationService
     private ScriptObject BuildFailureEmailContext(ProfileExecution execution, Profile profile, NotificationSettings settings, string? ctaButtonText = null, string? ctaUrlOverride = null)
     {
         var context = new ScriptObject();
+        context["WorkflowName"] = profile.Name;
+        // Saved templates still use the old name
         context["ProfileName"] = profile.Name;
         context["ProfileId"] = _ids.ToUlid(PublicIdTables.Profiles, profile.Id);
         context["ExecutionId"] = _ids.ToUlid(PublicIdTables.ProfileExecutions, execution.Id);

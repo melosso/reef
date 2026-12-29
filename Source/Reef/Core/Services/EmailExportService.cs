@@ -755,7 +755,7 @@ public class EmailExportService
             }
             catch (Exception ex)
             {
-                Log.Warning("Error resolving attachments for row in profile '{ProfileName}': {Error}", profile.Name, ex.Message);
+                Log.Warning("Error resolving attachments for row in workflow '{WorkflowName}': {Error}", profile.Name, ex.Message);
                 // Continue with other rows
             }
         }
