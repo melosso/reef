@@ -18,7 +18,7 @@ public class LocalDestination : IDestination
         string sourcePath,
         string destinationConfig)
     {
-        return await Task.Run<(bool, string?, string?)>(() =>
+        return await Task.Run<(bool, string?, string?)>(async () =>
         {
             try
             {
@@ -87,7 +87,7 @@ public class LocalDestination : IDestination
                     return (false, null, $"Destination folder {Path.GetDirectoryName(Path.GetFullPath(destinationPath))} is the temporary folder Reef exports into. Choose another folder.");
                 }
 
-                File.Copy(sourcePath, destinationPath, overwrite: true);
+                await FileReplacer.ReplaceAsync(sourcePath, destinationPath, 5, TimeSpan.FromSeconds(1));
 
                 // Get absolute path
                 var fullPath = Path.GetFullPath(destinationPath);

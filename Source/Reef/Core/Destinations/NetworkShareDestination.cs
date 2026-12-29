@@ -95,67 +95,9 @@ public class NetworkShareDestination : IDestination
                 }
             }
 
-            // Copy file with retry logic
-            var maxRetries = config.RetryCount ?? 3;
-            var retryDelay = config.RetryDelayMs ?? 1000;
-            Exception? lastException = null;
-
-            for (int attempt = 0; attempt < maxRetries; attempt++)
-            {
-                try
-                {
-                    if (attempt > 0)
-                    {
-                        Log.Debug("Retry attempt {Attempt} of {MaxRetries}", attempt + 1, maxRetries);
-                        await Task.Delay(retryDelay);
-                    }
-
-                    // Use async file copy with buffering
-                    using (var sourceStream = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true))
-                    using (var destStream = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
-                    {
-                        await sourceStream.CopyToAsync(destStream);
-                    }
-
-                    // Verify file was written
-                    var destFileInfo = new FileInfo(destinationPath);
-                    if (!destFileInfo.Exists)
-                    {
-                        throw new IOException("File copy completed but destination file not found");
-                    }
-
-                    var sourceFileInfo = new FileInfo(sourcePath);
-                    if (destFileInfo.Length != sourceFileInfo.Length)
-                    {
-                        throw new IOException($"File size mismatch: source={sourceFileInfo.Length}, destination={destFileInfo.Length}");
-                    }
-
-                    Log.Information("Successfully copied {Bytes} bytes to network share: {Destination}",
-                        destFileInfo.Length, destinationPath);
-
-                    return (true, destinationPath, null);
-                }
-                catch (IOException ex) when (attempt < maxRetries - 1)
-                {
-                    Log.Warning(ex, "Network share copy failed, attempt {Attempt} of {MaxRetries}",
-                        attempt + 1, maxRetries);
-                    lastException = ex;
-                }
-                catch (UnauthorizedAccessException ex) when (attempt < maxRetries - 1)
-                {
-                    Log.Warning(ex, "Access denied to network share, attempt {Attempt} of {MaxRetries}",
-                        attempt + 1, maxRetries);
-                    lastException = ex;
-                }
-            }
-
-            // All retries exhausted
-            var errorMessage = lastException != null
-                ? $"Network share copy failed after {maxRetries} attempts: {lastException.Message}"
-                : "Network share copy failed";
-
-            Log.Debug(lastException, "Network share copy failed after {Attempts} attempts", maxRetries);
-            return (false, null, errorMessage);
+            await FileReplacer.ReplaceAsync(sourcePath, destinationPath, config.RetryCount ?? 3, TimeSpan.FromMilliseconds(config.RetryDelayMs ?? 1000));
+            Log.Information("Successfully copied {Bytes} bytes to network share: {Destination}", new FileInfo(destinationPath).Length, destinationPath);
+            return (true, destinationPath, null);
         }
         catch (Exception ex)
         {
