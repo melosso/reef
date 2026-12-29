@@ -52,7 +52,7 @@
   const current = $derived(result?.data ?? []);
   const counts = $derived(result?.counts ?? { pending: 0, approved: 0, history: 0 });
   $effect(() => {
-    document.title = 'Inbox · Reef';
+    document.title = 'Inbox - Reef';
   });
   let sequence = 0;
   let loadFailed = $state(false);

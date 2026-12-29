@@ -48,7 +48,7 @@ describe('breadcrumb rename', () => {
     renderPage(vi.fn());
     await fireEvent.keyDown(screen.getByText('Orders'), { key });
     expect(screen.getByLabelText('Name')).toBeTruthy();
-    expect(document.title).toBe('Orders · Reef');
+    expect(document.title).toBe('Orders - Reef');
   });
 
   it('keeps the name on escape', async () => {

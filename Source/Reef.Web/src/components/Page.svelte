@@ -55,7 +55,7 @@
   }
 
   $effect(() => {
-    document.title = `${crumbs[crumbs.length - 1].label} · Reef`;
+    document.title = `${crumbs[crumbs.length - 1].label} - Reef`;
   });
 </script>
 
