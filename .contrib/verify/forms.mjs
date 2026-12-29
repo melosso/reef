@@ -147,10 +147,10 @@ for (const [kind, f] of Object.entries(FORMS)) {
     ok('Duplicate name is refused in words or allowed', !refused || (/exist|already|in use|unique name/i.test(toast) && !/constraint|SQLite/i.test(toast)), toast);
     await p.goto(f.path);
     await settle(p);
-    for (let i = 0; i < 2 && (await row.count()); i++) {
+    for (let left = await row.count(); left; left--) {
       await row.first().getByRole('button', { name: /^Delete/ }).click();
       await p.locator('dialog[open] button[type=submit]').click();
-      await settle(p);
+      await row.nth(left - 1).waitFor({ state: 'detached' });
     }
   }, (t) => /\b(500|400|409)\b/.test(t));
 
