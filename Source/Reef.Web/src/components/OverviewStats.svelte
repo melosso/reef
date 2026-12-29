@@ -4,6 +4,7 @@
   import { cachedInboxCount, inboxCount } from '../lib/inboxCount';
   import { peek } from '../lib/responseCache';
   import { tooltip } from '../lib/tooltip';
+  import RetryLoad from './RetryLoad.svelte';
   import type { DashboardAttention } from '../models/DashboardAttention';
 
   const ATTENTION = '/api/dashboard/attention';
@@ -11,18 +12,23 @@
   let attention = $state(peek<DashboardAttention>(ATTENTION) ?? null);
   let approvals = $state(cachedInboxCount());
 
-  $effect(() => {
+  let failed = $state(false);
+
+  function load() {
+    failed = false;
     api
       .get<DashboardAttention>(ATTENTION)
       .then((a) => (attention = a))
-      .catch(() => {});
+      .catch(() => (failed = true));
     inboxCount()
       .then((n) => (approvals = n))
       .catch(() => {});
-  });
+  }
+
+  $effect(load);
 
   const runs = $derived(attention?.last24h.runs ?? 0);
-  const failed = $derived(attention?.last24h.failed ?? 0);
+  const failures = $derived(attention?.last24h.failed ?? 0);
   const next = $derived(
     [...(attention?.upNextWorkflows ?? []), ...(attention?.upNext ?? [])]
       .map((n) => n.nextRunTime)
@@ -30,30 +36,40 @@
   );
 </script>
 
-<dl class="stats" aria-label="Last 24 hours">
-  <div {@attach tooltip(() => 'Runs started in the last 24 hours')}>
-    <dt>Runs</dt>
-    <dd>{attention ? formatNumber(runs) : ''}</dd>
-  </div>
-  <div {@attach tooltip(() => 'Failed runs in the last 24 hours')}>
-    <dt>Failed</dt>
-    <dd class={{ err: failed > 0 }}><a href="/executions?status=Failed">{attention ? formatNumber(failed) : ''}</a></dd>
-  </div>
-  <div {@attach tooltip(() => 'Share of runs that failed in the last 24 hours')}>
-    <dt>Failure rate</dt>
-    <dd>{attention ? (runs ? `${((failed / runs) * 100).toFixed(1)}%` : '0%') : ''}</dd>
-  </div>
-  <div {@attach tooltip(() => (next ? formatDateTime(next) : 'Nothing scheduled in the next 24 hours'))}>
-    <dt>Next run</dt>
-    <dd>{attention ? (next ? formatRelative(next) : 'None') : ''}</dd>
-  </div>
-  <div {@attach tooltip(() => 'Emails waiting for approval')}>
-    <dt>Inbox</dt>
-    <dd class={{ warn: approvals > 0 }}><a href="/inbox">{formatNumber(approvals)}</a></dd>
-  </div>
-</dl>
+{#if failed && !attention}
+  <div class="failed"><RetryLoad what="statistics" onretry={load} /></div>
+{:else}
+  <dl class="stats" aria-label="Statistics">
+    <div>
+      <dt>Runs (24&nbsp;h)</dt>
+      <dd>{attention ? formatNumber(runs) : ''}</dd>
+    </div>
+    <div>
+      <dt>Failed (24&nbsp;h)</dt>
+      <dd class={{ err: failures > 0 }}><a href="/executions?status=Failed&hours=24">{attention ? formatNumber(failures) : ''}</a></dd>
+    </div>
+    <div>
+      <dt>Failure rate (24&nbsp;h)</dt>
+      <dd>{attention ? (runs ? `${((failures / runs) * 100).toFixed(1)}%` : '0%') : ''}</dd>
+    </div>
+    <div {@attach tooltip(() => (next ? formatDateTime(next) : 'Nothing scheduled in the next 24 hours'))}>
+      <dt>Next run</dt>
+      <dd>{attention ? (next ? formatRelative(next) : 'None') : ''}</dd>
+    </div>
+    <div {@attach tooltip(() => 'Emails waiting for approval')}>
+      <dt>Inbox</dt>
+      <dd class={{ warn: approvals > 0 }}><a href="/inbox">{formatNumber(approvals)}</a></dd>
+    </div>
+  </dl>
+{/if}
 
 <style>
+  .failed {
+    padding: 18px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
   .stats {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using Dapper;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Data.Sqlite;
@@ -268,5 +269,27 @@ public class WorkflowTriggerApiTests(ReefApiFactory factory)
         (await client.GetAsync("/api/workflow-executions?workflowId=1", _ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         var latest = (await client.GetFromJsonAsync<JsonArray>("/api/workflow-executions/latest", _ct))!;
         latest.Where(r => r!["workflowId"]!.GetValue<string>() == id).Should().ContainSingle().Which!["id"]!.GetValue<string>().Should().Be(page["data"]![0]!["id"]!.GetValue<string>());
+    }
+
+    [Fact(DisplayName = "Run list filters by age and by workflow name or error text")]
+    public async Task RunListFiltersByAgeAndText()
+    {
+        var client = await factory.CreateAdminClientAsync();
+        var id = await CreateAsync(client, false, [Node("start", "manual")]);
+        for (var i = 0; i < 2; i++)
+            (await client.PostAsync($"/api/workflows/{id}/run", null, _ct)).EnsureSuccessStatusCode();
+        await using var db = new SqliteConnection(factory.Services.GetRequiredService<DatabaseConfig>().ConnectionString);
+        await db.ExecuteAsync("""
+            UPDATE WorkflowExecutions SET StartedAt = @old, ErrorMessage = 'Discount 100%_off refused'
+            WHERE Id = (SELECT MAX(Id) FROM WorkflowExecutions)
+            """, new { old = DateTime.UtcNow.AddDays(-3) });
+        async Task<int> Count(string query) =>
+            (await client.GetFromJsonAsync<JsonObject>($"/api/workflow-executions?workflowId={id}&{query}", _ct))!["totalCount"]!.GetValue<int>();
+
+        (await Count("hours=24")).Should().Be(1);
+        (await Count("hours=168")).Should().Be(2);
+        (await Count("search=trigger")).Should().Be(2);
+        (await Count("search=100%25_OFF")).Should().Be(1);
+        (await Count("search=1%25off")).Should().Be(0);
     }
 }

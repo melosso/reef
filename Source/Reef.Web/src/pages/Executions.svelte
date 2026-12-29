@@ -34,9 +34,11 @@
   const detailId = $derived(match('/executions/:id', route.path)?.id ?? null);
   const workflowFilter = $derived(route.query.get('workflow') ?? '');
   const statusFilter = $derived(route.query.get('status') ?? '');
+  const search = $derived(route.query.get('search') ?? '');
+  const hours = $derived(route.query.get('hours') ?? '');
 
   const runsUrl = () =>
-    `/api/workflow-executions?${queryString({ page: paging.page, pageSize: paging.size, workflowId: workflowFilter, status: statusFilter, ...sort.query })}`;
+    `/api/workflow-executions?${queryString({ page: paging.page, pageSize: paging.size, workflowId: workflowFilter, status: statusFilter, search, hours, ...sort.query })}`;
   const seed = peek<PagedResult<WorkflowExecution>>(runsUrl());
 
   let workflows = $state<Workflow[]>(peek('/api/workflows') ?? []);
@@ -47,6 +49,7 @@
   let loaded = $state(seed !== undefined);
   let failed = $state(false);
   let detail = $state<WorkflowExecution | null>(null);
+  let detailFailed = $state(false);
   let rerunning = $state(false);
 
   const detailWorkflow = $derived(detail ? workflows.find((w) => w.id === detail!.workflowId) : undefined);
@@ -84,6 +87,8 @@
     void sort.query;
     void workflowFilter;
     void statusFilter;
+    void search;
+    void hours;
     load();
   });
 
@@ -93,14 +98,23 @@
     return () => clearInterval(timer);
   });
 
-  $effect(() => {
+  async function loadDetail() {
     const id = detailId;
     detail = null;
-    if (id)
-      api
-        .get<WorkflowExecution>(`/api/workflow-executions/${id}`)
-        .then((r) => (detail = r))
-        .catch((e) => notify.fail(e, 'execution'));
+    detailFailed = false;
+    if (!id) return;
+    try {
+      const run = await api.get<WorkflowExecution>(`/api/workflow-executions/${id}`);
+      if (detailId === id) detail = run;
+    } catch (e) {
+      if (detailId !== id) return;
+      detailFailed = true;
+      notify.fail(e, 'execution');
+    }
+  }
+
+  $effect(() => {
+    loadDetail();
   });
 
   $effect(() => {
@@ -112,6 +126,13 @@
     }, 2000);
     return () => clearInterval(timer);
   });
+
+  let typing: ReturnType<typeof setTimeout>;
+  function find(value: string) {
+    clearTimeout(typing);
+    typing = setTimeout(() => filter('search', value), 300);
+  }
+  $effect(() => () => clearTimeout(typing));
 
   function filter(key: string, value: string) {
     setQuery('page', null);
@@ -150,6 +171,13 @@
   {/snippet}
   <div class="page-body">
     <div class="toolbar">
+      <input
+        type="search"
+        placeholder="Search workflow or reason"
+        aria-label="Search runs"
+        value={search}
+        oninput={(e) => find(e.currentTarget.value)}
+      />
       <select aria-label="Workflow" value={workflowFilter} onchange={(e) => filter('workflow', e.currentTarget.value)}>
         <option value="">All workflows</option>
         {#each workflows as w (w.id)}<option value={w.id}>{w.name}</option>{/each}
@@ -161,6 +189,13 @@
         <option value="Queued">Queued</option>
         <option value="Running">Running</option>
         <option value="Waiting">Waiting</option>
+      </select>
+      <select aria-label="Started" value={hours} onchange={(e) => filter('hours', e.currentTarget.value)}>
+        <option value="">Any time</option>
+        <option value="1">Last hour</option>
+        <option value="24">Last 24 hours</option>
+        <option value="168">Last 7 days</option>
+        <option value="720">Last 30 days</option>
       </select>
     </div>
     <div class="table-wrap">
@@ -188,7 +223,9 @@
               class={['clickable', { failed: run.status === 'Failed' }]}
               onclick={() => navigate(`/executions/${run.id}${location.search}`)}
             >
-              <td><a class="strong" href="/executions/{run.id}{location.search}">{run.workflowName ?? 'Deleted workflow'}</a></td>
+              <td class="name">
+                <a class="strong" href="/executions/{run.id}{location.search}">{run.workflowName ?? 'Deleted workflow'}</a>
+              </td>
               <td>
                 {stepName(
                   run.triggerNodeId,
@@ -200,7 +237,7 @@
                   <StatusMark kind={statusKind(shownStatus(run))} label={statusLabel(shownStatus(run))} />
                 </span>
               </td>
-              <td class="muted trunc secondary">
+              <td class="muted trunc secondary" {@attach tooltip(() => run.errorMessage)}>
                 {run.errorMessage?.split('\n')[0] ?? (run.status === 'Failed' ? 'No error message recorded' : '')}
               </td>
               <td><span {@attach tooltip(() => formatDateTime(run.startedAt))}>{formatRelative(run.startedAt)}</span></td>
@@ -211,7 +248,7 @@
               <td colspan="6" class="empty">
                 {#if failed}<RetryLoad what="runs" onretry={load} />
                 {:else if !loaded}Loading runs
-                {:else if workflowFilter || statusFilter}No run matches the filters.
+                {:else if workflowFilter || statusFilter || search || hours}No run matches the filters.
                 {:else}
                   <div class="empty-state">
                     <StrokeBackground subtle />
@@ -268,6 +305,7 @@
           </tbody>
         </table>
       </div>
+    {:else if detailFailed}<RetryLoad what="run" onretry={loadDetail} />
     {:else}
       <p class="muted">Loading run</p>
     {/if}
@@ -277,7 +315,7 @@
       {/if}
       <button
         type="button"
-        class="btn"
+        class={['btn', { primary: detail?.status === 'Failed' }]}
         disabled={!detailWorkflow}
         onclick={() => navigate(`/workflows/${detail!.workflowId}?run=${detail!.id}`)}
       >
@@ -288,7 +326,13 @@
           <Square size={14} />Stop
         </button>
       {:else}
-        <button type="button" class="btn primary" aria-busy={rerunning} disabled={!detailWorkflow || rerunning} onclick={rerun}>
+        <button
+          type="button"
+          class={['btn', { primary: detail?.status !== 'Failed' }]}
+          aria-busy={rerunning}
+          disabled={!detailWorkflow || rerunning}
+          onclick={rerun}
+        >
           <Play size={14} />Run again
         </button>
       {/if}
@@ -297,6 +341,9 @@
 {/if}
 
 <style>
+  .toolbar select {
+    max-width: 200px;
+  }
   .strong {
     font-weight: 500;
     color: var(--ink);
