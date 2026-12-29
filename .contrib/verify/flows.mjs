@@ -577,7 +577,7 @@ flow('editor: rows that are not matched and source rows', '/workflows', async (p
     await p.goto(`/workflows/${id}`);
     await settle(p);
     await p.locator(`.svelte-flow__node[data-id=${step}]`).click();
-    await p.getByRole('tab', { name: 'Last run' }).click();
+    await p.getByRole('tab', { name: 'Output', exact: true }).click();
     await p.waitForTimeout(400);
     return main(p).innerText();
   };
