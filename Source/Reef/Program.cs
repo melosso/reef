@@ -91,6 +91,8 @@ public partial class Program
                 .WriteTo.File(
                     new Serilog.Formatting.Compact.RenderedCompactJsonFormatter(), logPath,
                     rollingInterval: RollingInterval.Day,
+                    fileSizeLimitBytes: 104857600,
+                    rollOnFileSizeLimit: true,
                     retainedFileCountLimit: 14);
         }
 
