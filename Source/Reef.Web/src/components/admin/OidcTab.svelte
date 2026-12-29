@@ -4,6 +4,7 @@
   import { api } from '../../lib/api';
   import type { OidcSettings } from '../../models/OidcSettings';
   import { copyText, notify } from '../../lib/notify';
+  import RetryLoad from '../RetryLoad.svelte';
   import { tooltip } from '../../lib/tooltip';
 
   const redirectUri = `${location.origin}/api/auth/oidc/callback`;
@@ -11,12 +12,16 @@
   const changes = unsavedChanges(() => form);
   let hasSecret = $state(false);
   let busy = $state(false);
+  let failed = $state(false);
 
   async function load() {
     const d = await api.get<Partial<OidcSettings>>('/api/admin/oidc-settings').catch((e) => {
       notify.fail(e);
+      failed = true;
       return null;
     });
+    if (failed && !d) return;
+    failed = false;
     hasSecret = !!d?.hasClientSecret;
     form = {
       isEnabled: false,
@@ -57,7 +62,9 @@
   }
 </script>
 
-{#if form}
+{#if failed}
+  <RetryLoad what="OIDC settings" onretry={load} />
+{:else if form}
   <form class="fields narrow" onsubmit={save}>
     <p class="muted">
       Reef supports one OpenID Connect provider, for example Pocket ID or Microsoft Entra ID. Sign-in matches accounts by username or
