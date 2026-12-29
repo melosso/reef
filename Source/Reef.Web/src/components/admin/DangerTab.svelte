@@ -60,7 +60,7 @@
 
 <div class="fields narrow">
   <section class="panel">
-    <div class="panel-head"><h3>Delete old audit entries</h3></div>
+    <h2 class="panel-head">Delete old audit entries</h2>
     <div class="panel-body row">
       <div class="field">
         <label for="dz-audit">Keep entries from the last days</label><input id="dz-audit" type="number" bind:value={auditDays} />
@@ -69,7 +69,7 @@
     </div>
   </section>
   <section class="panel">
-    <div class="panel-head"><h3>Delete old executions</h3></div>
+    <h2 class="panel-head">Delete old executions</h2>
     <div class="panel-body row">
       <div class="field">
         <label for="dz-exec">Keep executions from the last days</label><input id="dz-exec" type="number" bind:value={executionDays} />
@@ -78,14 +78,14 @@
     </div>
   </section>
   <section class="panel">
-    <div class="panel-head"><h3>Delete all executions</h3></div>
+    <h2 class="panel-head">Delete all executions</h2>
     <div class="panel-body row">
       <p class="muted">Deletes the complete execution history.</p>
       <button type="button" class="btn danger" onclick={() => typed('clear-all-executions')}>Delete all executions</button>
     </div>
   </section>
   <section class="panel danger-panel">
-    <div class="panel-head"><h3>Reset database</h3></div>
+    <h2 class="panel-head">Reset database</h2>
     <div class="panel-body row">
       <p class="muted">Deletes every record and restores the initial state.</p>
       <button type="button" class="btn danger" onclick={() => typed('reset-database')}>Reset database</button>

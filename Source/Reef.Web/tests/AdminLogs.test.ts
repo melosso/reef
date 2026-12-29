@@ -118,7 +118,7 @@ describe('admin monitoring', () => {
     });
     render(SystemTab);
     expect(await screen.findByText('Threshold reached')).toBeTruthy();
-    expect(screen.getByRole('link', { name: '3' }).getAttribute('href')).toBe('/executions?status=Failed');
+    expect(screen.getByRole('link', { name: '3' }).getAttribute('href')).toBe('/executions?status=Failed&hours=24');
     expect(screen.getByText('12 succeeded')).toBeTruthy();
   });
 
@@ -146,7 +146,7 @@ describe('admin monitoring', () => {
     );
     vi.stubGlobal('fetch', fetch);
     render(AuditTab);
-    await screen.findByRole('option', { name: 'DeleteRun' });
+    await screen.findByRole('option', { name: 'Delete run' });
     await fireEvent.change(screen.getByLabelText('Action'), { target: { value: 'DeleteRun' } });
     expect(await screen.findByText('Sam')).toBeTruthy();
     expect(screen.getByText('192.0.2.1')).toBeTruthy();

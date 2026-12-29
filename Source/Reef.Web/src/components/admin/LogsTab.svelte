@@ -3,7 +3,7 @@
   import Pager from '../Pager.svelte';
   import LogLevel from './LogLevel.svelte';
   import { adminLog } from '../../lib/adminLog.svelte';
-  import { formatNumber } from '../../lib/format';
+  import { formatMoment, formatNumber } from '../../lib/format';
   import { route, setQuery } from '../../lib/router.svelte';
   import { api } from '../../lib/api';
   import type { Workflow } from '../../models/Workflow';
@@ -63,6 +63,9 @@
   const entries = $derived(logs.failed ? [] : (result?.data ?? []));
   const codes: Record<string, string> = { FTL: 'Fatal', ERR: 'Error', WRN: 'Warning', INF: 'Information', DBG: 'Debug', VRB: 'Verbose' };
   const severityOf = (entry: LogEntry) => entry.severity ?? codes[entry.level ?? ''] ?? entry.level ?? 'Unknown';
+  // Older log lines have no offset and stay in server time
+  const shownTime = (time: string | null) =>
+    /(Z|[+-]\d\d:?\d\d)$/i.test(time ?? '') ? formatMoment(time) : (time?.slice(0, 19).replace('T', ' ') ?? 'Unknown');
   const counts = $derived.by(() => {
     if (result?.counts) return result.counts;
     const totals: Record<string, number> = {};
@@ -122,7 +125,7 @@
       {/each}
     </select>
   {/if}
-  <input type="search" placeholder="Search messages and details" aria-label="Search logs" bind:value={search} />
+  <input type="search" placeholder="Search logs" aria-label="Search logs" bind:value={search} />
   <span class="spacer"></span>
   {#if logs.failed}<span class="error" role="status">Refresh failed</span>
   {:else if logs.updated}<span class="muted updated">Updated {logs.updated}</span>{/if}
@@ -162,7 +165,7 @@
         {const severity = $derived(severityOf(entry))}
         <tr class={{ failed: severity === 'Error' || severity === 'Fatal' }}>
           <td class="time">
-            <span {@attach tooltip(() => entry.timestamp)}>{entry.timestamp?.slice(0, 19).replace('T', ' ') ?? 'Unknown'}</span>
+            <span {@attach tooltip(() => entry.timestamp)}>{shownTime(entry.timestamp)}</span>
           </td>
           <td><LogLevel level={severity} /></td>
           <td>

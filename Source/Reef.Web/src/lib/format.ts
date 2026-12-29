@@ -66,6 +66,15 @@ export function formatDuration(ms: number | null | undefined): string {
   return `${minutes}m ${Math.round((ms % 60000) / 1000)}s`;
 }
 
+// StopRun becomes Stop run and OidcSettings becomes OIDC settings
+export function formatCode(value: string): string {
+  const words = value
+    .replace(/([a-z\d])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .replace(/\b(api|mfa|oidc)\b/g, (word) => word.toUpperCase());
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 export function formatBytes(bytes: number | null | undefined): string {
   if (!bytes) return '';
   const units = ['B', 'KB', 'MB', 'GB'];

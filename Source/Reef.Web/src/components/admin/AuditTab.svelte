@@ -7,7 +7,7 @@
   import type { AuditPage } from '../../models/AuditPage';
   import { queryString } from '../../lib/query';
   import { urlPaging } from '../../lib/paging.svelte';
-  import { formatMoment } from '../../lib/format';
+  import { formatCode, formatMoment } from '../../lib/format';
 
   const paging = urlPaging(50);
   const sort = sorting('audit');
@@ -40,11 +40,11 @@
 <div class="toolbar">
   <select aria-label="Entity type" bind:value={entityType} onchange={() => (paging.page = 1)}>
     <option value="">All entity types</option>
-    {#each result?.entityTypes ?? [] as type (type)}<option value={type}>{type}</option>{/each}
+    {#each result?.entityTypes ?? [] as type (type)}<option value={type}>{formatCode(type)}</option>{/each}
   </select>
   <select aria-label="Action" bind:value={action} onchange={() => (paging.page = 1)}>
     <option value="">All actions</option>
-    {#each result?.actions ?? [] as a (a)}<option value={a}>{a}</option>{/each}
+    {#each result?.actions ?? [] as a (a)}<option value={a}>{formatCode(a)}</option>{/each}
   </select>
   <input
     type="search"
@@ -78,9 +78,9 @@
       {#each entries as entry (entry.id)}
         <tr>
           <td class="time">{formatMoment(entry.timestamp)}</td>
-          <td class="action">{entry.action}</td>
-          <td>
-            {entry.entityType}
+          <td class="action">{formatCode(entry.action)}</td>
+          <td class="entity">
+            {formatCode(entry.entityType)}
             {entry.entityName ?? ''}
             {#if entry.entityCode || entry.entityId}<div class="muted small identifier">{entry.entityCode || entry.entityId}</div>{/if}
           </td>
@@ -127,6 +127,9 @@
   }
   .action {
     font-weight: 500;
+  }
+  td:is(.action, .entity) {
+    overflow-wrap: break-word !important;
   }
   @media (max-width: 1060px) {
     .identifier {

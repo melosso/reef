@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RetryLoad from '../RetryLoad.svelte';
   import StatusMark from '../StatusMark.svelte';
   import { notify } from '../../lib/notify';
   import { api } from '../../lib/api';
@@ -17,15 +18,28 @@
   const size = $derived(storage?.databaseSizeMb);
   const runs = $derived(metrics?.recentStats?.last7Days);
 
-  $effect(() => {
+  let failed = $state(false);
+
+  function fail(e: unknown, key: string) {
+    failed = true;
+    notify.fail(e, key);
+  }
+
+  function load() {
+    failed = false;
     api
       .get<SystemInfo>('/api/system/info')
       .then((d) => (info = d))
-      .catch((e) => notify.fail(e, 'system-info'));
+      .catch((e) => fail(e, 'system-info'));
     api
       .get<AdminMetrics>('/api/admin/metrics')
       .then((d) => (metrics = d))
-      .catch((e) => notify.fail(e, 'metrics'));
+      .catch((e) => fail(e, 'metrics'));
+  }
+
+  $effect(load);
+
+  $effect(() => {
     api
       .get<VersionInfo>('/api/admin/version')
       .then((d) => {
@@ -56,6 +70,7 @@
   }
 </script>
 
+{#if failed}<RetryLoad what="all system data" onretry={load} />{/if}
 <section class="panel" aria-label="Server">
   <dl class="admin-facts">
     <div>
@@ -102,7 +117,7 @@
         <div>
           <dt>Failed in the last 24 hours</dt>
           <dd>
-            <a href="/executions?status=Failed">
+            <a href="/executions?status=Failed&hours=24">
               <StatusMark kind={metrics.executions?.failedLast24h ? 'err' : 'ok'} label={formatNumber(metrics.executions?.failedLast24h)} />
             </a>
           </dd>
