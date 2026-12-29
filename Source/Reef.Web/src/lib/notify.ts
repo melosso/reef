@@ -40,9 +40,23 @@ export const notify = {
   },
 };
 
+function copyByCommand(text: string): boolean {
+  const fill = (event: ClipboardEvent) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    event.clipboardData?.setData('text/plain', text);
+  };
+  document.addEventListener('copy', fill, { capture: true, once: true });
+  const copied = document.execCommand('copy');
+  document.removeEventListener('copy', fill, { capture: true });
+  return copied;
+}
+
 export async function copyText(text: string): Promise<void> {
   try {
-    await navigator.clipboard.writeText(text);
+    // Browsers offer the clipboard API on HTTPS and localhost only
+    if (navigator.clipboard) await navigator.clipboard.writeText(text);
+    else if (!copyByCommand(text)) throw new Error('Copy refused');
     toast.success('Copied to clipboard', { id: 'copied', duration: 1500 });
   } catch {
     toast.error('Copy failed. Clipboard access is blocked.', { id: 'copied', duration: 3000 });

@@ -1,7 +1,7 @@
 import { toast } from 'svelte-sonner';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../src/lib/api';
-import { notify } from '../src/lib/notify';
+import { copyText, notify } from '../src/lib/notify';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -30,4 +30,18 @@ it('logs a warning with its description', () => {
   notify.warning('Run finished with a warning', { description: 'One row was skipped' });
 
   expect(log.mock.calls).toEqual([['Run finished with a warning', 'One row was skipped']]);
+});
+
+it('copies without the clipboard API on plain HTTP', async () => {
+  vi.stubGlobal('navigator', {});
+  const setData = vi.fn();
+  document.execCommand = () => {
+    document.dispatchEvent(Object.assign(new Event('copy', { cancelable: true }), { clipboardData: { setData } }));
+    return true;
+  };
+  const success = vi.spyOn(toast, 'success');
+  await copyText('rf_new');
+  vi.unstubAllGlobals();
+  expect(setData).toHaveBeenCalledWith('text/plain', 'rf_new');
+  expect(success).toHaveBeenCalled();
 });
