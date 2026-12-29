@@ -712,7 +712,7 @@
           <label for="j-tags">Tags</label><input id="j-tags" bind:value={form.tags} {@attach tooltip(() => 'Comma-separated')} />
         </div>
         <label class="check"><input type="checkbox" role="switch" bind:checked={form.allowConcurrent} />Allow concurrent runs</label>
-        <label class="check"><input type="checkbox" role="switch" bind:checked={form.isEnabled} />Enable job</label>
+        <label class="check"><input type="checkbox" role="switch" bind:checked={form.isEnabled} />Job is on</label>
         <label class="check" {@attach tooltip(() => 'Pause the job after 10 consecutive failures')}>
           <input type="checkbox" role="switch" bind:checked={form.autoPauseEnabled} />Auto-pause on repeated failures
         </label>
@@ -726,7 +726,7 @@
             <span class="muted">{hook.isActive ? 'On' : 'Off'}, <span class="num">{hook.triggerCount ?? 0}</span> calls</span>
             <span class="links">
               <button type="button" class="link" onclick={() => hookAction('toggle', hook)}>
-                {hook.isActive ? 'Disable' : 'Enable'}
+                {hook.isActive ? 'Turn off' : 'Turn on'}
               </button>
               <button type="button" class="link" onclick={() => hookAction('regenerate', hook)}>New token</button>
               <button type="button" class="link danger" onclick={() => hookAction('delete', hook)}>Delete</button>

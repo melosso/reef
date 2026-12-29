@@ -38,12 +38,12 @@
   <input
     type="checkbox"
     role="switch"
-    aria-label="Active"
+    aria-label="Workflow is on"
     checked={workflow.active}
     disabled={disabled || busy}
     onchange={(e) => toggle(e.currentTarget.checked)}
   />
-  <span>{workflow.active ? 'Active' : 'Inactive'}</span>
+  <span>{workflow.active ? 'On' : 'Off'}</span>
 </label>
 
 <style>
@@ -54,6 +54,6 @@
     color: var(--muted);
   }
   span {
-    min-width: 52px;
+    min-width: 22px;
   }
 </style>

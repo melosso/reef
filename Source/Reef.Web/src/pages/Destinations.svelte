@@ -212,11 +212,11 @@
     const off = form.isActive;
     if (
       !(await confirm({
-        title: `${off ? 'Disable' : 'Enable'} ${form.name}?`,
+        title: `Turn ${off ? 'off' : 'on'} ${form.name}?`,
         message: off
-          ? 'Workflows that use this destination will fail until you enable it.'
+          ? 'Workflows that use this destination will fail until you turn it on.'
           : 'Workflows will be able to use this destination.',
-        confirm: off ? 'Disable' : 'Enable',
+        confirm: off ? 'Turn off' : 'Turn on',
         danger: off,
       }))
     )
@@ -558,7 +558,7 @@
     {#snippet footer()}
       {#if form?.id}
         <button type="button" class="btn danger" onclick={() => remove({ id: form!.id!, name: form!.name })}>Delete</button>
-        <button type="button" class="btn" onclick={toggle}>{form.isActive ? 'Disable' : 'Enable'}</button>
+        <button type="button" class="btn" onclick={toggle}>{form.isActive ? 'Turn off' : 'Turn on'}</button>
       {/if}
       <span class="grow"></span>
       <button

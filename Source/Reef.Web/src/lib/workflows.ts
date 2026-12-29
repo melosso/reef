@@ -21,7 +21,7 @@ export const setWorkflowActive = (workflow: Workflow, active: boolean) =>
 export function triggerHint(workflow: Workflow): string {
   const triggers = ['schedule', 'webhook', 'queue'].filter((type) => workflow.nodes.some((n) => n.type === type && !n.disabled));
   if (!triggers.length) return 'Add a schedule, webhook or queue trigger first.';
-  if (workflow.active) return `Runs on its ${triggers.join(' and ')}. Disable to stop it.`;
+  if (workflow.active) return `Runs on its ${triggers.join(' and ')}. Turn off to stop it.`;
   const stopped = triggers.join(' and ').replace(/^./, (c) => c.toUpperCase());
   return `${stopped} ${triggers.length > 1 ? 'are' : 'is'} stopped. You can still run it by hand.`;
 }

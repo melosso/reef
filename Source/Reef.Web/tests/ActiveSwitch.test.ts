@@ -25,7 +25,7 @@ it('sends the active state and reports the committed revision', async () => {
   const onsaved = vi.fn();
   render(ActiveSwitch, { workflow: workflow(), onchange, onsaved });
 
-  await fireEvent.click(screen.getByRole('switch', { name: 'Active' }));
+  await fireEvent.click(screen.getByRole('switch', { name: 'Workflow is on' }));
 
   await vi.waitFor(() => expect(onsaved).toHaveBeenCalledWith(true, 4));
   const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
@@ -39,20 +39,20 @@ it('goes back when saving fails and waits for the first save of a new workflow',
   const onchange = vi.fn();
   const onsaved = vi.fn();
   const first = render(ActiveSwitch, { workflow: workflow(), onchange, onsaved });
-  await fireEvent.click(screen.getByRole('switch', { name: 'Active' }));
+  await fireEvent.click(screen.getByRole('switch', { name: 'Workflow is on' }));
   await vi.waitFor(() => expect(onchange.mock.calls).toEqual([[true], [false]]));
   expect(onsaved).not.toHaveBeenCalled();
   first.unmount();
 
   fetch.mockClear();
   render(ActiveSwitch, { workflow: workflow({ id: null }), onchange, onsaved });
-  await fireEvent.click(screen.getByRole('switch', { name: 'Active' }));
+  await fireEvent.click(screen.getByRole('switch', { name: 'Workflow is on' }));
   expect(onchange).toHaveBeenLastCalledWith(true);
   expect(fetch).not.toHaveBeenCalled();
 });
 
 it('explains what the switch does for the triggers in use', () => {
-  expect(triggerHint(workflow({ active: true }))).toBe('Runs on its schedule. Disable to stop it.');
+  expect(triggerHint(workflow({ active: true }))).toBe('Runs on its schedule. Turn off to stop it.');
   expect(triggerHint(workflow({ nodes: [node('schedule'), node('webhook')] }))).toBe(
     'Schedule and webhook are stopped. You can still run it by hand.',
   );

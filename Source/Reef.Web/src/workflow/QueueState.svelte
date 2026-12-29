@@ -40,7 +40,7 @@
 
 {#if status}
   <div class="field" role="status">
-    <span {@attach tooltip(() => (status?.state === 'Off' ? 'Save and activate the workflow to start listening' : null))}>
+    <span {@attach tooltip(() => (status?.state === 'Off' ? 'Save and turn on the workflow to start listening' : null))}>
       <StatusMark kind={KINDS[status.state]} label={LABELS[status.state]} />
       {#if status.waiting}<span class="muted">· {formatNumber(status.waiting)} waiting</span>{/if}
       {#if status.failed}<span class="muted">·</span>
