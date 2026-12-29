@@ -15,7 +15,15 @@ jobs:
       KAFKA_TEST_SERVERS: 127.0.0.1:29092
       POSTGRES_TEST_CONNECTION: Host=127.0.0.1;Username=postgres;Password=postgres
       SQLSERVER_TEST_CONNECTION: Server=127.0.0.1;User ID=sa;Password=Reef-Test-123;TrustServerCertificate=True
+      MYSQL_TEST_CONNECTION: Server=127.0.0.1;User ID=root;Password=mysql;Database=locks
     services:
+      mysql:
+        image: mysql:9.7
+        ports: ["3306:3306"]
+        env:
+          MYSQL_ROOT_PASSWORD: mysql
+          MYSQL_DATABASE: locks
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1 -pmysql" --health-interval 5s --health-timeout 5s --health-retries 30
       postgres:
         image: postgres:18-alpine
         ports: ["5432:5432"]
