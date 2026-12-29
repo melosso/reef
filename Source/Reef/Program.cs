@@ -451,8 +451,10 @@ public partial class Program
                 OnTokenValidated = async context =>
                 {
                     var validator = context.HttpContext.RequestServices.GetRequiredService<TokenUserValidator>();
-                    if (!await validator.IsCurrentAsync(context.Principal!))
+                    if (await validator.FindCurrentAsync(context.Principal!) is not { } user)
                         context.Fail("The account changed after this token was issued.");
+                    else if (user.PasswordChangeRequired)
+                        context.HttpContext.Items[nameof(user.PasswordChangeRequired)] = true;
                 },
                 OnMessageReceived = async context =>
                 {
@@ -577,6 +579,16 @@ public partial class Program
 
         // Authentication middleware; validates JWT from cookie
         app.UseAuthentication();
+        app.Use(async (context, next) =>
+        {
+            if (!context.Items.ContainsKey(nameof(Core.Models.User.PasswordChangeRequired)) || context.Request.Path.StartsWithSegments("/api/auth"))
+            {
+                await next();
+                return;
+            }
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsJsonAsync(new { message = "Change your password first", passwordChangeRequired = true });
+        });
         app.UseMiddleware<LastSeenMiddleware>();
         app.UseAuthorization();
         app.UseMiddleware<PublicIdMiddleware>();

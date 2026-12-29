@@ -29,6 +29,8 @@ export const notify = {
   },
   fail: (error: unknown, key?: string) => {
     if (error instanceof ApiError && error.status === 0) return;
+    // The password dialog is open
+    if (error instanceof ApiError && (error.body as { passwordChangeRequired?: boolean } | null)?.passwordChangeRequired) return;
     const message = error instanceof Error ? error.message : String(error);
     const extra =
       error instanceof ApiError && error.errors.length > 1

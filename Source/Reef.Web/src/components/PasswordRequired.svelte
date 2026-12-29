@@ -34,7 +34,7 @@
   }
 </script>
 
-<dialog bind:this={dialog} oncancel={(e) => e.preventDefault()} aria-labelledby="pw-title">
+<dialog bind:this={dialog} closedby="none" oncancel={(e) => e.preventDefault()} aria-labelledby="pw-title">
   <form onsubmit={submit}>
     <div class="body fields">
       <h2 id="pw-title">Change your password</h2>
@@ -56,7 +56,11 @@
         />
       </div>
     </div>
-    <div class="foot"><button type="submit" class="btn primary" aria-busy={busy} disabled={busy}>Change password</button></div>
+    <div class="foot">
+      <a class="btn" href="/logout">Sign out</a><button type="submit" class="btn primary" aria-busy={busy} disabled={busy}>
+        Change password
+      </button>
+    </div>
   </form>
 </dialog>
 
@@ -68,6 +72,7 @@
   .foot {
     display: flex;
     justify-content: flex-end;
+    gap: 8px;
     padding: 12px 20px;
     border-top: 1px solid var(--line);
   }
