@@ -1226,10 +1226,10 @@ public class EmailExportService
     private static List<EmailAttachment> ValidateAttachmentLimits(List<EmailAttachment> attachments, AttachmentConfig config)
     {
         if (attachments.Count > config.MaxAttachmentsPerEmail)
-            throw new InvalidOperationException($"Email has {attachments.Count} attachments, the limit is {config.MaxAttachmentsPerEmail}.");
+            throw new InvalidOperationException($"Email has {attachments.Count} attachments. The limit is {config.MaxAttachmentsPerEmail}.");
         var totalSize = attachments.Sum(a => (long)a.Content.Length);
         if (totalSize > MaxAttachmentBytes)
-            throw new InvalidOperationException($"Attachments total {totalSize / 1_000_000.0:F1} MB, the limit is {MaxAttachmentBytes / 1_000_000} MB.");
+            throw new InvalidOperationException($"Attachments total {totalSize / 1_000_000.0:F1} MB. The limit is {MaxAttachmentBytes / 1_000_000} MB.");
         return attachments;
     }
 

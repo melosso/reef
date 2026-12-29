@@ -28,7 +28,7 @@ public sealed class McpWorkflowTools(McpSettingsStore store, McpAccess access, P
     [McpServerTool(Name = "run_workflow"), Description("Run a shared workflow for real: it sends, writes and delivers. Returns when the run ends or waits for approval. Read the steps with get_execution.")]
     public async Task<object> RunWorkflow(string workflowId,
         [Description("Step id of the trigger to start from. Leave out to use the manual or schedule trigger")] string? triggerId = null,
-        [Description("Rows the trigger passes on, an object or a list of objects. A webhook trigger receives them as its request body")] JsonElement? rows = null,
+        [Description("Output rows of the trigger: an object or a list of objects. A webhook trigger receives them as its request body")] JsonElement? rows = null,
         CancellationToken ct = default)
     {
         var id = await access.SharedAsync(workflowId, ct);

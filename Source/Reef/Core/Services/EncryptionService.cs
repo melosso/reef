@@ -238,7 +238,7 @@ public class EncryptionService
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Log.Warning("Cannot upgrade {Path}, the older format stays in use: {Error}", path, ex.Message);
+            Log.Warning("Cannot upgrade {Path}. Reef continues to use the older format: {Error}", path, ex.Message);
         }
     }
 

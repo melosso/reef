@@ -68,7 +68,7 @@ describe('runWorkflow', () => {
   it.each([
     ['Success', '2026-01-01T10:00:00Z', 'Invoices completed in 0ms'],
     ['Success', '2026-01-01T10:00:01.210Z', 'Invoices completed in 1.21s'],
-    ['Waiting', null, 'Invoices waits for a decision in the Inbox'],
+    ['Waiting', null, 'Invoices needs a decision in the Inbox'],
   ])('says the run is queued, then how it ended: %s %s', async (status, completedAt, message) => {
     vi.spyOn(api, 'post').mockResolvedValue({ status, startedAt: '2026-01-01T10:00:00Z', completedAt });
     const info = vi.spyOn(notify, 'info');

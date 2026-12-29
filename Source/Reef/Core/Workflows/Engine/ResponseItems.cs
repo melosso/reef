@@ -18,7 +18,7 @@ public static class ResponseItems
         var bytes = format == File ? [] : await System.IO.File.ReadAllBytesAsync(file.Path, ct);
         var json = format is Json or "" && bytes.Length > 0 ? TryParse(bytes) : null;
         if (format == Json && json is null && bytes.Length > 0)
-            throw new NodeExecutionException("The response is not valid JSON, set Response to Text or File");
+            throw new NodeExecutionException("The response is not valid JSON. Set Response to Text or File");
         object? body = json is { } parsed ? JsonItems.Value(parsed.RootElement)
             : bytes.Length > 0 && (format == Text || format == "" && IsText(response.ContentType)) ? Encoding.UTF8.GetString(bytes)
             : null;

@@ -64,7 +64,7 @@ public class ReleaseDownloadWorkflowTests(ReefApiFactory factory)
         var run = await RunAsync(client, id);
 
         run["status"]!.GetValue<string>().Should().Be("Success", run.ToJsonString());
-        Items(run, "release").Should().HaveCount(3, "a 404 moves on like any other response");
+        Items(run, "release").Should().HaveCount(3, "a 404 is returned as a normal response");
         Items(run, "assets").Select(i => i!["tag_name"]!.GetValue<string>()).Should().Equal("v1", "v1");
         var pause = NodeRun(run, "pause")!;
         (pause["completedAt"]!.GetValue<DateTime>() - pause["startedAt"]!.GetValue<DateTime>()).TotalMilliseconds.Should().BeGreaterThan(150);

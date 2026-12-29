@@ -235,7 +235,7 @@
       const created = await api.post<WebhookToken>(`/api/workflows/${workflow.id}/webhooks/${id}/token?version=${workflow.version}`);
       onversion(created.version, id);
       hookUrl = `${location.origin}${created.url}`;
-      notify.success('Webhook URL created. Copy it now, it is shown once.', { key: 'webhook-url' });
+      notify.success('Webhook URL created. Copy the URL. It is displayed once.', { key: 'webhook-url' });
     } catch (e) {
       notify.fail(e, 'webhook-url');
     }

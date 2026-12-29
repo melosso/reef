@@ -16,7 +16,7 @@ public static partial class ProcessingCommandBuilder
         var command = Inline(config.Command, context);
         if (LegacyPlaceholder().IsMatch(command))
         {
-            Log.Warning("Processing command uses text placeholders such as '{{splitkey}}', these are sent as parameters, write @splitkey instead");
+            Log.Warning("Processing command uses text placeholders such as '{{splitkey}}', which are sent as parameters. Write @splitkey");
             command = LegacyPlaceholder().Replace(command, m => "@" + m.Groups["name"].Value.ToLowerInvariant());
         }
 

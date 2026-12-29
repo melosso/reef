@@ -199,7 +199,7 @@ export const DESTINATION_FIELDS: Record<string, DestField[]> = {
       label: 'Token endpoint',
       kind: 'url',
       placeholder: 'https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token',
-      hint: 'Reef requests a fresh access token here before it expires, so long runs and schedules keep sending.',
+      hint: 'Reef requests a new access token at this URL before the current token expires.',
       when: (c) => smtp(c) && c.AuthType === 'OAuth2',
     },
     { key: 'OauthClientId', label: 'Client ID', kind: 'text', when: (c) => smtp(c) && c.AuthType === 'OAuth2' },

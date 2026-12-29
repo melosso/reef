@@ -55,7 +55,7 @@ export async function runWorkflow(workflow: Workflow, trigger?: string, retryOf?
     });
   else if (run.status === 'Waiting') {
     dispatchEvent(new Event('reef:approvals'));
-    notify.info(`${workflow.name} waits for a decision in the Inbox`, {
+    notify.info(`${workflow.name} needs a decision in the Inbox`, {
       key,
       action: { label: 'Open inbox', onClick: () => navigate('/inbox') },
     });

@@ -93,7 +93,7 @@
         type="button"
         aria-label={card.disabled ? 'Enable' : 'Disable'}
         aria-pressed={card.disabled}
-        {@attach tooltip(() => (card.disabled ? 'Enable (D)' : card.trigger ? 'Disable trigger (D)' : 'Disable, rows pass through (D)'))}
+        {@attach tooltip(() => (card.disabled ? 'Enable (D)' : card.trigger ? 'Disable trigger (D)' : 'Disable step (D)'))}
         onclick={(e) => (e.stopPropagation(), card.toggle())}
       >
         <Power size={13} />

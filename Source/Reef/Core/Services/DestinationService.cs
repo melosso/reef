@@ -721,7 +721,7 @@ public class DestinationService
                 {
                     Success = false,
                     TargetUrl = config.Url,
-                    Message = $"The destination points at {config.Url}. Send the request again to confirm the stored secret goes there."
+                    Message = $"The destination URL is {config.Url}. Send the request again to confirm that Reef can send the stored secret to this URL."
                 };
             }
 

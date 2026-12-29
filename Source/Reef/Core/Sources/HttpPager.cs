@@ -19,7 +19,7 @@ public sealed class HttpPager(HttpSourceConfig config, ImportPaginationConfig pa
         {
             if (page >= Math.Max(1, paging.MaxPages))
             {
-                warning = $"Stopped after {page} pages, the API may have more. Raise Max pages to read them";
+                warning = $"Page limit reached: {page}. Increase Max pages to read more";
                 break;
             }
             if (page > 0 && paging.DelayMs > 0)
@@ -33,7 +33,7 @@ public sealed class HttpPager(HttpSourceConfig config, ImportPaginationConfig pa
             var bytes = await response.Content.ReadAsByteArrayAsync(ct);
             if (Counted && previous is not null && bytes.AsSpan().SequenceEqual(previous))
             {
-                warning = $"Page {page + 1} repeats page {page}, so paging stopped. Check the pagination settings when rows are missing";
+                warning = $"Paging stopped: page {page + 1} repeats page {page}. Check the pagination settings";
                 break;
             }
             previous = bytes;

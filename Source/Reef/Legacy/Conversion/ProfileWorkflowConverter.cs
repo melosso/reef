@@ -109,7 +109,7 @@ public static class ProfileWorkflowConverter
                     ("TrackDeletes", profile.DeltaSyncTrackDeletes), ("RetentionDays", profile.DeltaSyncRetentionDays), ("ExcludeIdColumn", false),
                     ("LegacyImportHashes", true)));
                 if (profile.DeltaSyncTrackDeletes)
-                    notes.Add("Deleted rows are passed on with _ReefDeleted, the target table is not changed for them");
+                    notes.Add("Deleted rows have the _ReefDeleted column. They are not deleted from the target table");
             }
             var local = profile.TargetType.Equals("LocalFile", StringComparison.OrdinalIgnoreCase);
             chain.Then("write", "write", Config(

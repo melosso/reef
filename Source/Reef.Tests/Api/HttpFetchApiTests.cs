@@ -109,7 +109,7 @@ public class HttpFetchApiTests(ReefApiFactory factory)
         Ids(repeated).Should().Equal(1);
         repeated.Body["warning"]!.GetValue<string>().Should().Contain("repeats page 1");
         Ids(capped).Should().Equal(1);
-        capped.Body["warning"]!.GetValue<string>().Should().Contain("Raise Max pages");
+        capped.Body["warning"]!.GetValue<string>().Should().Contain("Increase Max pages");
     }
 
     [Fact]

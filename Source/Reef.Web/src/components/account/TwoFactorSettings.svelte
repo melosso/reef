@@ -152,7 +152,7 @@
     </div>
     {#if backupCodes.length}
       <div class="fields backup">
-        <p>Backup codes. Each code signs you in once without the app. They are shown only now.</p>
+        <p>Backup codes. Each code signs you in once without the app. The codes are displayed once.</p>
         <ul>
           {#each backupCodes as code (code)}<li class="num">{code}</li>{/each}
         </ul>

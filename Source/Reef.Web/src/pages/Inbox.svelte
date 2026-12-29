@@ -38,8 +38,8 @@
     ['history', 'History'],
   ];
   const EMPTY: Record<Tab, string> = {
-    pending: 'Nothing waits for approval.',
-    approved: 'No approved emails wait to send.',
+    pending: 'No approvals pending.',
+    approved: 'No approved emails in the queue.',
     history: 'No history yet.',
   };
   const tab = $derived(TABS.find(([t]) => t === match('/inbox/:tab', route.path)?.tab)?.[0] ?? 'pending');
@@ -178,7 +178,8 @@
     busy = true;
     try {
       await api.post(`${HOLDS}/${guid}/${approve ? 'approve' : 'reject'}`);
-      notify.success(approve ? 'Approved, the run goes on' : 'Rejected, the run takes the rejected path');
+      if (approve) notify.success('Run approved');
+      else notify.info('Run rejected');
     } catch (e) {
       notify.fail(e);
     }

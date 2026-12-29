@@ -1005,7 +1005,7 @@
     }
     const clip = readClip(text);
     if (clip) insertClip(clip, at);
-    else notify.info('Copy steps first, then paste them here', { key: 'canvas-paste' });
+    else notify.info('Nothing to paste. Copy steps first.', { key: 'canvas-paste' });
   }
 
   function insertClip(clip: WorkflowClip, at: XYPosition) {
@@ -1024,7 +1024,7 @@
     );
     if (cramped) {
       tidy(doc!);
-      notify.info('Steps were tidied up to fit', { key: 'canvas-paste', action: { label: 'Undo', onClick: undo } });
+      notify.info('Steps rearranged', { key: 'canvas-paste', action: { label: 'Undo', onClick: undo } });
     }
     nodes = nodes.map((n) => (n.selected ? { ...n, selected: false } : n));
     pickNext = [...pasted.nodes, ...pasted.notes].map((n) => n.id);

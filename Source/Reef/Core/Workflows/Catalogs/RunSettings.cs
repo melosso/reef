@@ -24,11 +24,11 @@ public static class RunSettings
         List<NodeField> shared = definition.Type == WorkflowNodeCatalog.Approval ? [] :
         [
             new() { Key = AlwaysOutput, RunSetting = true, Label = "Always output data", Kind = NodeFieldKinds.Bool,
-                Tooltip = "Passes on one empty row when the step returns nothing, so the next steps still run" },
+                Tooltip = "Returns one empty row if the step has no output. The next steps then run" },
             // One row would make Smart Sync mark every other row as deleted
             .. definition.Type == WorkflowNodeCatalog.SmartSync ? Array.Empty<NodeField>() :
             [
-                new() { Key = ExecuteOnce, RunSetting = true, Label = "Execute once", Kind = NodeFieldKinds.Bool, Tooltip = "Runs with the first row only, the other rows are dropped" }
+                new() { Key = ExecuteOnce, RunSetting = true, Label = "Execute once", Kind = NodeFieldKinds.Bool, Tooltip = "Runs with the first row. Other rows are dropped" }
             ],
             new() { Key = RetryOnFail, RunSetting = true, Label = "Retry on fail", Kind = NodeFieldKinds.Bool,
                 Tooltip = "Runs the whole step again when it fails. Work it finished before the error is repeated" },
@@ -49,8 +49,8 @@ public static class RunSettings
             Kind = NodeFieldKinds.Select,
             Default = StepErrors.Stop,
             Tooltip = canContinue
-                ? "Continue passes failed rows on with an error field. The error output sends them down their own path"
-                : "The error output sends failed rows down their own path, with an error field",
+                ? "Continue returns failed rows with an error field. The error output returns them on a separate output"
+                : "The error output returns failed rows with an error field",
             Options =
             [
                 new(StepErrors.Stop, "Stop workflow"),

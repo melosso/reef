@@ -10,7 +10,7 @@ public record NodeResult
     public string? Warning { get; init; }
     public bool RowsFailed { get; init; }
     public List<FailedRow> FailedRows { get; init; } = new();
-    // Set when the whole step failed and the run goes on
+    // Set when the whole step failed and the run continues
     public string? Error { get; init; }
     public ApprovalRequest? Hold { get; init; }
     public Func<Task>? OnRunSuccess { get; init; }

@@ -50,7 +50,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         return (run, token => ContinueAsync(state, token));
     }
 
-    // Approved rows leave on approved, rejected rows on rejected, then the run goes on where it paused
+    // Approved rows leave on approved, rejected rows on rejected, then the run continues where it paused
     public async Task<WorkflowExecution> ResumeAsync(WorkflowHold hold, bool approved, CancellationToken ct = default)
     {
         var run = await runs.GetAsync(hold.WorkflowExecutionId, ct) ?? throw new KeyNotFoundException("Run not found");
@@ -169,7 +169,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                 if (node.Disabled && node.Id != state.TriggerNodeId)
                 {
                     var through = WorkflowItems.Combine(inputs.Values);
-                    record.ErrorMessage = "Turned off, the rows passed through";
+                    record.ErrorMessage = "Step disabled. Output rows are the same as the input rows.";
                     record.RowCount = through.Items.Count;
                     await SkipAsync(run, record);
                     var port = WorkflowNodeCatalog.Catalog.Find(node.Type)?.OutputPorts(node.Config ?? new JsonObject()).FirstOrDefault() ?? WorkflowPorts.Main;
