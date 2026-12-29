@@ -1208,7 +1208,7 @@
           bind:edges
           {nodeTypes}
           {edgeTypes}
-          deleteKey={null}
+          deleteKey={[]}
           nodesDraggable={!readonly}
           nodesConnectable={!readonly}
           selectionOnDrag={!readonly}

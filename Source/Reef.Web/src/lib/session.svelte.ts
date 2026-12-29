@@ -5,6 +5,24 @@ try {
   for (const key of ['reef_token', 'reef_username', 'reef_role', 'reef_display_name']) localStorage.removeItem(key);
 } catch {}
 
+// Tells the login page that a cookie may exist, so a new visitor sends no refused request
+const MARK = 'reef_session';
+
+export function maySignIn(): boolean {
+  try {
+    return localStorage.getItem(MARK) !== null;
+  } catch {
+    return true;
+  }
+}
+
+function mark(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(MARK, '1');
+    else localStorage.removeItem(MARK);
+  } catch {}
+}
+
 let revision = 0;
 export const session = $state({
   token: null as string | null,
@@ -30,6 +48,7 @@ export function storeSession(data: SessionData): void {
   session.username = data.username;
   session.role = data.role;
   session.displayName = data.displayName ?? null;
+  mark(true);
   revision++;
 }
 
@@ -39,6 +58,7 @@ export function clearSession(): void {
   session.username = '';
   session.role = '';
   session.displayName = null;
+  mark(false);
   revision++;
 }
 

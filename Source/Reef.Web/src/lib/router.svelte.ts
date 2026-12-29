@@ -33,13 +33,22 @@ export function setQuery(key: string, value: string | null): void {
   sync();
 }
 
+// A broken escape such as %E0%A4%A stays as it is and matches no record
+function decode(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
 export function match(pattern: string, path: string): Record<string, string> | null {
   const a = pattern.split('/').filter(Boolean);
   const b = path.split('/').filter(Boolean);
   if (a.length !== b.length) return null;
   const params: Record<string, string> = {};
   for (let i = 0; i < a.length; i++) {
-    if (a[i].startsWith(':')) params[a[i].slice(1)] = decodeURIComponent(b[i]);
+    if (a[i].startsWith(':')) params[a[i].slice(1)] = decode(b[i]);
     else if (a[i].toLowerCase() !== b[i].toLowerCase()) return null;
   }
   return params;

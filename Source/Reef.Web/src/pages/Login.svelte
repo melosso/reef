@@ -8,7 +8,7 @@
   import type { AltchaWidgetElement } from 'altcha/types/generic';
   import { ApiError, request } from '../lib/api';
   import { navigate, route } from '../lib/router.svelte';
-  import { restoreFromCookie, session, storeSession } from '../lib/session.svelte';
+  import { maySignIn, restoreFromCookie, session, storeSession } from '../lib/session.svelte';
   import { notify } from '../lib/notify';
   import { tooltip } from '../lib/tooltip';
 
@@ -45,7 +45,7 @@
     const sessionId = route.query.get('mfa');
     if (sessionId) mfa = { sessionId, method: route.query.get('method') ?? '' };
     else if (session.token) navigate(next(), true);
-    else if (!problem) {
+    else if (!problem && maySignIn()) {
       void restoreFromCookie().then((restored) => {
         if (restored && route.path === '/login' && !busy && !mfa) navigate(next(), true);
       });
@@ -157,7 +157,7 @@
       <altcha-widget
         bind:this={altchaWidget}
         challenge="/api/auth/altcha"
-        auto="onfocus"
+        auto="onload"
         onstatechange={(e) => (altcha = e.detail.state === 'verified' ? (e.detail.payload ?? '') : '')}
       ></altcha-widget>
       <button class="btn primary full" type="submit" aria-busy={busy} disabled={busy}>Sign in</button>
