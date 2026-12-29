@@ -218,7 +218,7 @@ public class CsvImportParserTests
         var path = Path.Combine(AppContext.BaseDirectory, $"export-{Guid.NewGuid():N}.csv");
         try
         {
-            (await new CsvFormatter().FormatAsync([.. notes.Select((note, id) => new Dictionary<string, object> { ["id"] = id, ["note"] = note })], path)).Success.Should().BeTrue();
+            (await new CsvFormatter(new()).FormatAsync([.. notes.Select((note, id) => new Dictionary<string, object> { ["id"] = id, ["note"] = note })], path)).Success.Should().BeTrue();
             await using var file = File.OpenRead(path);
             var rows = new List<ParsedRow>();
             await foreach (var row in new CsvImportParser().ParseAsync(file, new ImportFormatConfig { TrimWhitespace = false }, TestContext.Current.CancellationToken))

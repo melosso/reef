@@ -19,7 +19,7 @@ public class CsvFormatterTests
     [InlineData("say \"hi\"", "\"say \"\"hi\"\"\"")]
     [InlineData(null, "")]
     public void Text_FormulaStart_IsPrefixedUnlessNumeric(string? value, string expected) =>
-        CsvFormatter.Text(value).Should().Be(expected);
+        new CsvWriter(new()).Cell(value).Should().Be(expected);
 
     [Fact]
     public async Task FormatAsync_FormulaInHeaderAndCell_PrefixesBothAndKeepsNumbers()
@@ -27,7 +27,7 @@ public class CsvFormatterTests
         var path = Path.GetTempFileName();
         try
         {
-            await new CsvFormatter().FormatAsync([new() { ["=a"] = "=b", ["n"] = -2 }], path);
+            await new CsvFormatter(new()).FormatAsync([new() { ["=a"] = "=b", ["n"] = -2 }], path);
 
             (await File.ReadAllLinesAsync(path, TestContext.Current.CancellationToken)).Should().Equal("'=a,n", "'=b,-2");
         }

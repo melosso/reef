@@ -1,20 +1,22 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
-using System.Text;
+using System.Text.RegularExpressions;
 using Reef.Core.Models;
+using Reef.Helpers;
 
 namespace Reef.Core.Parsers;
 
 /// <summary>
 /// Streaming CSV/TSV parser.
 /// </summary>
-public class CsvImportParser : IImportParser
+public partial class CsvImportParser : IImportParser
 {
     public async IAsyncEnumerable<ParsedRow> ParseAsync(
         Stream content,
         ImportFormatConfig config,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
-        var encoding = GetEncoding(config.Encoding);
+        var encoding = TextEncodings.Get(config.Encoding);
         char delimiter = string.IsNullOrEmpty(config.Delimiter) ? ',' : config.Delimiter[0];
         char quoteChar = string.IsNullOrEmpty(config.QuoteChar) ? '"' : config.QuoteChar[0];
 
@@ -26,6 +28,8 @@ public class CsvImportParser : IImportParser
             if (await reader.ReadLineAsync(ct) == null) break;
         }
 
+        var numbers = Names(config.NumberColumns);
+        var dates = Names(config.DateColumns);
         List<string>? headers = null;
         var records = new CsvRecordReader(reader, delimiter, quoteChar, config.TrimWhitespace, config.SkipRows);
 
@@ -44,6 +48,11 @@ public class CsvImportParser : IImportParser
                 if (config.HasHeader)
                 {
                     headers = fields;
+                    if (Missing() is { } column)
+                    {
+                        yield return new ParsedRow { LineNumber = lineNumber, ParseError = $"The file has no column {column}" };
+                        yield break;
+                    }
                     continue; // header row consumed
                 }
                 else
@@ -63,20 +72,50 @@ public class CsvImportParser : IImportParser
                 object? typedValue = (config.NullValue != null && value == config.NullValue)
                     ? (object?)null
                     : value;
+                if (typedValue is not null && numbers.Contains(headers[i]))
+                {
+                    typedValue = null;
+                    if (TryNumber(value.Trim(), config.DecimalSeparator == ",", out var number))
+                        typedValue = number;
+                    else if (!string.IsNullOrWhiteSpace(value))
+                        row.ParseError ??= $"{headers[i]} has no number in the chosen style: {value}";
+                }
+                else if (typedValue is not null && dates.Contains(headers[i]))
+                {
+                    typedValue = null;
+                    if (DateTime.TryParseExact(value.Trim(), config.DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+                        typedValue = date;
+                    else if (!string.IsNullOrWhiteSpace(value))
+                        row.ParseError ??= $"{headers[i]} has no date like {config.DateFormat}: {value}";
+                }
 
                 row.Columns[headers[i]] = typedValue;
             }
 
             yield return row;
         }
+
+        string? Missing() => numbers.Concat(dates).FirstOrDefault(c => !headers.Contains(c, StringComparer.OrdinalIgnoreCase));
     }
 
-    private static Encoding GetEncoding(string? name) => name?.ToUpperInvariant() switch
+    private static HashSet<string> Names(string? list) =>
+        new((list ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), StringComparer.OrdinalIgnoreCase);
+
+    private static bool TryNumber(string text, bool comma, out decimal number)
     {
-        "UTF-8" or "UTF8" or null => new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
-        "UTF-16" or "UTF16" or "UNICODE" => Encoding.Unicode,
-        "ASCII" => Encoding.ASCII,
-        "ISO-8859-1" or "LATIN1" => Encoding.Latin1,
-        _ => Encoding.GetEncoding(name!)
-    };
+        var compact = Spaces().Replace(text, "");
+        var valid = (comma ? CommaNumber() : PointNumber()).IsMatch(compact);
+        compact = comma ? compact.Replace(".", "").Replace(',', '.') : compact.Replace(",", "");
+        return decimal.TryParse(compact, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out number) && valid;
+    }
+
+    // A space only counts between groups of three digits
+    [GeneratedRegex(@"(?<=\d)[\s'](?=\d{3}(\D|$))")]
+    private static partial Regex Spaces();
+
+    [GeneratedRegex(@"^[+-]?(\d+|\d{1,3}(\.\d{3})+)(,\d+)?$")]
+    private static partial Regex CommaNumber();
+
+    [GeneratedRegex(@"^[+-]?(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$")]
+    private static partial Regex PointNumber();
 }

@@ -1,3 +1,4 @@
+using Reef.Core.Formatters.Models;
 using Reef.Core.Models;
 using Reef.Core.Services;
 using Reef.Core.Targets;
@@ -30,6 +31,7 @@ public class WriteNodeExecutor(ConnectionService connections, DatabaseImportTarg
             BatchSize = Number(config, "BatchSize", 500),
             TargetFilePath = filePath.Length == 0 ? null : FileNames.Generate(filePath, context.Workflow.Name, format.ToLowerInvariant()),
             TargetFormat = format,
+            Csv = CsvStyle.From(key => NodeConfig.Text(config, $"Csv.{key}")),
             // Insert skips rows that exist, Append promised to write them
             OnConstraintViolation = load == "Append" ? "Report" : "SkipRow",
             TargetWriteMode = NodeConfig.Text(config, "ExistingFile") is { Length: > 0 } mode ? mode : "Overwrite"
@@ -47,12 +49,16 @@ public class WriteNodeExecutor(ConnectionService connections, DatabaseImportTarg
             failures.AddRange(Failed(result, input.Items));
         }
         else
-            foreach (var (batch, source) in rows.Chunk(write.BatchSize).Zip(input.Items.Chunk(write.BatchSize)))
+        {
+            // A file is written in one go, a second batch would overwrite the first
+            var size = isLocal ? Math.Max(1, rows.Count) : write.BatchSize;
+            foreach (var (batch, source) in rows.Chunk(size).Zip(input.Items.Chunk(size)))
             {
                 var result = await target.WriteBatchAsync(batch, write, ct);
                 results.Add(result);
                 failures.AddRange(Failed(result, source));
             }
+        }
 
         var failed = results.Sum(r => r.RowsFailed);
         var written = results.Sum(r => r.RowsInserted + r.RowsUpdated);

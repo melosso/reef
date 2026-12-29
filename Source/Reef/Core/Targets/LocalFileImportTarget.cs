@@ -1,7 +1,11 @@
 using System.Text;
 using System.Text.Json;
+using Reef.Core.Destinations;
 using Reef.Core.Formatters;
+using Reef.Core.Formatters.Models;
 using Reef.Core.Models;
+using Reef.Core.Parsers;
+using Reef.Helpers;
 using Reef.Legacy.Models;
 
 namespace Reef.Core.Targets;
@@ -11,6 +15,7 @@ namespace Reef.Core.Targets;
 /// </summary>
 public class LocalFileImportTarget : IImportTarget
 {
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
     private static Serilog.ILogger Log => Serilog.Log.ForContext<LocalFileImportTarget>();
 
     public async Task<ImportBatchResult> WriteBatchAsync(
@@ -28,16 +33,16 @@ public class LocalFileImportTarget : IImportTarget
         bool append = context.TargetWriteMode?.Equals("Append", StringComparison.OrdinalIgnoreCase) == true;
         var format = ResolveFormat(context.TargetFormat, path);
 
-        int written = format switch
+        await (format switch
         {
-            "JSON" => await AppendJsonAsync(path, rows, append, ct),
-            "JSONL" => await AppendJsonLinesAsync(path, rows, append, ct),
-            _ => await AppendCsvAsync(path, rows, append, ct)
-        };
+            "JSON" => WriteJsonAsync(path, rows, append, ct),
+            "JSONL" => WriteJsonLinesAsync(path, rows, append, ct),
+            _ => WriteCsvAsync(path, rows, append, context.Csv, ct)
+        });
 
-        Log.Debug("LocalFileImportTarget: wrote {Count} rows to {Path} ({Format})", written, path, format);
+        Log.Debug("LocalFileImportTarget: wrote {Count} rows to {Path} ({Format})", rows.Count, path, format);
 
-        return new ImportBatchResult { RowsInserted = written };
+        return new ImportBatchResult { RowsInserted = rows.Count };
     }
 
     public async Task<ImportBatchResult> FullReplaceAsync(
@@ -54,7 +59,8 @@ public class LocalFileImportTarget : IImportTarget
             TargetType = context.TargetType,
             TargetFilePath = path,
             TargetFormat = context.TargetFormat,
-            TargetWriteMode = "Overwrite"
+            TargetWriteMode = "Overwrite",
+            Csv = context.Csv
         };
 
         return await WriteBatchAsync(rows, overwriteCtx, ct);
@@ -110,73 +116,89 @@ public class LocalFileImportTarget : IImportTarget
 
     // Private helpers
 
-    private static async Task<int> AppendCsvAsync(
-        string path,
-        IReadOnlyList<Dictionary<string, object?>> rows,
-        bool append,
-        CancellationToken ct)
+    private static async Task WriteCsvAsync(string path, IReadOnlyList<Dictionary<string, object?>> rows, bool append, CsvStyle style, CancellationToken ct)
     {
-        bool fileExists = File.Exists(path) && append;
-        var headers = rows.SelectMany(r => r.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-
-        await using var writer = new StreamWriter(path, append: append, Encoding.UTF8);
-
-        // Write header row only for new files (not appending)
-        if (!fileExists)
-            await writer.WriteLineAsync(string.Join(",", headers.Select(CsvFormatter.Text)));
-
-        foreach (var row in rows)
+        var writer = new CsvWriter(style);
+        var columns = rows.SelectMany(r => r.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var existing = append ? Header(path, style) : null;
+        if (existing is not null)
         {
-            ct.ThrowIfCancellationRequested();
-            var values = headers.Select(h => CsvFormatter.Cell(row.GetValueOrDefault(h)));
-            await writer.WriteLineAsync(string.Join(",", values));
+            var byHeader = columns.ToDictionary(writer.Guard, c => c, StringComparer.OrdinalIgnoreCase);
+            if (byHeader.Keys.Except(existing, StringComparer.OrdinalIgnoreCase).FirstOrDefault() is { } extra)
+                throw new InvalidOperationException($"{Path.GetFileName(path)} has no column {byHeader[extra]}. Write to a new file or remove the column");
+            columns = [.. existing.Select(h => byHeader.GetValueOrDefault(h, h))];
         }
-
-        return rows.Count;
+        // Rows can spell a column in another case
+        var cells = rows.Select(r => new Dictionary<string, object?>(r, StringComparer.OrdinalIgnoreCase));
+        await SaveAsync(path, append, stream => writer.WriteAsync(stream, columns, cells, existing is null, ct), ct);
     }
 
-    private static async Task<int> AppendJsonAsync(
-        string path,
-        IReadOnlyList<Dictionary<string, object?>> rows,
-        bool append,
-        CancellationToken ct)
+    private static List<string>? Header(string path, CsvStyle style)
     {
-        List<Dictionary<string, object?>> allRows;
+        if (!File.Exists(path))
+            return null;
+        using var reader = new StreamReader(path, TextEncodings.Get(style.Encoding));
+        return new CsvRecordReader(reader, style.Delimiter[0], '"', trim: false, line: 0).Read();
+    }
 
-        if (append && File.Exists(path))
+    private static async Task WriteJsonAsync(string path, IReadOnlyList<Dictionary<string, object?>> rows, bool append, CancellationToken ct)
+    {
+        List<Dictionary<string, object?>> all = [];
+        if (append && File.Exists(path) && new FileInfo(path).Length > 0)
         {
-            var existing = await File.ReadAllTextAsync(path, ct);
+            await using var existing = File.OpenRead(path);
             try
             {
-                allRows = JsonSerializer.Deserialize<List<Dictionary<string, object?>>>(existing)
-                          ?? new List<Dictionary<string, object?>>();
+                all = await JsonSerializer.DeserializeAsync<List<Dictionary<string, object?>>>(existing, cancellationToken: ct) ?? [];
             }
-            catch { allRows = new List<Dictionary<string, object?>>(); }
-            allRows.AddRange(rows);
+            catch (JsonException ex)
+            {
+                throw new InvalidOperationException($"{Path.GetFileName(path)} is not a JSON list, so Reef cannot add rows to it", ex);
+            }
         }
-        else
-        {
-            allRows = rows.ToList();
-        }
-
-        var json = JsonSerializer.Serialize(allRows, new JsonSerializerOptions { WriteIndented = true });
-        await File.WriteAllTextAsync(path, json, ct);
-        return rows.Count;
+        all.AddRange(rows);
+        await SaveAsync(path, append: false, stream => JsonSerializer.SerializeAsync(stream, all, Indented, ct), ct);
     }
 
-    private static async Task<int> AppendJsonLinesAsync(
-        string path,
-        IReadOnlyList<Dictionary<string, object?>> rows,
-        bool append,
-        CancellationToken ct)
-    {
-        await using var writer = new StreamWriter(path, append: append, Encoding.UTF8);
-        foreach (var row in rows)
+    private static Task WriteJsonLinesAsync(string path, IReadOnlyList<Dictionary<string, object?>> rows, bool append, CancellationToken ct) =>
+        SaveAsync(path, append, async stream =>
         {
-            ct.ThrowIfCancellationRequested();
-            await writer.WriteLineAsync(JsonSerializer.Serialize(row));
+            await using var writer = new StreamWriter(stream, new UTF8Encoding(false), leaveOpen: true);
+            foreach (var row in rows)
+            {
+                ct.ThrowIfCancellationRequested();
+                await writer.WriteLineAsync(JsonSerializer.Serialize(row));
+            }
+        }, ct);
+
+    // A failed write leaves the target as it was
+    private static async Task SaveAsync(string path, bool append, Func<Stream, Task> write, CancellationToken ct)
+    {
+        var staged = Path.GetTempFileName();
+        try
+        {
+            await using (var stream = File.Create(staged))
+                await write(stream);
+            if (!append || !File.Exists(path))
+            {
+                await FileReplacer.ReplaceAsync(staged, path, 3, TimeSpan.FromSeconds(1));
+                return;
+            }
+            await using var source = File.OpenRead(staged);
+            await using var target = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+            if (target.Length > 0)
+            {
+                target.Seek(-1, SeekOrigin.End);
+                // The last line of the file has no line end
+                if (target.ReadByte() is not '\n')
+                    target.Write("\n"u8);
+            }
+            await source.CopyToAsync(target, ct);
         }
-        return rows.Count;
+        finally
+        {
+            File.Delete(staged);
+        }
     }
 
     /// <summary>

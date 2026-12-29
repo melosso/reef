@@ -1,11 +1,13 @@
+using Reef.Core.Formatters.Models;
+
 namespace Reef.Core.Formatters;
 
 public static class OutputFormats
 {
-    public static IFormatter Formatter(string format) => format.ToUpperInvariant() switch
+    public static IFormatter Formatter(string format, CsvStyle? csv = null) => format.ToUpperInvariant() switch
     {
         "XML" => new XmlFormatter(),
-        "CSV" => new CsvFormatter(),
+        "CSV" => new CsvFormatter(csv ?? new()),
         "YAML" => new YamlFormatter(),
         _ => new JsonFormatter()
     };

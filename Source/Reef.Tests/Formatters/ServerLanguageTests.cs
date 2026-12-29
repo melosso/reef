@@ -12,7 +12,7 @@ public class ServerLanguageTests
     [MemberData(nameof(Languages))]
     public async Task SameFile(string language)
     {
-        foreach (var formatter in new IFormatter[] { new CsvFormatter(), new XmlFormatter(), new JsonFormatter(), new YamlFormatter() })
+        foreach (var formatter in new IFormatter[] { new CsvFormatter(new()), new XmlFormatter(), new JsonFormatter(), new YamlFormatter() })
             (await WriteAsync(formatter, language)).Should().Be(await WriteAsync(formatter, ""), $"{formatter.GetType().Name} in {language}");
     }
 
