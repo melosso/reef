@@ -82,7 +82,7 @@ public class ApprovedEmailSenderService : BackgroundService
     /// <summary>
     /// Process all approved emails that haven't been sent yet
     /// </summary>
-    private async Task ProcessApprovedEmailsAsync(CancellationToken cancellationToken)
+    internal async Task ProcessApprovedEmailsAsync(CancellationToken cancellationToken)
     {
         // Create a scope to resolve scoped services
         using var scope = _serviceScopeFactory.CreateScope();
@@ -242,6 +242,10 @@ public class ApprovedEmailSenderService : BackgroundService
         DeltaSyncService deltaSyncService,
         CancellationToken cancellationToken)
     {
+        // Claimed before sending, so a mail whose status cannot be saved is not sent twice
+        if (await connection.ExecuteAsync("UPDATE PendingEmailApprovals SET SentAt = @now WHERE Id = @Id AND Status = 'Approved' AND SentAt IS NULL", new { approval.Id, now = DateTime.UtcNow.ToString("o") }) == 0)
+            return;
+
         int attemptCount = 0;
         Exception? lastException = null;
 
@@ -330,7 +334,7 @@ public class ApprovedEmailSenderService : BackgroundService
         // All retries exhausted - mark as failed
         const string failSql = @"
             UPDATE PendingEmailApprovals
-            SET Status = 'Failed', ErrorMessage = @ErrorMessage
+            SET Status = 'Failed', SentAt = NULL, ErrorMessage = @ErrorMessage
             WHERE Id = @Id
         ";
 
