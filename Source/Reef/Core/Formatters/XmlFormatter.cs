@@ -36,7 +36,7 @@ public class XmlFormatter : IFormatter
                 foreach (var kvp in rowData)
                 {
                     var columnName = SanitizeXmlName(kvp.Key);
-                    var columnValue = ConvertValueToXmlString(kvp.Value);
+                    var columnValue = FileText.Of(kvp.Value, "yyyy-MM-ddTHH:mm:ss");
 
                     var columnElement = new XElement(columnName, columnValue);
                     rowElement.Add(columnElement);
@@ -65,40 +65,6 @@ public class XmlFormatter : IFormatter
             Log.Error(ex, "Error formatting data as XML");
             return (false, 0, ex.Message);
         }
-    }
-
-    /// <summary>
-    /// Convert value to string for XML
-    /// </summary>
-    private string ConvertValueToXmlString(object value)
-    {
-        if (value == null || value == DBNull.Value)
-        {
-            return string.Empty;
-        }
-
-        if (value is DateTime dateTime)
-        {
-            return dateTime.ToString("yyyy-MM-ddTHH:mm:ss");
-        }
-
-        if (value is DateTimeOffset dateTimeOffset)
-        {
-            return dateTimeOffset.ToString("yyyy-MM-ddTHH:mm:ss");
-        }
-
-        if (value is bool boolean)
-        {
-            return boolean ? "true" : "false";
-        }
-
-        if (value is byte[] bytes)
-        {
-            return Convert.ToBase64String(bytes);
-        }
-
-        // XElement will automatically escape special characters (< > & " ')
-        return value.ToString() ?? string.Empty;
     }
 
     /// <summary>

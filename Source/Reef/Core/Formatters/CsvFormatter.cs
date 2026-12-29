@@ -49,7 +49,7 @@ public class CsvFormatter : IFormatter
                 {
                     if (row.TryGetValue(header, out var value))
                     {
-                        return ConvertValueToCsvString(value);
+                        return Cell(value);
                     }
                     return string.Empty;
                 });
@@ -71,40 +71,7 @@ public class CsvFormatter : IFormatter
         }
     }
 
-    /// <summary>
-    /// Convert value to string for CSV
-    /// </summary>
-    private string ConvertValueToCsvString(object value)
-    {
-        if (value == null || value == DBNull.Value)
-        {
-            return string.Empty;
-        }
-
-        if (value is DateTime dateTime)
-        {
-            return dateTime.ToString("yyyy-MM-dd HH:mm:ss");
-        }
-
-        if (value is DateTimeOffset dateTimeOffset)
-        {
-            return dateTimeOffset.ToString("yyyy-MM-dd HH:mm:ss");
-        }
-
-        if (value is bool boolean)
-        {
-            return boolean ? "true" : "false";
-        }
-
-        if (value is byte[] bytes)
-        {
-            return Convert.ToBase64String(bytes);
-        }
-
-        return Cell(value);
-    }
-
-    internal static string Cell(object? value) => value is string text ? Text(text) : Escape(value?.ToString() ?? string.Empty);
+    internal static string Cell(object? value) => value is string text ? Text(text) : Escape(FileText.Of(value, "yyyy-MM-dd HH:mm:ss"));
 
     /// <summary>
     /// Escape text and prefix cells that spreadsheets would run as a formula
