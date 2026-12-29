@@ -18,14 +18,14 @@ public sealed class McpWorkflowTools(McpSettingsStore store, McpAccess access, P
             .Where(w => w.id is not null && settings.Shares(w.id)).ToArray();
     }
 
-    [McpServerTool(Name = "get_workflow", ReadOnly = true), Description("Read the steps, settings and connections of a shared workflow. Secrets are masked, leave a masked value as it is to keep the secret.")]
+    [McpServerTool(Name = "get_workflow", ReadOnly = true), Description("Read the steps, settings and connections of a shared workflow. Secrets are masked. Keep masked values unchanged.")]
     public async Task<object> GetWorkflow(string workflowId, CancellationToken ct)
     {
         var id = await access.SharedAsync(workflowId, ct);
         return access.Public(workflowIds.ToPublic(await workflows.GetAsync(id, ct) ?? throw new McpException("Workflow not found")));
     }
 
-    [McpServerTool(Name = "run_workflow"), Description("Run a shared workflow for real: it sends, writes and delivers. Returns when the run ends or waits for approval. Read the steps with get_execution.")]
+    [McpServerTool(Name = "run_workflow"), Description("Run a shared workflow. The run writes and sends real data. Returns when the run ends or requires approval. Read the steps with get_execution.")]
     public async Task<object> RunWorkflow(string workflowId,
         [Description("Step id of the trigger to start from. Leave out to use the manual or schedule trigger")] string? triggerId = null,
         [Description("Output rows of the trigger: an object or a list of objects. A webhook trigger receives them as its request body")] JsonElement? rows = null,

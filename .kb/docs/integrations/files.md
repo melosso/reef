@@ -28,4 +28,4 @@ To deliver a file from **Fetch** or **Template**, choose the format **Files from
 
 After the [orders query](/integrations/databases), add **Split**. Set **Split by column** to `CustomerId` and **File name** to `orders_{splitkey}_{timestamp}.{format}`. Connect **Split** to a CSV destination.
 
-Three orders of two customers become two files. **Leave the split column out** removes the ID from the rows.
+Three orders of two customers become two files. **Exclude the split column** removes the ID from the rows.

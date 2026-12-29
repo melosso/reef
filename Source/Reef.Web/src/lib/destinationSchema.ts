@@ -242,7 +242,7 @@ export const DESTINATION_FIELDS: Record<string, DestField[]> = {
       kind: 'number',
       default: 3,
       advanced: true,
-      hint: 'Extra tries when the mail server asks to try again later, for example after a rate limit.',
+      hint: 'Number of retries after a temporary mail server error, for example a rate limit.',
       when: smtp,
     },
     {

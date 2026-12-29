@@ -81,7 +81,7 @@ public static class DefaultNotificationTemplates
                 "Review approvals",
                 L.Build("{{ PendingCount }} email{{ Plural }} waiting for approval.", "Approvals", L.Warn,
                     "{{ PendingCount }} email{{ Plural }} waiting for approval",
-                    "Reef holds {{ PluralThem }} until someone approves or rejects {{ PluralThem }}.",
+                    "Approval required before sending.",
                     L.Details(("Pending", "{{ PendingCount }}", true),
                         ("Checked at (UTC)", "{{ NotificationTime | date.to_string '%Y-%m-%d %H:%M' }}", true)))),
             "DatabaseSizeThreshold" => (

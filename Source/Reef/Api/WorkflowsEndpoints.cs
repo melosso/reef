@@ -64,7 +64,7 @@ public static class WorkflowsEndpoints
         if (await deliveries.GetAsync(id, ct) is { } delivery)
         {
             if (await deliveries.RestartAsync(delivery, failedOnly: false, queue: false, ct) is not { } again)
-                return Results.Conflict(new { message = "This request is already running or waiting to run" });
+                return Results.Conflict(new { message = "This request is already running or queued" });
             var replayed = await runner.RunAsync(again, CancellationToken.None);
             await audit.LogAsync("Workflow", old.WorkflowId, "Run", context.User.Identity?.Name ?? "Unknown", (string?)null, context);
             return Results.Ok(replayed);
@@ -92,7 +92,7 @@ public static class WorkflowsEndpoints
         if (run.Status == WorkflowRunStatus.Queued)
             return Results.Conflict(new { message = "This run has not started yet. Delete it after it ends" });
         if (run.Status is WorkflowRunStatus.Running or WorkflowRunStatus.Waiting)
-            return Results.Conflict(new { message = run.Status == WorkflowRunStatus.Running ? "This run is still running" : "This run waits for a decision in the inbox" });
+            return Results.Conflict(new { message = run.Status == WorkflowRunStatus.Running ? "This run is still running" : "Approval pending in the Inbox" });
         await runs.DeleteAsync(id);
         await audit.LogAsync("Workflow", run.WorkflowId, "DeleteRun", context.User.Identity?.Name ?? "Unknown", (string?)null, context);
         return Results.NoContent();

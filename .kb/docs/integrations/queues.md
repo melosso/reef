@@ -36,7 +36,7 @@ Encrypted connections use the certificates that the machine trusts.
 
 Add **Send to queue** after the step that produces the rows. Each row becomes one JSON message. Choose **All rows in one message** to send a list.
 
-Refused messages follow the **On error** setting. Messages sent before an error stay sent.
+Refused messages follow the **On error** setting. Messages sent before an error cannot be recalled.
 
 - **Exchange (RabbitMQ)** sends to an exchange. The queue name becomes the routing key.
 - **Keep order by column (Kafka)** uses the column value as the message key.

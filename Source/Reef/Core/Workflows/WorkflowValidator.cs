@@ -47,9 +47,9 @@ public static class WorkflowValidator
             if (node.Type == WorkflowNodeCatalog.QueueTrigger)
             {
                 if (QueueSettings.Tries(node.Config ?? new JsonObject()) is < 1 or > QueueSettings.MaxTries)
-                    errors.Add(new($"{node.Name ?? definition.Label}: Times to try must be between 1 and {QueueSettings.MaxTries}", node.Id, WorkflowNodeCatalog.Tries));
+                    errors.Add(new($"{node.Name ?? definition.Label}: Maximum attempts must be between 1 and {QueueSettings.MaxTries}", node.Id, WorkflowNodeCatalog.Tries));
                 if (QueueSettings.RetrySeconds(node.Config ?? new JsonObject()) is < 1 or > QueueSettings.MaxRetrySeconds)
-                    errors.Add(new($"{node.Name ?? definition.Label}: Seconds between tries must be between 1 and {QueueSettings.MaxRetrySeconds}", node.Id, WorkflowNodeCatalog.RetrySeconds));
+                    errors.Add(new($"{node.Name ?? definition.Label}: Retry delay in seconds must be between 1 and {QueueSettings.MaxRetrySeconds}", node.Id, WorkflowNodeCatalog.RetrySeconds));
             }
             if (node.Type == "wait" && WaitNodeExecutor.Duration(node.Config ?? new JsonObject()) is null)
                 errors.Add(new($"{node.Name ?? definition.Label}: Wait must be above 0 and at most 1 hour", node.Id, "Amount"));
@@ -68,7 +68,7 @@ public static class WorkflowValidator
         {
             if (!nodes.TryGetValue(edge.From, out var from) || !nodes.TryGetValue(edge.To, out var to))
             {
-                errors.Add(new($"Connection from '{edge.From}' to '{edge.To}' points at a node that does not exist",
+                errors.Add(new($"Connection from '{edge.From}' to '{edge.To}': step not found",
                     nodes.ContainsKey(edge.From) ? edge.From : null));
                 continue;
             }

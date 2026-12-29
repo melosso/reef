@@ -31,9 +31,9 @@ public static class RunSettings
                 new() { Key = ExecuteOnce, RunSetting = true, Label = "Execute once", Kind = NodeFieldKinds.Bool, Tooltip = "Runs with the first row. Other rows are dropped" }
             ],
             new() { Key = RetryOnFail, RunSetting = true, Label = "Retry on fail", Kind = NodeFieldKinds.Bool,
-                Tooltip = "Runs the whole step again when it fails. Work it finished before the error is repeated" },
-            new() { Key = MaxTries, RunSetting = true, Label = "Max tries", Kind = NodeFieldKinds.Number, Default = DefaultTries, ShowWhen = new(RetryOnFail, ["true"]) },
-            new() { Key = RetryWaitMs, RunSetting = true, Label = "Wait between tries in ms", Kind = NodeFieldKinds.Number, Default = DefaultWaitMs, ShowWhen = new(RetryOnFail, ["true"]) }
+                Tooltip = "Runs the whole step again after a failure, including the work completed before the error" },
+            new() { Key = MaxTries, RunSetting = true, Label = "Maximum attempts", Kind = NodeFieldKinds.Number, Default = DefaultTries, ShowWhen = new(RetryOnFail, ["true"]) },
+            new() { Key = RetryWaitMs, RunSetting = true, Label = "Retry delay in ms", Kind = NodeFieldKinds.Number, Default = DefaultWaitMs, ShowWhen = new(RetryOnFail, ["true"]) }
         ];
         var own = definition.Fields.Where(f => f.Key != StepErrors.Key).ToList();
         return definition with { Fields = [.. own.Where(f => !f.RunSetting), .. own.Where(f => f.RunSetting), .. shared, onError] };
@@ -66,9 +66,9 @@ public static class RunSettings
     {
         var (tries, wait) = Retry(config);
         if (tries is < 1 or > 10)
-            errors.Add(new($"{owner}: Max tries must be between 1 and 10", nodeId, MaxTries));
+            errors.Add(new($"{owner}: Maximum attempts must be between 1 and 10", nodeId, MaxTries));
         if (wait is < 0 or > 60_000)
-            errors.Add(new($"{owner}: Wait between tries must be between 0 and 60000 ms", nodeId, RetryWaitMs));
+            errors.Add(new($"{owner}: Retry delay must be between 0 and 60000 ms", nodeId, RetryWaitMs));
     }
 
     private static int Number(JsonObject config, string key, int fallback) =>

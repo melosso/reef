@@ -370,7 +370,7 @@
     if (
       !(await confirm({
         title: `Delete ${j.name}?`,
-        message: 'Deleted jobs cannot be restored. The execution history stays.',
+        message: 'Deleted jobs cannot be restored. The execution history is not deleted.',
         confirm: 'Delete job',
         danger: true,
       }))

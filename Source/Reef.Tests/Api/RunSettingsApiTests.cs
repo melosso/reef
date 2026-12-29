@@ -126,7 +126,7 @@ public class RunSettingsApiTests(ReefApiFactory factory)
         node["config"]!["MaxTries"] = 500;
         var refused = await client.PutAsJsonAsync($"/api/workflows/{id}", saved, _ct);
         refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await refused.Content.ReadAsStringAsync(_ct)).Should().Contain("Max tries");
+        (await refused.Content.ReadAsStringAsync(_ct)).Should().Contain("Maximum attempts");
     }
 
     private static JsonObject Fetch(MockHttpServer api, params (string Key, JsonNode? Value)[] settings)

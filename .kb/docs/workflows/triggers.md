@@ -48,8 +48,8 @@ curl --fail-with-body "$WEBHOOK_URL" \
 | Setting | Effect |
 |---|---|
 | **Output** | **Body as rows** returns one row per item. **Whole request** returns one row with `body`, `rawBody`, `headers`, `query` and `contentType`. |
-| **Answer the sender** | **After the run** returns the result. **Right away** returns status 202 and starts the run in the background. |
-| **Header that marks repeats** | Requests with the same value start one run. The default is `Idempotency-Key`. A failed run starts again. The same value with a different body returns status 409. |
+| **Response timing** | **After the run** returns the result. **Immediately** returns status 202 and starts the run in the background. |
+| **Idempotency header** | Requests with the same value start one run. The default is `Idempotency-Key`. A failed run starts again. The same value with a different body returns status 409. |
 
 Waiting requests are listed as **Queued** runs. Reef deletes a saved request together with its run. Login headers, cookies and signatures are never saved.
 
@@ -88,10 +88,10 @@ Each message starts one run. After a crash or a lost connection, a message can a
 
 | Setting | Effect |
 |---|---|
-| **Times to try** | The number of tries per message. The default is 3. |
-| **Seconds between tries** | The wait before the second try. It doubles after each try, up to one hour. |
-| **Send failed messages to** | Copies the message to this queue or topic after the last try, with the headers `x-reef-error`, `x-reef-run` and `x-reef-attempts`. |
+| **Maximum attempts** | The number of attempts per message, including the first. The default is 3. |
+| **Retry delay in seconds** | The delay before the second attempt. It doubles after each attempt, up to one hour. |
+| **Send failed messages to** | Copies the message to this queue or topic after the last attempt, with the headers `x-reef-error`, `x-reef-run` and `x-reef-attempts`. |
 
-Failed messages stay in Reef. Open the run and select **Run again**. A message that Reef cannot read is not tried again.
+Failed messages stay in Reef. Open the run and select **Run again**. A message that Reef cannot read is not retried.
 
 Each trigger runs one message at a time. Kafka messages of one partition run in order: a message that waits for another try blocks the later ones. Reef stops reading at 100 waiting messages.
