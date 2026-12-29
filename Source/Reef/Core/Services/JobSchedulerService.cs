@@ -193,10 +193,12 @@ public class JobScheduler : BackgroundService
     /// <summary>
     /// Enqueue all due jobs from database
     /// </summary>
-    private async Task EnqueueDueJobsAsync(CancellationToken cancellationToken)
+    internal async Task EnqueueDueJobsAsync(CancellationToken cancellationToken)
     {
         using var scope = _serviceProvider.CreateScope();
         var jobService = scope.ServiceProvider.GetRequiredService<JobService>();
+
+        await jobService.ReEnableCircuitBreakerJobsAsync();
 
         // Get all due jobs from database
         var dueJobs = await jobService.GetDueJobsAsync();

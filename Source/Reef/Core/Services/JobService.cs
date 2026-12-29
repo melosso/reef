@@ -297,6 +297,15 @@ public class JobService
 
     #region Status Management
 
+    // One statement, so two callers cannot both start the job
+    public async Task<bool> TryStartAsync(int jobId)
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        return await conn.ExecuteAsync(
+            "UPDATE Jobs SET Status = @Running, ModifiedAt = @Now WHERE Id = @JobId AND (AllowConcurrent = 1 OR Status <> @Running)",
+            new { JobId = jobId, JobStatus.Running, Now = DateTime.UtcNow }) == 1;
+    }
+
     public async Task<bool> UpdateStatusAsync(int jobId, JobStatus status)
     {
         using var conn = new SqliteConnection(_connectionString);
