@@ -34,7 +34,7 @@ public class AdminDataApiTests(ReefApiFactory factory)
         var admin = await factory.CreateAdminClientAsync();
         await using var db = new SqliteConnection(factory.Services.GetRequiredService<DatabaseConfig>().ConnectionString);
         var run = await db.ExecuteScalarAsync<int>("""
-            INSERT INTO Workflows (Name, DocumentJson, Version, CreatedAt, UpdatedAt, Hash) VALUES (@name, '{}', 1, @old, @old, '');
+            INSERT INTO Workflows (Name, DocumentJson, Version, CreatedAt, UpdatedAt, Hash) VALUES (@name, '{"schemaVersion":1,"nodes":[],"edges":[],"notes":[],"maxPasses":1000,"active":false}', 1, @old, @old, '');
             INSERT INTO WorkflowExecutions (WorkflowId, WorkflowVersion, TriggerNodeId, Status, StartedAt) VALUES (last_insert_rowid(), 1, 'start', 'Success', @old) RETURNING Id
             """, new { name = $"Old {Guid.NewGuid():N}", old = DateTime.UtcNow.AddDays(-400) });
         await db.ExecuteAsync("""

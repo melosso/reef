@@ -14,13 +14,15 @@ using Reef.Tests.Database;
 namespace Reef.Tests.Api;
 
 [Collection(ApiCollection.Name)]
-public sealed class MigratedDatabaseApiTests(ReefApiFactory factory) : IDisposable
+public sealed class MigratedDatabaseApiTests(ReefApiFactory factory) : IAsyncDisposable
 {
     private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("reef-migrated");
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
     private string Source => Path.Combine(_folder.FullName, "old.db");
     private string Target => Path.Combine(_folder.FullName, "new.db");
     private string Shop => Path.Combine(_folder.FullName, "shop.db");
+
+    private Serilog.ILogger? _sharedLog;
 
     private static SqliteConnection Open(string path) => new($"Data Source={path};Pooling=False");
 
@@ -94,6 +96,7 @@ public sealed class MigratedDatabaseApiTests(ReefApiFactory factory) : IDisposab
     private async Task<ReefApiFactory> StartOnTargetAsync()
     {
         await factory.SeededAdminAsync();
+        _sharedLog = Serilog.Log.Logger;
         string[] names = ["DATABASE_PATH", "Serilog__WriteTo__0__Args__path"];
         var before = names.Select(Environment.GetEnvironmentVariable).ToArray();
         var host = new ReefApiFactory();
@@ -110,8 +113,16 @@ public sealed class MigratedDatabaseApiTests(ReefApiFactory factory) : IDisposab
         }
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
+        // The second host replaces the shared logger and closes it when it stops
+        if (_sharedLog is not null)
+        {
+            for (var i = 0; i < 1000 && Serilog.Log.Logger != Serilog.Core.Logger.None; i++)
+                await Task.Delay(10, CancellationToken.None);
+            Serilog.Log.Logger = _sharedLog;
+        }
+
         SqliteConnection.ClearAllPools();
         _folder.Delete(true);
     }
