@@ -14,11 +14,8 @@ public sealed class WorkflowSecrets(EncryptionService encryption)
     public const string Masked = "[SECRET]";
     private static readonly string[] Targets = ["From", "Settings.url", "Settings.host", "Settings.port", "Settings.serviceUrl", "Settings.uncPath", "Settings.region"];
 
-    // Fields that hold a set of values, encrypted one by one so the shape survives: JSON objects of name and value
-    private static readonly Dictionary<string, string[]> SecretMaps = new() { ["fetch"] = ["Settings.headers"] };
-
-    // The same for lists of name and value rows, such as header and query tables
-    private static readonly Dictionary<string, string[]> SecretRows = new() { ["fetch"] = ["Settings.headerList", "Settings.query"] };
+    // Header and query tables or objects, each value is encrypted on its own
+    private static readonly Dictionary<string, string[]> SecretLists = new() { ["fetch"] = ["Settings.headers", "Settings.headerList", "Settings.query"] };
 
     // Empty or masked input keeps secret
     public void Protect(WorkflowDocument document, WorkflowDocument? stored)
@@ -42,12 +39,34 @@ public sealed class WorkflowSecrets(EncryptionService encryption)
                     ConfigPath.Set(config, key, JsonValue.Create(encryption.Encrypt(text)));
             }
 
-            // Header and query values are encrypted one by one, and a masked entry keeps the stored value
-            foreach (var key in MapKeys(node.Type))
-                ProtectValues(ConfigPath.Get(config, key), ConfigPath.Get(previous, key), isRow: false);
-            foreach (var key in RowKeys(node.Type))
-                ProtectValues(ConfigPath.Get(config, key), ConfigPath.Get(previous, key), isRow: true);
+            if (LostLists(node.Type, config, previous).ToList() is { Count: > 0 } lost)
+                throw new NodeValidationException([.. lost.Select(key => new NodeError("Enter these values again", node.Id, key))]);
+            foreach (var key in ListKeys(node.Type))
+            {
+                var kept = Kept(ConfigPath.Get(previous, key));
+                foreach (var value in Values(ConfigPath.Get(config, key)))
+                    value.Owner[value.Key] = value.Text is "" or Masked ? kept.GetValueOrDefault(value.Id) : encryption.Encrypt(value.Text);
+            }
         }
+    }
+
+    // Lists with a masked value that has no stored value of the same name and host
+    internal static IEnumerable<string> LostLists(string type, JsonObject config, JsonObject? previous)
+    {
+        var sameHost = previous is not null && Host(config) == Host(previous);
+        foreach (var key in ListKeys(type))
+        {
+            var kept = sameHost ? Kept(ConfigPath.Get(previous, key)) : [];
+            if (Values(ConfigPath.Get(config, key)).Any(v => v.Text == Masked && !kept.ContainsKey(v.Id)))
+                yield return key;
+        }
+    }
+
+    // An address with an expression in its host only matches itself
+    private static string Host(JsonObject config)
+    {
+        var url = ConfigPath.ToText(ConfigPath.Get(config, "Settings.url"));
+        return Uri.TryCreate(url, UriKind.Absolute, out var uri) && !uri.Authority.Contains('{') && uri.Host.Length > 0 ? uri.GetLeftPart(UriPartial.Authority) : url;
     }
 
     internal static bool Moved(JsonObject config, JsonObject previous) =>
@@ -59,10 +78,8 @@ public sealed class WorkflowSecrets(EncryptionService encryption)
         {
             foreach (var key in Keys(node.Type).Where(k => Text(ConfigPath.Get(node.Config, k)) is { Length: > 0 }))
                 ConfigPath.Set(node.Config!, key, JsonValue.Create(Masked));
-            foreach (var key in MapKeys(node.Type))
-                MapValues(ConfigPath.Get(node.Config!, key), isRow: false, (text, _) => text.Length > 0 ? Masked : null);
-            foreach (var key in RowKeys(node.Type))
-                MapValues(ConfigPath.Get(node.Config!, key), isRow: true, (text, _) => text.Length > 0 ? Masked : null);
+            foreach (var value in ListKeys(node.Type).SelectMany(k => Values(ConfigPath.Get(node.Config, k))))
+                value.Owner[value.Key] = value.Text.Length > 0 ? Masked : null;
         }
         return document;
     }
@@ -70,66 +87,33 @@ public sealed class WorkflowSecrets(EncryptionService encryption)
     public JsonObject Reveal(WorkflowNodeDefinition definition, JsonObject config)
     {
         var fields = definition.Fields.Where(IsSecret).ToList();
-        var mapKeys = MapKeys(definition.Type).ToList();
-        var rowKeys = RowKeys(definition.Type).ToList();
-        if (!fields.Any(f => Text(ConfigPath.Get(config, f.Key)) is { Length: > 0 })
-            && !mapKeys.Any(k => ConfigPath.Get(config, k) is not null)
-            && !rowKeys.Any(k => ConfigPath.Get(config, k) is not null))
+        var lists = ListKeys(definition.Type).Where(k => ConfigPath.Get(config, k) is not null).ToList();
+        if (lists.Count == 0 && !fields.Any(f => Text(ConfigPath.Get(config, f.Key)) is { Length: > 0 }))
             return config;
 
         var revealed = config.DeepClone().AsObject();
         foreach (var field in fields.Where(f => Text(ConfigPath.Get(config, f.Key)) is { Length: > 0 }))
             ConfigPath.Set(revealed, field.Key, JsonValue.Create(encryption.Decrypt(Text(ConfigPath.Get(config, field.Key))!)));
-        foreach (var key in mapKeys)
-            MapValues(ConfigPath.Get(revealed, key), isRow: false, (text, _) => RevealValue(text));
-        foreach (var key in rowKeys)
-            MapValues(ConfigPath.Get(revealed, key), isRow: true, (text, _) => RevealValue(text));
+        foreach (var value in lists.SelectMany(k => Values(ConfigPath.Get(revealed, k))))
+            value.Owner[value.Key] = encryption.IsEncrypted(value.Text) ? encryption.Decrypt(value.Text) : value.Text;
         return revealed;
     }
 
-    private string RevealValue(string text) => encryption.IsEncrypted(text) ? encryption.Decrypt(text) : text;
+    private static Dictionary<string, string> Kept(JsonNode? list) => Values(list).Where(v => v.Text.Length > 0).ToDictionary(v => v.Id, v => v.Text);
 
-    // Keeps every entry the stored node already holds when the input is masked or empty
-    private void ProtectValues(JsonNode? incoming, JsonNode? previous, bool isRow)
+    // Text values with an id of name and position under that name, a repeated name also counts its total
+    private static List<(string Id, JsonObject Owner, string Key, string Text)> Values(JsonNode? list)
     {
-        MapValues(incoming, isRow, (text, stored) =>
-            text.Length == 0 || text == Masked
-                ? (string.IsNullOrEmpty(stored) ? null : stored)
-                : encryption.Encrypt(text), previous);
-    }
-
-    // Applies a change to every name and value entry of a bag or of a row list
-    private static void MapValues(JsonNode? node, bool isRow, Func<string, string, string?> transform, JsonNode? previous = null)
-    {
-        if (isRow)
+        var values = list switch
         {
-            if (node is not JsonArray rows) return;
-            var previousRows = previous as JsonArray;
-            for (var i = 0; i < rows.Count; i++)
-                if (rows[i] is JsonObject row)
-                    Mutate(row, "value", previousRows is not null && i < previousRows.Count ? previousRows[i]?["value"] : null, transform);
-            return;
-        }
-
-        if (node is not JsonObject obj) return;
-        var previousObject = previous as JsonObject;
-        foreach (var (key, value) in obj.ToList())
-            Mutate(obj, key, previousObject?[key], transform, value);
+            JsonObject map => map.Select(p => (Name: p.Key, Owner: map, p.Key, Text: Text(p.Value))),
+            JsonArray rows => rows.OfType<JsonObject>().Select(r => (Name: ConfigPath.ToText(r["name"]).Trim(), Owner: r, Key: "value", Text: Text(r["value"]))),
+            _ => []
+        };
+        return [.. values.GroupBy(v => v.Name).SelectMany(g => g.Select((v, i) => (Id: $"{i}/{g.Count()} {v.Name}", v.Owner, v.Key, v.Text))).Where(v => v.Text is not null).Select(v => (v.Id, v.Owner, v.Key, v.Text!))];
     }
 
-    private static void Mutate(JsonObject parent, string key, JsonNode? stored, Func<string, string, string?> transform, JsonNode? current = null)
-    {
-        var value = current ?? parent[key];
-        if (value is not JsonValue jsonValue || !jsonValue.TryGetValue<string>(out var text))
-            return;
-        var storedText = stored is JsonValue storedValue && storedValue.TryGetValue<string>(out var old) ? old : "";
-        var result = transform(text, storedText);
-        parent[key] = result is null ? null : JsonValue.Create(result);
-    }
-
-    private static IEnumerable<string> MapKeys(string type) => SecretMaps.GetValueOrDefault(type) ?? [];
-
-    private static IEnumerable<string> RowKeys(string type) => SecretRows.GetValueOrDefault(type) ?? [];
+    private static string[] ListKeys(string type) => SecretLists.GetValueOrDefault(type) ?? [];
 
     private static IEnumerable<string> Keys(string type) => WorkflowNodeCatalog.Catalog.Find(type)?.Fields.Where(IsSecret).Select(f => f.Key).Distinct() ?? [];
 
