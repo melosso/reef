@@ -10,7 +10,7 @@
 Reef is a low-code, API-first integration platform. Build workflows on a canvas that read from databases, files and APIs, transform the rows, and deliver them to files, email, databases and HTTP endpoints.
 
 > [!WARNING]
-> pdates will contain breaking changes. To upgrade from v0.5.2, read [Migrations](https://melosso.github.io/reef/guide/migrations/).
+> Beware that updates will contain breaking changes. To upgrade from v0.5.2, read [Migrations](https://melosso.github.io/reef/guide/migrations/).
 
 ## Getting started
 
