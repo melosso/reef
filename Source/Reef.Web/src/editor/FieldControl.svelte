@@ -3,7 +3,9 @@
   import { tooltip } from '../lib/tooltip';
   import CodeEditor from './CodeEditor.svelte';
   import { defaultsFor, getPath, listOf, setPath, suggestions, textOf } from './config';
-  import { loadModels } from './options';
+  import ModelConnect from './ModelConnect.svelte';
+  import { addModelSecret, loadModels } from './options';
+  import type { OptionRecord } from '../models/OptionRecord';
   import type { CatalogField, Config, FieldOption, Options } from './types';
 
   let {
@@ -27,18 +29,37 @@
   const choices = $derived<FieldOption[]>(field.optionsSource ? (options[field.optionsSource] ?? []) : (field.options ?? []));
   const hint = $derived([field.tooltip, ...choices.map((o) => o.disabledReason)].filter(Boolean).join(' '));
   const secretId = $derived(field.optionsSource === 'models' ? textOf(config.SecretId) : '');
+  let connecting = $state(false);
   let models = $state.raw<FieldOption[]>([]);
-  const suggested = $derived(field.optionsSource === 'models' ? models : suggestions(field, textOf(value), columns));
+  const suggested = $derived(suggestions(field, textOf(value), columns));
   const picked = $derived(listOf(value));
   const source = $derived(field.columns?.find((c) => c.format === 'column'));
   const unmapped = $derived(source ? columns.filter((c) => !rows().some((r) => r[source.key] === c)) : []);
   const hasEmpty = $derived(choices.some((o) => o.value === ''));
 
   $effect(() => {
-    const id = secretId;
+    const [id, format, path] = [secretId, textOf(config.Provider), textOf(config.Path)];
+    let current = true;
     models = [];
-    if (id) void loadModels(id).then((found) => id === secretId && (models = found));
+    // Delay: the path changes with each key press
+    const timer =
+      id &&
+      setTimeout(async () => {
+        const found = await loadModels(id, format, path);
+        if (current) models = found;
+      }, 200);
+    return () => {
+      current = false;
+      clearTimeout(timer || undefined);
+    };
   });
+
+  function connected(secret: OptionRecord, path: string) {
+    addModelSecret(options, secret);
+    setPath(config, 'Path', path || undefined);
+    connecting = false;
+    commit(secret.id, true);
+  }
 
   function commit(next: unknown, structural = false) {
     setPath(config, field.key, next);
@@ -95,8 +116,15 @@
       {#if hint}<span class="hint" {@attach tooltip(() => ({ text: hint, placement: 'left' }))}>
           <Info size={13} />
         </span>{/if}
+      {#if field.optionsSource === 'model-secrets' && choices.length}
+        <button type="button" class="btn ghost new" aria-expanded={connecting} onclick={() => (connecting = !connecting)}>
+          {connecting ? 'Cancel' : 'New provider'}
+        </button>
+      {/if}
     </label>
-    {#if field.kind === 'select'}
+    {#if field.optionsSource === 'model-secrets' && (connecting || !choices.length)}
+      <ModelConnect taken={(name) => choices.some((o) => o.label.startsWith(`${name} (`))} onsaved={connected} />
+    {:else if field.kind === 'select'}
       <select
         {id}
         aria-invalid={error ? 'true' : undefined}
@@ -110,6 +138,17 @@
         {#each choices as option (option.value)}<option value={textOf(option.value)} disabled={!!option.disabledReason}>
             {option.label}
           </option>{/each}
+      </select>
+    {:else if models.length}
+      <select
+        {id}
+        aria-invalid={error ? 'true' : undefined}
+        value={textOf(value)}
+        onchange={(e) => commit(e.currentTarget.value || undefined)}
+      >
+        <option value="">Choose</option>
+        {#if value && !models.some((m) => m.value === value)}<option value={textOf(value)}>{textOf(value)}</option>{/if}
+        {#each models as option (option.value)}<option value={option.value}>{option.value}</option>{/each}
       </select>
     {:else if field.kind === 'code'}
       <CodeEditor
@@ -306,6 +345,11 @@
   }
   .check {
     gap: 8px;
+  }
+  .new {
+    margin-left: auto;
+    padding: 2px 6px;
+    font-size: 12px;
   }
   .req {
     color: var(--err);

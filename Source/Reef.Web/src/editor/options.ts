@@ -33,9 +33,13 @@ const SOURCES: Record<
   templates: { url: '/api/templates', map: (t) => ({ value: t.id, label: t.outputFormat ? `${t.name} (${t.outputFormat})` : t.name }) },
 };
 
-export const loadModels = (secretId: string): Promise<FieldOption[]> =>
+export function addModelSecret(options: Options, secret: OptionRecord): void {
+  options['model-secrets'] = [...(options['model-secrets'] ?? []), SOURCES['model-secrets'].map(secret)];
+}
+
+export const loadModels = (secretId: string, format: string, path: string): Promise<FieldOption[]> =>
   api
-    .get<string[]>(`/api/secrets/${secretId}/models`)
+    .get<string[]>(`/api/secrets/${secretId}/models?${new URLSearchParams({ format, path })}`)
     .then((names) => names.map((value) => ({ value, label: '' })))
     .catch(() => []);
 

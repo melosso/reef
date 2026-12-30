@@ -184,9 +184,9 @@ public sealed class AgentStepApiTests(ReefApiFactory factory) : IDisposable
     [Fact(DisplayName = "A saved secret lists the models of its provider")]
     public async Task SecretListsModels()
     {
-        _model.Respond = uri => uri.AbsolutePath == "/v1/models" ? """{"object":"list","data":[{"id":"small","object":"model","created":1,"owned_by":"me"}]}""" : "{}";
+        _model.Respond = uri => uri.AbsolutePath == "/api/v1/models" ? """{"object":"list","data":[{"id":"small","object":"model","created":1,"owned_by":"me"}]}""" : "{}";
         var client = await factory.CreateAdminClientAsync();
-        var models = await client.GetFromJsonAsync<string[]>($"/api/secrets/{await SecretAsync(client)}/models", _ct);
+        var models = await client.GetFromJsonAsync<string[]>($"/api/secrets/{await SecretAsync(client)}/models?path=/api/v1", _ct);
         models.Should().Equal("small");
     }
 
@@ -194,6 +194,7 @@ public sealed class AgentStepApiTests(ReefApiFactory factory) : IDisposable
     [InlineData("https://api.anthropic.com", true, true, "")]
     [InlineData("https://api.openai.com", true, false, "/v1")]
     [InlineData("https://openrouter.ai", true, false, "/api/v1")]
+    [InlineData("https://api.venice.ai", true, false, "/api/v1")]
     [InlineData("http://ollama:11434", true, false, "/v1")]
     [InlineData("https://shop.example.com", false, false, "/v1")]
     public void Find_Host_ReturnsProvider(string host, bool known, bool anthropic, string path)

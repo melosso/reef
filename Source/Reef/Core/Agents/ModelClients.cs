@@ -19,9 +19,9 @@ public sealed class ModelClients
         ? AnthropicClient(secret, provider, timeout).AsIChatClient(model, AnthropicOutputTokens)
         : OpenAiClient(secret, provider, timeout).GetChatClient(model).AsIChatClient();
 
-    public async Task<List<string>> ModelsAsync(HttpSecret secret, CancellationToken ct)
+    public async Task<List<string>> ModelsAsync(HttpSecret secret, ModelProvider provider, CancellationToken ct)
     {
-        var (provider, timeout) = (ModelProviders.Find(secret.Host), TimeSpan.FromSeconds(10));
+        var timeout = TimeSpan.FromSeconds(10);
         if (!provider.Anthropic)
             return [.. (await OpenAiClient(secret, provider, timeout).GetOpenAIModelClient().GetModelsAsync(ct)).Value.Select(m => m.Id).Order()];
         var models = new List<string>();
