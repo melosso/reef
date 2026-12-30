@@ -29,6 +29,8 @@ function flow(area, path, body, { allow, state = admin, size = [1440, 900], scri
     } catch (e) {
       check(area, 'Completes', false, `${e.message}\n${page.url()}`);
     }
+    // The page needs time to show the message that it logged
+    if (issues.length) await page.waitForTimeout(800);
     check(area, 'No unexpected errors', !issues.length, issues.join('\n'));
     await context.close();
   });
