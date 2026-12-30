@@ -3,7 +3,7 @@ using Jint.Runtime;
 
 namespace Reef.Core.Workflows.Engine;
 
-// The engine's own limit counts released memory too, which stops long loops that use little memory
+// The built-in engine limit includes released memory
 public sealed class CodeMemoryLimit : Constraint, IDisposable
 {
     private static int _running;
@@ -27,9 +27,9 @@ public sealed class CodeMemoryLimit : Constraint, IDisposable
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         if (allocated < _next) return;
         _next = allocated + _limit;
-        // The heap size is only exact after a collection
+        // GetTotalMemory is exact after a collection
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: false);
-        // All running steps share one heap, so each of them adds its limit
+        // shortcut: the total includes other work in the process, use a child process for an exact limit per step
         if (GC.GetTotalMemory(false) - _heap > _limit * Volatile.Read(ref _running)) throw new MemoryLimitExceededException("Memory limit exceeded");
     }
 }

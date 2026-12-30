@@ -10,9 +10,10 @@ public static class CodeSandbox
 {
     private const long MemoryLimit = 512L * 1024 * 1024;
     private const uint MaxArraySize = 10_000_000;
+    private const int MaxNesting = 250;
     private const string HostSource = "reef";
 
-    // Each item has the number of its input row, which links output rows to their source
+    // pairedItem.item is the number of the input row
     private const string Prelude = """
         var items = JSON.parse(reefInput).map((json, item) => ({ json, pairedItem: { item } }));
         var item = items[0];
@@ -44,7 +45,7 @@ public static class CodeSandbox
 
     private static readonly JsonSerializerOptions RowJson = new() { Converters = { new ExactNumberConverter<long>(), new ExactNumberConverter<ulong>(), new ExactNumberConverter<decimal>() } };
 
-    // Input and output are text only. A .NET object in the engine is a security risk
+    // Exchanges text with the engine. A .NET object in the engine is a security risk
     public static List<CodeRow> Run(string code, IReadOnlyList<Dictionary<string, object?>> rows, int timeoutSeconds, CancellationToken ct)
     {
         try
@@ -53,6 +54,8 @@ public static class CodeSandbox
             using var engine = new Jint.Engine(options =>
             {
                 options.Constraint(memory).TimeoutInterval(TimeSpan.FromSeconds(timeoutSeconds)).CancellationToken(ct).DisableStringCompilation();
+                // Atomics.wait blocks the thread and ignores every limit
+                options.AgentCanSuspend = false;
                 options.Constraints.MaxArraySize = MaxArraySize;
                 options.Constraints.StackOverflowGuard = true;
                 options.Constraints.RegexTimeout = TimeSpan.FromSeconds(Math.Min(timeoutSeconds, 10));
@@ -62,7 +65,7 @@ public static class CodeSandbox
             var output = engine.Evaluate($"reefResult(function () {{ {code}\n}}())", "code");
             if (!output.IsString())
                 throw new NodeExecutionException("The code must return a list of objects, one per row");
-            using var document = JsonDocument.Parse(output.AsString(), new JsonDocumentOptions { MaxDepth = 256 });
+            using var document = JsonDocument.Parse(output.AsString(), new JsonDocumentOptions { MaxDepth = MaxNesting + 2 });
             return [.. document.RootElement.EnumerateArray().Select(Row)];
         }
         catch (JavaScriptException ex)
@@ -83,7 +86,7 @@ public static class CodeSandbox
         }
         catch (JsonException)
         {
-            throw new NodeExecutionException("Invalid rows. The maximum nesting depth is 250 levels");
+            throw new NodeExecutionException($"Invalid rows. The maximum nesting depth is {MaxNesting} levels");
         }
     }
 

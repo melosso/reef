@@ -1,6 +1,10 @@
 using System.Diagnostics;
 using System.Net;
+using Dapper;
+using Microsoft.Data.Sqlite;
 using Reef.Core.Workflows.Engine;
+using Reef.Core.Workflows.Engine.Executors;
+using Reef.Core.Workflows.Exceptions;
 using System.Text.Json.Nodes;
 using FluentAssertions;
 using static Reef.Tests.Api.TestWorkflows;
@@ -65,7 +69,7 @@ public class CodeStepApiTests(ReefApiFactory factory)
     public async Task HasNoHostAccess(string name) =>
         Rows(await RunAsync(Code("code", $"return {{ id: typeof {name} }}")), "code").Single()!["id"]!.ToString().Should().Be("undefined");
 
-    [Theory(DisplayName = "Code that fails names the problem and the line")]
+    [Theory(DisplayName = "Code errors contain the problem and the line number")]
     [InlineData("const a = 1;\nreturn a.b.c", "[line 2]")]
     [InlineData("\nthrow new Error('no stock')", "no stock [line 2]")]
     [InlineData("return [\n  1 +", "[line ")]
@@ -127,6 +131,47 @@ public class CodeStepApiTests(ReefApiFactory factory)
     {
         var rows = CodeSandbox.Run("let n = 0; for (let i = 0; i < 5000000; i++) n += `${i}`.length; return { n }", [], 60, _ct);
         rows.Should().ContainSingle();
+    }
+
+    [Theory(DisplayName = "Code cannot block the thread")]
+    [InlineData("Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0); return { a: 1 }")]
+    [InlineData("Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000); return { a: 1 }")]
+    [InlineData("return Atomics.waitAsync(new Int32Array(new SharedArrayBuffer(4)), 0, 0).value")]
+    public async Task CodeCannotBlockTheThread(string code)
+    {
+        var run = Task.Run(() => CodeSandbox.Run(code, [], 2, _ct), _ct);
+        (await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(10), _ct))).Should().Be(run);
+        await FluentActions.Awaiting(() => run).Should().ThrowAsync<NodeExecutionException>();
+    }
+
+    [Theory]
+    [InlineData(250, true)]
+    [InlineData(251, false)]
+    public void Run_NestedRow_FollowsTheNestingLimit(int depth, bool accepted)
+    {
+        var run = () => CodeSandbox.Run($"let a = 1; for (let i = 0; i < {depth}; i++) a = {{ a }}; return a", [], 30, _ct);
+        if (accepted) run.Should().NotThrow();
+        else run.Should().Throw<NodeExecutionException>().WithMessage("*250 levels");
+    }
+
+    [Theory]
+    [InlineData(512L << 20, 1)]
+    [InlineData(1536L << 20, 1)]
+    [InlineData(4096L << 20, 2)]
+    [InlineData(64L << 30, 4)]
+    public void Slots_Memory_LimitsRunningSteps(long memory, int expected) => CodeNodeExecutor.Slots(memory).Should().Be(expected);
+
+    [Fact(DisplayName = "A stored command with an unknown value fails in a run")]
+    public async Task StoredUnknownCommandFails()
+    {
+        var client = await factory.CreateAdminClientAsync();
+        var id = await CreateChainAsync(client, Node("step", "command", new JsonObject { ["Runs"] = "Query", ["ConnectionId"] = 1, ["Command"] = "SELECT 1" }));
+        await using var db = new SqliteConnection($"Data Source={Path.Combine(factory.DataFolder, "Reef.db")};Pooling=False");
+        (await db.ExecuteAsync("UPDATE Workflows SET DocumentJson = REPLACE(DocumentJson, '\"Runs\":\"Query\"', '\"Runs\":\"Other\"') WHERE Ulid = @id", new { id })).Should().Be(1);
+
+        var run = await TestWorkflows.RunAsync(client, id);
+
+        run["errorMessage"]!.GetValue<string>().Should().Contain("Runs has an unknown value");
     }
 
     [Fact(DisplayName = "A command with an unknown value is invalid")]
