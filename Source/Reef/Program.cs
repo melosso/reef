@@ -355,6 +355,7 @@ public partial class Program
         services.AddScoped<Core.Workflows.Engine.WorkflowEngine>();
         services.AddScoped<Core.Workflows.Engine.NodeInvoker>();
         services.AddScoped<Core.Workflows.Engine.NodeTester>();
+        services.AddScoped<Core.Workflows.Engine.StepChainTester>();
         services.AddScoped<Core.Workflows.Engine.SyncPreviewer>();
         services.AddSingleton<Core.Workflows.Triggers.WebhookUploads>();
         services.AddSingleton<Core.Messaging.Contracts.IMessageBroker, Core.Messaging.RabbitMqBroker>();

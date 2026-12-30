@@ -33,7 +33,7 @@
   import type { WorkflowCatalog } from '../models/WorkflowCatalog';
   import type { WorkflowExecution } from '../models/WorkflowExecution';
   import type { WorkflowEdge } from '../models/WorkflowEdge';
-  import type { NodeTestResult } from '../models/NodeTestResult';
+  import type { StepTest } from '../models/StepTest';
   import type { WorkflowNode } from '../models/WorkflowNode';
   import type { StepLink } from '../models/StepLink';
   import type { SetupStep } from '../models/SetupStep';
@@ -44,6 +44,7 @@
   import { fromAction } from 'svelte/attachments';
   import { rightClick } from '../workflow/rightClick';
   import ActiveSwitch from '../workflow/ActiveSwitch.svelte';
+  import { printsOf, withTest, type Prints } from '../workflow/stepTests';
   import NodeInspector from '../workflow/NodeInspector.svelte';
   import SetupPanel from '../workflow/SetupPanel.svelte';
   import { fitInspector, loadInspectorWidth, saveInspectorWidth } from '../workflow/inspectorWidth';
@@ -103,7 +104,8 @@
   let pointer: { x: number; y: number } | null = null;
   let appendFrom = $state<{ node: string; port: string } | null>(null);
   let selectedNote = $state<string | null>(null);
-  let tests = $state.raw<Record<string, NodeTestResult>>({});
+  let tests = $state.raw<Record<string, StepTest>>({});
+  let ranSteps = $state.raw<{ id: string; prints: Prints } | null>(null);
   let testRequest = $state<{ id: string; n: number } | null>(null);
   let renameRequest = $state<{ id: string } | null>(null);
   let addAt: XYPosition | null = null;
@@ -516,6 +518,15 @@
       notify.fail(e, 'workflow-run');
     }
   }
+
+  // The saved steps match the run until the next save
+  $effect(() => {
+    if (!run || !doc || run.workflowVersion !== doc.version) return;
+    const { id } = run;
+    untrack(() => {
+      if (savedJson && ranSteps?.id !== id) ranSteps = { id, prints: printsOf(JSON.parse(savedJson)) };
+    });
+  });
 
   // A new step can reuse the id of a deleted one
   function pruneTests() {
@@ -1482,7 +1493,8 @@
           {dirty}
           {testRequest}
           {renameRequest}
-          ontest={(id, result) => (tests = { ...tests, [id]: result })}
+          ran={ranSteps?.id === run?.id ? ranSteps?.prints : null}
+          ontest={(prints, results) => (tests = withTest(tests, prints, results))}
           onsplit={isTool(doc, selectedNode.id) ? undefined : (column, port) => splitRows(selectedNode!.id, column, port)}
           onchange={(key) => onfieldchange(selectedNode!.id, key)}
           onversion={(version, webhookId) => {

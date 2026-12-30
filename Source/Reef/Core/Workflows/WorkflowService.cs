@@ -47,13 +47,13 @@ public class WorkflowService(WorkflowStore store, WorkflowSecrets secrets, Workf
         return await store.WriteAsync(id, document, userId, ct);
     }
 
-    // Only errors on the tested step block a draft, other steps may be unfinished
-    public async Task<WorkflowDocument> PrepareDraftAsync(WorkflowDocument document, WorkflowDocument? stored, string nodeId, CancellationToken ct)
+    // Only errors on the steps that run block a draft, other steps may be unfinished
+    public async Task<WorkflowDocument> PrepareDraftAsync(WorkflowDocument document, WorkflowDocument? stored, IReadOnlyCollection<string> nodeIds, CancellationToken ct)
     {
         document.Id = stored?.Id ?? 0;
         StepErrors.Upgrade(document.Nodes);
         FetchPagination.Upgrade(document.Nodes);
-        var errors = (await ValidateAsync(document, ct)).Where(e => e.NodeId == nodeId).ToList();
+        var errors = (await ValidateAsync(document, ct)).Where(e => e.NodeId is { } id && nodeIds.Contains(id)).ToList();
         if (errors.Count > 0)
             throw new NodeValidationException(errors);
         secrets.Protect(document, stored);

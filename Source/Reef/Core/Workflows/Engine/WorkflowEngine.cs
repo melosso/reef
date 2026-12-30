@@ -406,7 +406,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         }
     }
 
-    private static string Title(WorkflowNode node) => node.Name ?? WorkflowNodeCatalog.Catalog.Find(node.Type)?.Label ?? node.Id;
+    internal static string Title(WorkflowNode node) => node.Name ?? WorkflowNodeCatalog.Catalog.Find(node.Type)?.Label ?? node.Id;
 
     private string WorkFolder(int runId) => Path.Combine(Path.GetTempPath(), Reef.Helpers.TempPaths.WorkflowRoot, $"{_folderKey}-{runId}");
 
@@ -479,6 +479,6 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         await runs.SaveNodeAsync(record);
     }
 
-    private static bool SkipsWhenEmpty(WorkflowNode node) =>
+    internal static bool SkipsWhenEmpty(WorkflowNode node) =>
         WorkflowNodeCatalog.Catalog.Find(node.Type) is not { RunsWhenEmpty: true } || NodeConfig.Flag(node.Config ?? new(), "SkipWhenEmpty");
 }

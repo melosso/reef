@@ -98,6 +98,8 @@ it('tests unsaved settings', async () => {
   expect(api.post).toHaveBeenCalledWith('/api/workflows/w1/nodes/hook/test-draft', {
     workflow: expect.objectContaining({ nodes: [expect.objectContaining({ id: 'hook', config: { Query: 'SELECT 2' } })] }),
     rows: [],
+    results: {},
+    changed: [],
   });
 });
 
@@ -135,7 +137,7 @@ it('uses the test result of the step before it as input', async () => {
       options: {},
       errors: [],
       run: { nodes: [old('api'), old('split')] } as never,
-      tests: { api: { outputs: { main: sample(2) } } },
+      tests: { api: { outputs: { main: sample(2) }, print: '', order: 1 } },
       dirty: true,
       testRequest: { id: 'split', n: 1 },
       renameRequest: null,

@@ -17,6 +17,7 @@
   import type { FieldError } from '../lib/api';
   import type { ItemsSample } from '../models/ItemsSample';
   import type { NodeTestResult } from '../models/NodeTestResult';
+  import type { StepTest } from '../models/StepTest';
   import type { WebhookToken } from '../models/WebhookToken';
   import type { Workflow } from '../models/Workflow';
   import type { WorkflowExecution } from '../models/WorkflowExecution';
@@ -28,6 +29,7 @@
   import WebhookRejections from './WebhookRejections.svelte';
   import SmartSyncState from './SmartSyncState.svelte';
   import { lastPass, samples, stepKind } from './graph';
+  import { knownResults, printsOf, type Prints } from './stepTests';
 
   let {
     workflow,
@@ -37,6 +39,7 @@
     errors,
     run,
     tests = {},
+    ran = null,
     dirty,
     testRequest,
     renameRequest,
@@ -57,11 +60,12 @@
     options: Options;
     errors: FieldError[];
     run: WorkflowExecution | null;
-    tests?: Record<string, NodeTestResult>;
+    tests?: Record<string, StepTest>;
+    ran?: Prints | null;
     dirty: boolean;
     testRequest: { id: string; n: number } | null;
     renameRequest: { id: string } | null;
-    ontest?: (id: string, result: NodeTestResult) => void;
+    ontest?: (prints: Prints, results: Record<string, NodeTestResult>) => void;
     onsplit?: (column: string, port: string) => void;
     onchange: (key: string) => void;
     onversion: (version: number, webhookId: string) => void;
@@ -87,7 +91,7 @@
   let wideWidth = $state(wideStore.load());
   let tab = $state<'settings' | 'input' | 'output'>('settings');
   let renaming = $state(false);
-  const test = $derived<NodeTestResult | null>(tests[node.id] ?? null);
+  const test = $derived<StepTest | null>(tests[node.id] ?? null);
   let testing = $state(false);
   let hookUrl = $state<string | null>(null);
 
@@ -219,13 +223,15 @@
       return;
     testing = true;
     const id = node.id;
+    const prints = printsOf(workflow);
     try {
       const rows = Object.values(input).flatMap((s) => s.items);
       const result = await api.post<NodeTestResult>(`/api/workflows${workflow.id ? `/${workflow.id}` : ''}/nodes/${id}/test-draft`, {
         workflow,
         rows,
+        ...knownResults(workflow, run, ran, tests),
       });
-      ontest?.(id, result);
+      ontest?.(prints, { ...result.steps, [id]: result });
       if (result.warning) notify.warning(result.warning, { key: 'node-test' });
     } catch (e) {
       notify.fail(e, 'node-test');

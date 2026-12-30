@@ -36,9 +36,9 @@ public static class WorkflowsEndpoints
         group.MapPost("/check", (WorkflowDocument document, [FromServices] WorkflowIds ids, [FromServices] WorkflowChecker checker, CancellationToken ct) => Check(null, document, ids, checker, ct));
         group.MapPost("/{id:ulid(Workflows)}/check", (int id, WorkflowDocument document, [FromServices] WorkflowIds ids, [FromServices] WorkflowChecker checker, CancellationToken ct) => Check(id, document, ids, checker, ct));
         group.MapPost("/{id:ulid(Workflows)}/nodes/{node}/test", Test);
-        group.MapPost("/nodes/{node}/test-draft", (string node, TestDraftRequest request, HttpContext context, [FromServices] WorkflowService service, [FromServices] NodeTester tester, [FromServices] WorkflowIds ids,
+        group.MapPost("/nodes/{node}/test-draft", (string node, TestDraftRequest request, HttpContext context, [FromServices] WorkflowService service, [FromServices] StepChainTester tester, [FromServices] WorkflowIds ids,
             [FromServices] AuditService audit, [FromServices] PrivilegedSettingsGuard guard, CancellationToken ct) => TestDraft(null, node, request, context, service, tester, ids, audit, guard, ct));
-        group.MapPost("/{id:ulid(Workflows)}/nodes/{node}/test-draft", (int id, string node, TestDraftRequest request, HttpContext context, [FromServices] WorkflowService service, [FromServices] NodeTester tester, [FromServices] WorkflowIds ids,
+        group.MapPost("/{id:ulid(Workflows)}/nodes/{node}/test-draft", (int id, string node, TestDraftRequest request, HttpContext context, [FromServices] WorkflowService service, [FromServices] StepChainTester tester, [FromServices] WorkflowIds ids,
             [FromServices] AuditService audit, [FromServices] PrivilegedSettingsGuard guard, CancellationToken ct) => TestDraft(id, node, request, context, service, tester, ids, audit, guard, ct));
         
         // GET /api/workflows/{id}/executions
@@ -131,9 +131,9 @@ public static class WorkflowsEndpoints
     }
 
     private static Task<IResult> Test(int id, string node, HttpRequest request, [FromServices] NodeTester tester, CancellationToken ct) =>
-        TestResult(async () => await tester.TestAsync(id, node, await JsonItems.ReadAsync(request.Body, ct), ct));
+        TestResult(async () => new(await tester.TestAsync(id, node, await JsonItems.ReadAsync(request.Body, ct), ct), new Dictionary<string, NodeResult>()));
 
-    private static Task<IResult> TestDraft(int? id, string node, TestDraftRequest request, HttpContext context, WorkflowService service, NodeTester tester,
+    private static Task<IResult> TestDraft(int? id, string node, TestDraftRequest request, HttpContext context, WorkflowService service, StepChainTester tester,
         WorkflowIds ids, AuditService audit, PrivilegedSettingsGuard guard, CancellationToken ct) =>
         TestResult(async () =>
         {
@@ -142,9 +142,13 @@ public static class WorkflowsEndpoints
             var stored = id is { } saved ? await service.GetAsync(saved, ct) ?? throw new KeyNotFoundException("Workflow not found") : null;
             document = ids.ToInternal(document);
             guard.Check(document, stored);
-            var draft = await service.PrepareDraftAsync(document, stored, node, ct);
+            var rows = request.Rows is { } given ? JsonItems.From(given) : new WorkflowItems();
+            var results = (request.Results ?? []).ToDictionary(r => r.Key, r => r.Value.ToDictionary(o => o.Key, o => JsonItems.From(o.Value)));
+            // Rows without results are the whole input
+            var plan = new StepTestPlan(document, node, request.Results is null ? document.Nodes.Select(n => n.Id) : results.Keys, request.Changed ?? []);
+            var draft = await service.PrepareDraftAsync(document, stored, [node, .. plan.Runs.Where(n => !n.Disabled).Select(n => n.Id)], ct);
             await audit.LogAsync("Workflow", id ?? 0, "Step tested", context.User.Identity?.Name ?? "Unknown", (string?)null, context);
-            return await tester.TestWithCommandsAsync(draft, node, request.Rows is { } rows ? JsonItems.From(rows) : new WorkflowItems(), ct);
+            return await tester.TestAsync(draft, plan, results, rows, ct);
         });
 
     private static async Task<IResult> Check(int? id, WorkflowDocument document, WorkflowIds ids, WorkflowChecker checker, CancellationToken ct)
@@ -159,16 +163,21 @@ public static class WorkflowsEndpoints
         }
     }
 
-    private static async Task<IResult> TestResult(Func<Task<NodeResult>> test)
+    private static object Outputs(NodeResult result) => result.Outputs.ToDictionary(o => o.Key, o => new
+    {
+        o.Value.Columns,
+        Items = SampleRows.Take(o.Value.Items, TestRows),
+        o.Value.Files,
+        Total = o.Value.Items.Count,
+        Groups = SampleRows.Groups(result, o.Key, TestRows)
+    });
+
+    private static async Task<IResult> TestResult(Func<Task<StepTest>> test)
     {
         try
         {
-            var result = await test();
-            return Results.Ok(new
-            {
-                outputs = result.Outputs.ToDictionary(o => o.Key, o => new { o.Value.Columns, Items = SampleRows.Take(o.Value.Items, TestRows), o.Value.Files, Total = o.Value.Items.Count, Groups = SampleRows.Groups(result, o.Key, TestRows) }),
-                warning = result.Warning
-            });
+            var (result, before) = await test();
+            return Results.Ok(new { outputs = Outputs(result), warning = result.Warning, steps = before.ToDictionary(s => s.Key, s => new { outputs = Outputs(s.Value), warning = s.Value.Warning }) });
         }
         catch (KeyNotFoundException ex)
         {
