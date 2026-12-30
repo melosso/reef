@@ -15,9 +15,9 @@ const api = async (method, path, body) => {
   return { status: res.status, data: text ? JSON.parse(text) : null };
 };
 const jobs = [];
-function flow(area, path, body, { allow, state = admin, size = [1440, 900], scripts = true } = {}) {
+function flow(area, path, body, { allow, state = admin, size = [1440, 900], scripts = true, motion = 'reduce', theme = 'light' } = {}) {
   jobs.push(async () => {
-    const context = await browser.newContext({ baseURL: base, storageState: state ?? undefined, viewport: { width: size[0], height: size[1] }, reducedMotion: 'reduce', javaScriptEnabled: scripts, permissions: ['clipboard-read', 'clipboard-write'] });
+    const context = await browser.newContext({ baseURL: base, storageState: state ?? undefined, viewport: { width: size[0], height: size[1] }, reducedMotion: motion, colorScheme: theme, javaScriptEnabled: scripts, permissions: ['clipboard-read', 'clipboard-write'] });
     context.setDefaultTimeout(6000);
     const page = await context.newPage();
     const issues = watch(page, allow);
@@ -883,6 +883,85 @@ flow('editor: touch tablet', `/workflows/${ids.good}`, async (p, ok) => {
   await p.waitForTimeout(400);
   ok('Panel fits the tablet', (await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0);
 }, { size: [768, 1024] });
+
+// Hover, drag and run motion, with and without reduced motion
+const style = (l, name, pseudo) => l.evaluate((e, [a, b]) => getComputedStyle(e, b)[a], [name, pseudo]);
+for (const [motion, theme] of [['no-preference', 'light'], ['no-preference', 'dark'], ['reduce', 'light']]) {
+  const still = motion === 'reduce';
+  flow(`editor: motion, ${theme}${still ? ', reduced' : ''}`, '/workflows', async (p, ok) => {
+    const over = (value) => ({ Column: 'total', Operator: 'greaterThan', Value: value });
+    const step = (id, type, x, config = {}, y = 0) => ({ id, type, x: x * 300, y, config });
+    const line = (from, to, fromPort = 'main') => ({ from, fromPort, to, toPort: 'main' });
+    const made = await api('POST', '/api/workflows', { name: `Motion ${theme} ${motion}`, active: true, nodes: [step('start', 'manual', 0), step('rows', 'query', 1, { ConnectionId: ids.connection, Query: 'SELECT 1 AS id, 150 AS total' }), step('big', 'if', 2, over('100')), step('yes', 'if', 3, over('1'), -120), step('no', 'if', 3, over('1'), 120)], edges: [line('start', 'rows'), line('rows', 'big'), line('big', 'yes', 'true'), line('big', 'no', 'false')] });
+    await p.goto(`/workflows/${made.data.id}`);
+    await settle(p);
+    const card = (id) => p.locator(`.svelte-flow__node[data-id="${id}"] .card`);
+    const traced = p.locator('.svelte-flow__edge-path.traced');
+    await card('big').hover();
+    await p.waitForTimeout(200);
+    ok('Hover marks the edges of the step', (await traced.count()) === 3, await traced.count());
+    await p.mouse.move(720, 640);
+    await p.waitForTimeout(200);
+    ok('Marks end with the hover', (await traced.count()) === 0, await traced.count());
+    await p.evaluate(() => {
+      window.dots = new Set();
+      const look = () => {
+        for (const d of document.querySelectorAll('circle.dot')) if (getComputedStyle(d).opacity === '1') window.dots.add(d.closest('.svelte-flow__edge').dataset.id);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await button(p, 'Run workflow').last().click();
+    await toast(p, /completed/);
+    await p.waitForTimeout(1400);
+    const dots = (await p.evaluate(() => [...window.dots])).sort().join();
+    ok(still ? 'Run shows no dots' : 'Dots move only where rows went', still ? dots === '' : dots.split(',').length === 3 && !dots.includes('false'), dots);
+    ok('Dots are removed', (await p.locator('circle.dot').count()) === 0);
+    const port = (id, side) => p.locator(`.svelte-flow__node[data-id="${id}"] .svelte-flow__handle.${side}`).first().boundingBox();
+    const [from, to] = [await port('start', 'source'), await port('big', 'target')];
+    await p.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(from.x + 60, from.y + 120, { steps: 4 });
+    await p.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+    await p.waitForTimeout(200);
+    ok('Port in range shows a ring', (await style(card('big').locator('.svelte-flow__handle.target'), 'boxShadow')).includes('5px'));
+    await p.mouse.up();
+    await p.waitForTimeout(200);
+    ok('Drop connects once', (await p.locator('.svelte-flow__edge').count()) === 5, await p.locator('.svelte-flow__edge').count());
+    await button(p, 'Save').click();
+    await toast(p, /saved/i);
+    await p.reload();
+    await settle(p);
+    ok('Saved edge stays after a reload', (await p.locator('.svelte-flow__edge').count()) === 5, await p.locator('.svelte-flow__edge').count());
+    await p.goto('/workflows');
+    await api('DELETE', `/api/workflows/${made.data.id}`);
+  }, { motion, theme });
+}
+for (const theme of ['light', 'dark'])
+  flow(`admin: switch states, ${theme}`, '/admin/mcp', async (p, ok) => {
+    const row = p.locator('label.rule').filter({ hasText: 'Build workflows' });
+    const input = row.locator('input');
+    const look = async () => [await style(input, 'backgroundColor', '::before'), await style(row, 'backgroundColor')];
+    const first = await input.isChecked();
+    for (const on of [first, !first]) {
+      const state = on ? 'on' : 'off';
+      await p.mouse.move(5, 5);
+      await p.waitForTimeout(250);
+      const rest = await look();
+      await row.hover({ position: { x: 20, y: 12 } });
+      await p.waitForTimeout(250);
+      const hot = await look();
+      ok(`Hover marks the row and the switch, ${state}`, rest[0] !== hot[0] && rest[1] !== hot[1], JSON.stringify([rest, hot]));
+      await p.mouse.down();
+      await p.waitForTimeout(250);
+      ok(`Press widens the thumb, ${state}`, (await style(input, 'width', '::after')) === '16px');
+      await p.mouse.up();
+      ok(`Click toggles once, ${state}`, (await input.isChecked()) !== on);
+    }
+    await input.focus();
+    await p.keyboard.press('Space');
+    ok('Space toggles', (await input.isChecked()) !== first);
+  }, { theme, motion: 'no-preference' });
 
 await pool(jobs, 6);
 await browser.close();
