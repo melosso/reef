@@ -243,6 +243,24 @@ with sqlite3.connect(SHOP) as shop:
     shop.execute("CREATE TABLE IF NOT EXISTS webhook_orders (reference TEXT PRIMARY KEY, customer TEXT, amount REAL)")
     shop.execute("CREATE TABLE IF NOT EXISTS batch_log (batch INTEGER, rows INTEGER, logged_at TEXT DEFAULT CURRENT_TIMESTAMP)")
 
+revenue_code = """const totals = {};
+for (const { json } of items) {
+  if (json.status !== 'completed') continue;
+  const row = totals[json.country] ??= { country: json.country, orders: 0, revenue: 0 };
+  row.orders += 1;
+  row.revenue += json.total;
+}
+return Object.values(totals)
+  .map(row => ({ ...row, revenue: Math.round(row.revenue * 100) / 100 }))
+  .sort((a, b) => b.revenue - a.revenue);"""
+nested_query = """SELECT order_id, json_group_array(json_object('sku', sku, 'quantity', quantity, 'line_total', line_total)) AS lines
+FROM order_lines GROUP BY order_id ORDER BY order_id"""
+lines_code = """return items.flatMap(({ json, pairedItem }) =>
+  JSON.parse(json.lines).map((line, index) => ({
+    json: { order_id: json.order_id, line: index + 1, ...line, unit_price: Math.round(line.line_total / line.quantity * 100) / 100 },
+    pairedItem,
+  })));"""
+
 workflows = [
     ("Demo orders CSV", True,
      [node("daily", "schedule", {"Repeat": "Cron", "Cron": "0 6 * * *"}, 40, label="Every morning"),
@@ -316,6 +334,18 @@ workflows = [
       node("log", "command", {**db, "Runs": "Query", "Command": "INSERT INTO batch_log (batch, rows) VALUES ({{ run_index }}, {rowcount})"}, 880, 0, label="Log batch"),
       node("save", "destination", save_to("CSV", "order_lines_{date}.{format}"), 880, 240, label="All lines")],
      chain("start", "lines", "batch") + [edge("batch", "log", "loop"), edge("log", "batch"), edge("batch", "save", "done")]),
+    ("Demo revenue per country (code)", False,
+     [node("start", "manual", x=40),
+      node("orders", "query", {**db, "Query": orders_query}, 320, label="Orders"),
+      node("totals", "code", {"Code": revenue_code}, 600, label="Total per country"),
+      node("save", "destination", save_to("JSON", "revenue_per_country_{date}.{format}"), 880, label="Revenue JSON")],
+     chain("start", "orders", "totals", "save")),
+    ("Demo nested order lines (code)", False,
+     [node("start", "manual", x=40),
+      node("orders", "query", {**db, "Query": nested_query}, 320, label="Orders with a JSON list"),
+      node("lines", "code", {"Code": lines_code}, 600, label="One row per line"),
+      node("save", "destination", save_to("JSON", "nested_order_lines_{date}.{format}"), 880, label="Order lines JSON")],
+     chain("start", "orders", "lines", "save")),
     ("Demo webhook intake", True,
      [node("hook", "webhook", x=40, label="Order webhook"),
       node("map", "mapping", {"Columns": [
