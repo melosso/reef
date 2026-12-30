@@ -11,7 +11,8 @@ description: "Replace script steps and move a Reef v0.5.2 database to workflows"
 
 1. Before the upgrade, find each **Run command** step with **Script** and save its script.
 2. After the upgrade, replace the step with [Code](/workflows/data#change-rows-with-javascript) to change rows, or with [Fetch](/integrations/http) to call an API. Python, PowerShell and shell scripts do not run in **Code**: write them again in JavaScript.
-3. If MCP clients add or change **Code** steps, turn on **Build with Code** under **Admin**, **MCP**. It is off after the upgrade.
+
+The MCP setting **Build scripts** is now **Build with Code** and keeps its value.
 
 ## From v0.5.2
 

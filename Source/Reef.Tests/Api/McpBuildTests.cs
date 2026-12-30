@@ -15,6 +15,17 @@ public partial class McpBuildTests(ReefApiFactory factory)
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
     private readonly string _keyName = $"MCP {Guid.NewGuid():N}";
 
+    [Theory]
+    [InlineData("""{"AllowScripts":true}""", true)]
+    [InlineData("""{"AllowScripts":false}""", false)]
+    [InlineData("""{"AllowCode":true}""", true)]
+    public void McpSettings_SavedByOlderRelease_KeepsTheValue(string saved, bool expected)
+    {
+        var settings = System.Text.Json.JsonSerializer.Deserialize<McpSettings>(saved)!;
+        settings.AllowCode.Should().Be(expected);
+        System.Text.Json.JsonSerializer.Serialize(settings).Should().NotContain("AllowScripts");
+    }
+
     [Fact]
     public async Task ClientBuildsTestsRunsAndVerifiesADraft()
     {
