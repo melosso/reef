@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { NodeRun } from '../src/models/NodeRun';
 import type { Workflow } from '../src/models/Workflow';
 import type { WorkflowNodeDefinition } from '../src/models/WorkflowNodeDefinition';
-import { arrivals, carriedRows, History, nextId, openEnd, outputsOf, stepKind, stepTitle, tidy } from '../src/workflow/graph';
+import { arrivals, carriedRows, History, isTool, nextId, openEnd, outputsOf, stepKind, stepTitle, tidy } from '../src/workflow/graph';
 
 const workflow = (ids: string[]): Workflow => ({
   name: 'w',
@@ -40,6 +40,17 @@ describe('workflow graph helpers', () => {
     chain.nodes[0].config.OnError = 'ErrorOutput';
     expect(openEnd(chain, () => def, null)).toEqual({ node: 'b', port: 'main' });
     expect(openEnd(chain, () => def, 'a')).toEqual({ node: 'b', port: 'main' });
+  });
+
+  it('connects a new step to the main output of an agent and never to a tool', () => {
+    const flow = workflow(['agent', 'tool']);
+    flow.nodes[0].type = 'agent';
+    flow.edges = [{ from: 'agent', fromPort: 'tools', to: 'tool', toPort: 'main' }];
+    const def = { fields: [], outputs: ['main'] } as unknown as WorkflowNodeDefinition;
+    const agent = { fields: [], outputs: ['main', 'tools'] } as unknown as WorkflowNodeDefinition;
+    const find = (type: string) => (type === 'agent' ? agent : def);
+    expect(isTool(flow, 'tool')).toBe(true);
+    expect(openEnd(flow, find, 'tool')).toEqual({ node: 'agent', port: 'main' });
   });
 
   it('picks the first free id for a node type', () => {

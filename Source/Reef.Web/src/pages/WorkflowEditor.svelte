@@ -26,7 +26,7 @@
   import { runOutcome } from '../lib/runOutcome';
   import { tooltip } from '../lib/tooltip';
   import { runWorkflow } from '../lib/workflows';
-  import { defaultsFor, getPath, textOf, visible } from '../editor/config';
+  import { defaultsFor, selectSecret, getPath, textOf, visible } from '../editor/config';
   import { loadOptions } from '../editor/options';
   import type { Options } from '../editor/types';
   import type { Workflow } from '../models/Workflow';
@@ -63,6 +63,7 @@
     LAPS_MS,
     lastPass,
     nextId,
+    isTool,
     openEnd,
     outputsOf,
     PALETTE_ID,
@@ -342,6 +343,7 @@
     if (node.type === 'manual') return '';
     if (node.type === 'webhook') return node.config.TokenHash ? 'Webhook URL is set' : 'No webhook URL yet';
     if (node.type === 'queue' || node.type === 'publish') return textOf(node.config.Queue);
+    if (node.type === 'agent') return textOf(node.config.Model);
     if (node.type === 'set') return columnNames(node.config.Fields, 'name');
     if (node.type === 'sort') return columnNames(node.config.Columns, 'column');
     if (node.type === 'schedule')
@@ -416,7 +418,7 @@
           icon: def?.icon ?? '',
           summary: def ? summary(n, def) : 'Unknown step type',
           inputs: def?.inputs ?? [],
-          outputs: def ? outputsOf(def, n.config) : [],
+          outputs: def && !(isTool(doc!, n.id) && !doc!.edges.some((e) => e.from === n.id)) ? outputsOf(def, n.config) : [],
           invalid: invalid.has(n.id) || !def,
           trigger: def?.group === 'Triggers',
           webhook: n.type === 'webhook',
@@ -599,7 +601,12 @@
     const from = split && doc.nodes.find((n) => n.id === split.from);
     const to = split && doc.nodes.find((n) => n.id === split.to);
     const right = doc.nodes.reduce((max, n) => Math.max(max, n.x), -CARD_WIDTH);
-    let position = at ?? addAt ?? (source ? { x: source.x + CARD_WIDTH + GAP, y: source.y } : { x: right + CARD_WIDTH + GAP, y: 160 });
+    let position =
+      at ??
+      addAt ??
+      (source
+        ? { x: source.x + CARD_WIDTH + GAP, y: source.y + (source.type === 'agent' && appendFrom?.port === 'tools' ? 160 : 0) }
+        : { x: right + CARD_WIDTH + GAP, y: 160 });
     if (from && to) {
       position = { x: from.x + CARD_WIDTH + GAP, y: to.y };
       const room = position.x + CARD_WIDTH + GAP - to.x;
@@ -607,7 +614,7 @@
     }
     if (source && !at && !addAt)
       while (doc.nodes.some((n) => Math.abs(n.x - position.x) < CARD_WIDTH && Math.abs(n.y - position.y) < 120)) position.y += 160;
-    doc.nodes.push({ id, type, x: position.x, y: position.y, config: defaultsFor(def.fields) });
+    doc.nodes.push({ id, type, x: position.x, y: position.y, config: selectSecret(def.fields, defaultsFor(def.fields), options) });
     if (split) {
       doc.edges = doc.edges.filter((e) => e !== split);
       if (def.inputs.length) doc.edges.push({ from: split.from, fromPort: split.fromPort, to: id, toPort: def.inputs[0] });

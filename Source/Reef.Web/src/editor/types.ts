@@ -1,6 +1,7 @@
 export interface FieldOption {
   disabledReason?: string;
   recordApi?: boolean;
+  forModels?: boolean;
   value: string | number | boolean;
   label: string;
 }

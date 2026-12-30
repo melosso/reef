@@ -3,6 +3,7 @@
   import { tooltip } from '../lib/tooltip';
   import CodeEditor from './CodeEditor.svelte';
   import { defaultsFor, getPath, listOf, setPath, suggestions, textOf } from './config';
+  import { loadModels } from './options';
   import type { CatalogField, Config, FieldOption, Options } from './types';
 
   let {
@@ -25,11 +26,19 @@
   const value = $derived(getPath(config, field.key) ?? field.default);
   const choices = $derived<FieldOption[]>(field.optionsSource ? (options[field.optionsSource] ?? []) : (field.options ?? []));
   const hint = $derived([field.tooltip, ...choices.map((o) => o.disabledReason)].filter(Boolean).join(' '));
-  const suggested = $derived(suggestions(field, textOf(value), columns));
+  const secretId = $derived(field.optionsSource === 'models' ? textOf(config.SecretId) : '');
+  let models = $state.raw<FieldOption[]>([]);
+  const suggested = $derived(field.optionsSource === 'models' ? models : suggestions(field, textOf(value), columns));
   const picked = $derived(listOf(value));
   const source = $derived(field.columns?.find((c) => c.format === 'column'));
   const unmapped = $derived(source ? columns.filter((c) => !rows().some((r) => r[source.key] === c)) : []);
   const hasEmpty = $derived(choices.some((o) => o.value === ''));
+
+  $effect(() => {
+    const id = secretId;
+    models = [];
+    if (id) void loadModels(id).then((found) => id === secretId && (models = found));
+  });
 
   function commit(next: unknown, structural = false) {
     setPath(config, field.key, next);
@@ -98,7 +107,9 @@
         }}
       >
         {#if !hasEmpty}<option value="">{emptyLabel()}</option>{/if}
-        {#each choices as option (option.value)}<option value={textOf(option.value)} disabled={!!option.disabledReason}>{option.label}</option>{/each}
+        {#each choices as option (option.value)}<option value={textOf(option.value)} disabled={!!option.disabledReason}>
+            {option.label}
+          </option>{/each}
       </select>
     {:else if field.kind === 'code'}
       <CodeEditor
@@ -219,7 +230,9 @@
                         }}
                       >
                         {#if !colChoices.some((o) => o.value === '')}<option value="">Choose</option>{/if}
-                        {#each colChoices as option (option.value)}<option value={textOf(option.value)} disabled={!!option.disabledReason}>{option.label}</option>{/each}
+                        {#each colChoices as option (option.value)}<option value={textOf(option.value)} disabled={!!option.disabledReason}>
+                            {option.label}
+                          </option>{/each}
                       </select>
                     {:else}
                       <input

@@ -2,7 +2,7 @@ import { api } from '../lib/api';
 import type { OptionRecord } from '../models/OptionRecord';
 import { usesMessages, usesRecords } from '../models/Connection';
 import { hostName } from '../models/Secret';
-import type { Options } from './types';
+import type { FieldOption, Options } from './types';
 
 const SOURCES: Record<
   string,
@@ -25,8 +25,19 @@ const SOURCES: Record<
     filter: (s) => s.type !== 'ConnectionPassword',
     map: (s) => ({ value: s.id, label: `${s.name} (${hostName(s.host ?? '')})` }),
   },
+  'model-secrets': {
+    url: '/api/secrets',
+    filter: (s) => s.type === 'Bearer' || s.type === 'ApiKey',
+    map: (s) => ({ value: s.id, label: `${s.name} (${hostName(s.host ?? '')})`, forModels: s.forModels }),
+  },
   templates: { url: '/api/templates', map: (t) => ({ value: t.id, label: t.outputFormat ? `${t.name} (${t.outputFormat})` : t.name }) },
 };
+
+export const loadModels = (secretId: string): Promise<FieldOption[]> =>
+  api
+    .get<string[]>(`/api/secrets/${secretId}/models`)
+    .then((names) => names.map((value) => ({ value, label: '' })))
+    .catch(() => []);
 
 export async function loadOptions(): Promise<Options> {
   const urls = [...new Set(Object.values(SOURCES).map((s) => s.url))];

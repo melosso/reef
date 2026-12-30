@@ -63,6 +63,9 @@ export function outputsOf(def: WorkflowNodeDefinition, config: Record<string, un
   return def.fields.some((f) => f.key === 'OnError') && config.OnError === 'ErrorOutput' ? [...ports, 'error'] : ports;
 }
 
+export const isTool = (workflow: Workflow, id: string): boolean =>
+  workflow.edges.some((e) => e.to === id && e.fromPort === 'tools' && workflow.nodes.find((n) => n.id === e.from)?.type === 'agent');
+
 function switchOutputs(config: Record<string, unknown>): string[] {
   const cases = Array.isArray(config.Cases) ? (config.Cases as Record<string, unknown>[]) : [];
   const values = cases.map((c) => textOf(c.Value)).filter((v) => v.length > 0);
@@ -77,7 +80,8 @@ export function openEnd(
 ): { node: string; port: string } | null {
   const ends = workflow.nodes.flatMap((n) => {
     const def = definition(n.type);
-    const ports = def ? outputsOf(def, n.config).filter((p) => p !== 'error') : [];
+    const ports =
+      def && !isTool(workflow, n.id) ? outputsOf(def, n.config).filter((p) => p !== 'error' && !(n.type === 'agent' && p === 'tools')) : [];
     return ports
       .filter((port) => !workflow.edges.some((e) => e.from === n.id && e.fromPort === port))
       .map((port) => ({ node: n.id, port }));
