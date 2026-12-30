@@ -185,6 +185,8 @@ input[role='switch']::after {
   background: var(--surface);
   transition:
     background-color 150ms ease-out,
+    border-color 150ms ease-out,
+    width 150ms ease-out,
     transform 150ms ease-out;
 }
 input[role='switch']::after {
@@ -202,6 +204,32 @@ input[role='switch']:checked::before {
 input[role='switch']:checked::after {
   background: var(--on-accent);
   transform: translateX(14px);
+}
+@media (hover: hover) and (forced-colors: none) {
+  input[role='switch']:enabled:hover::before {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  input[role='switch']:enabled:hover::after {
+    background: var(--accent);
+  }
+  input[role='switch']:enabled:checked:hover::before {
+    background: color-mix(in srgb, var(--accent) 82%, var(--ink));
+  }
+  input[role='switch']:enabled:checked:hover::after {
+    background: var(--on-accent);
+  }
+  .panel label.check:has(> input[role='switch']:enabled):hover {
+    background: var(--hover);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  input[role='switch']:enabled:active::after {
+    width: 16px;
+  }
+  input[role='switch']:enabled:checked:active::after {
+    transform: translateX(10px);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   input[role='switch']::before,
