@@ -50,12 +50,22 @@ public class AgentNodeExecutor(SecretService secrets, ModelClients models) : INo
         var tools = AgentTools.Declare(AgentTools.Of(context.Workflow, context.Node.Id));
         var options = new ChatOptions { Tools = [.. tools.Values.Select(t => t.Tool)] };
         var messages = new List<ChatMessage>();
-        if (NodeConfig.Text(config, "Instructions") is { Length: > 0 } instructions)
+        var columns = AnswerColumns.Of(config);
+        var instructions = NodeConfig.Text(config, "Instructions");
+        if (columns.Count > 0)
+        {
+            var schema = AnswerColumns.Schema(columns);
+            options.ResponseFormat = ChatResponseFormat.ForJsonSchema(schema, "answer");
+            // Some servers ignore the response format
+            instructions = $"{instructions}\n\nAnswer with one JSON object that matches this JSON schema. Use null for unknown values.\n{schema.GetRawText()}".Trim();
+        }
+        if (instructions.Length > 0)
             messages.Add(new(ChatRole.System, instructions));
         messages.Add(new(ChatRole.User, NodeConfig.Text(config, "Prompt")));
 
         var steps = new List<object?>();
         var commits = new List<Func<Task>>();
+        var problem = "";
         var (iterations, input, output) = (Number(config, "MaxIterations", DefaultIterations), 0L, 0L);
         for (var iteration = 1; iteration <= iterations; iteration++)
         {
@@ -68,12 +78,20 @@ public class AgentNodeExecutor(SecretService secrets, ModelClients models) : INo
                 throw new NodeExecutionException("The reply exceeds the output limit of the model");
             if (response.FinishReason is { } reason && (reason == ChatFinishReason.ContentFilter || reason.Value == "refusal"))
                 throw new NodeExecutionException("The model refused the request");
+            // The reply does not match the schema and its tool calls are not safe to run
+            if (response.FinishReason?.Value == "schema_enforcement_failed")
+                continue;
 
             messages.AddRange(response.Messages);
             var calls = response.Messages.SelectMany(m => m.Contents).OfType<FunctionCallContent>().ToList();
             if (calls.Count == 0)
             {
-                var row = new Dictionary<string, object?> { ["output"] = response.Text };
+                (var row, problem) = columns.Count == 0 ? (new() { ["output"] = response.Text }, "") : AnswerColumns.Read(response.Text, columns);
+                if (row is null)
+                {
+                    messages.Add(new(ChatRole.User, $"Error: {problem}. Answer again with the JSON object only"));
+                    continue;
+                }
                 if (NodeConfig.Flag(config, "IncludeSteps"))
                     row["steps"] = steps;
                 return NodeResult.Main(WorkflowItems.FromRows([row])) with { OnRunSuccess = commits.Count == 0 ? null : () => CommitAsync(commits) };
@@ -88,7 +106,7 @@ public class AgentNodeExecutor(SecretService secrets, ModelClients models) : INo
             }
             messages.Add(new(ChatRole.Tool, results));
         }
-        throw new NodeExecutionException($"No answer after {iterations} iterations. Increase Maximum iterations");
+        throw new NodeExecutionException($"No answer after {iterations} iterations{(problem.Length > 0 ? $": {problem}" : "")}. Increase Maximum iterations");
 
         async Task<(string Result, bool Failed)> CallAsync(FunctionCallContent call)
         {

@@ -67,6 +67,55 @@ public sealed class AgentStepApiTests(ReefApiFactory factory) : IDisposable
         _model.LastRequestBody.Should().Contain("About 2");
     }
 
+    private static JsonArray Columns(params (string Name, string Type)[] columns) =>
+        [.. columns.Select(c => (JsonNode)new JsonObject { ["name"] = c.Name, ["type"] = c.Type, ["description"] = $"The {c.Name}" })];
+
+    [Fact(DisplayName = "An answer with output columns becomes a typed row")]
+    public async Task AnswerColumnsBecomeRow()
+    {
+        Reply(OpenAi("```json\n{\"city\":\"Oslo\",\"degrees\":4,\"price\":1.5,\"rain\":true,\"note\":null}\n```"));
+        var run = await RunAsync(Agent(new() { ["Prompt"] = "Go", [AnswerColumns.Key] = Columns(("city", ""), ("degrees", "int"), ("price", "decimal"), ("rain", "bool"), ("note", "")) }), []);
+        Rows(run, "agent").Single()!.ToJsonString().Should().Be("""{"city":"Oslo","degrees":4,"price":1.5,"rain":true,"note":null}""");
+        var format = JsonNode.Parse(_model.LastRequestBody!)!["response_format"]!;
+        format["type"]!.GetValue<string>().Should().Be("json_schema");
+        format["json_schema"]!["schema"]!["properties"]!["degrees"]!["description"]!.GetValue<string>().Should().Be("The degrees");
+    }
+
+    [Theory(DisplayName = "The model receives the error of an answer that does not match the output columns")]
+    [InlineData("four", "not a JSON object")]
+    [InlineData("""{"city":"Oslo"}""", "degrees is missing")]
+    [InlineData("""{"degrees":"four"}""", "not of type integer")]
+    public async Task InvalidAnswerIsRepeated(string answer, string error)
+    {
+        Reply(OpenAi(answer), OpenAi("""{"degrees":4}"""));
+        var run = await RunAsync(Agent(new() { ["Prompt"] = "Go", [AnswerColumns.Key] = Columns(("degrees", "int")) }), []);
+        Rows(run, "agent").Single()!["degrees"]!.GetValue<int>().Should().Be(4);
+        _model.LastRequestBody.Should().Contain(error);
+    }
+
+    [Fact(DisplayName = "An Anthropic reply that breaks the schema runs no tool and is requested again")]
+    public async Task AnthropicSchemaFailureIsRepeated()
+    {
+        Reply(
+            Anthropic("schema_enforcement_failed", new JsonObject { ["type"] = "tool_use", ["id"] = "call_1", ["name"] = "lookup", ["input"] = new JsonObject(), ["caller"] = new JsonObject { ["type"] = "direct" } }),
+            Anthropic("end_turn", new JsonObject { ["type"] = "text", ["text"] = """{"degrees":4}""" }));
+        var run = await RunAsync(Agent(new() { ["Prompt"] = "Go", ["Provider"] = "Anthropic", [AnswerColumns.Key] = Columns(("degrees", "int")) }),
+            [Tool("lookup", "code", new() { ["Code"] = "return { a: 1 }" })]);
+        Rows(run, "agent").Single()!["degrees"]!.GetValue<int>().Should().Be(4);
+        NodeRun(run, "lookup")!["status"]!.GetValue<string>().Should().Be("Skipped");
+        JsonNode.Parse(_model.LastRequestBody!)!["output_config"]!["format"]!["type"]!.GetValue<string>().Should().Be("json_schema");
+    }
+
+    [Fact(DisplayName = "Output columns with the same name are invalid")]
+    public async Task RepeatedColumnIsInvalid()
+    {
+        var client = await factory.CreateAdminClientAsync();
+        var agent = Agent(new() { ["Prompt"] = "Go", ["SecretId"] = await SecretAsync(client), [AnswerColumns.Key] = Columns(("a", ""), ("A", "int")) });
+        var created = await client.PostAsJsonAsync("/api/workflows", Document(agent, []), _ct);
+        created.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await created.Content.ReadAsStringAsync(_ct)).Should().Contain("Output columns contains a twice");
+    }
+
     [Fact(DisplayName = "A failed tool returns its error to the model and the run has a warning")]
     public async Task FailedToolIsReported()
     {

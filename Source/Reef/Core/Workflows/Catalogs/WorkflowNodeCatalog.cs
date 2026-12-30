@@ -184,6 +184,14 @@ public static class WorkflowNodeCatalog
                 new() { Key = "Prompt", Label = "Prompt", Kind = NodeFieldKinds.Textarea, Required = true, Placeholder = "Summarize {{ json.description }}" },
                 new() { Key = "Instructions", Label = "Instructions", Kind = NodeFieldKinds.Textarea, Placeholder = "You answer customer questions in one sentence",
                     Tooltip = "Role and rules for the model. The note of a tool step is the description of the tool" },
+                new() { Key = AnswerColumns.Key, Label = "Output columns", Kind = NodeFieldKinds.Table,
+                    Tooltip = "Columns of the answer. Without columns, the answer is text in the column output. Unknown values are empty", Columns =
+                [
+                    new() { Key = "name", Label = "Column", Required = true },
+                    new() { Key = "type", Label = "Type", Kind = NodeFieldKinds.Select,
+                        Options = [new("", "Text"), new(AnswerColumns.Whole, "Whole number"), new(AnswerColumns.Decimal, "Decimal"), new(AnswerColumns.YesNo, "Yes or no")] },
+                    new() { Key = "description", Label = "Description", Tooltip = "Tells the model what to put in the column" }
+                ] },
                 new() { Key = "MaxIterations", Advanced = true, Label = "Maximum iterations", Kind = NodeFieldKinds.Number, Default = AgentNodeExecutor.DefaultIterations,
                     Tooltip = "Maximum number of model requests per prompt" },
                 new() { Key = "IncludeSteps", Advanced = true, Label = "Include tool calls", Kind = NodeFieldKinds.Bool, Tooltip = "Adds a steps column with the input and output of each tool call" },
