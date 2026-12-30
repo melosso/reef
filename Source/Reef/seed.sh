@@ -5,6 +5,7 @@ set -euo pipefail
 # Usage: ./seed.sh [--reset] [--export] [admin-username]   Settings: REEF_URL, REEF_USER, REEF_PASSWORD, REEF_APP_DIR
 # --export adds a SQL Server demo and needs Docker. It writes orders to a file, runs Smart Sync over the file and
 # updates the orders with a stored procedure. Settings: REEF_SQL_CONTAINER, REEF_SQL_PORT, REEF_SQL_PASSWORD, REEF_SQL_ROWS
+# Agent demo: runs if REEF_MODEL is set, for example qwen3. Settings: REEF_MODEL_URL (default http://localhost:11434), REEF_MODEL_KEY
 
 for tool in python3 curl; do
     if ! command -v "$tool" &>/dev/null; then
@@ -174,10 +175,12 @@ def write_price_list():
     print(f"ok  inbox file {path}")
 
 
-def node(node_id, kind, config=None, x=0, y=120, label=None):
+def node(node_id, kind, config=None, x=0, y=120, label=None, note=None):
     n = {"id": node_id, "type": kind, "x": x, "y": y, "config": config or {}}
     if label:
-        n["label"] = label
+        n["name"] = label
+    if note:
+        n["note"] = note
     return n
 
 
@@ -260,6 +263,19 @@ lines_code = """return items.flatMap(({ json, pairedItem }) =>
     json: { order_id: json.order_id, line: index + 1, ...line, unit_price: Math.round(line.line_total / line.quantity * 100) / 100 },
     pairedItem,
   })));"""
+
+model_secret = {s["name"]: s for s in get_list("/api/secrets", token)}.get("Demo model")
+if model_secret:
+    print("skip secret Demo model exists")
+model_secret = model_secret or must(call("POST", "/api/secrets", {
+    "name": "Demo model", "type": "Bearer", "value": os.environ.get("REEF_MODEL_KEY") or "local",
+    "host": os.environ.get("REEF_MODEL_URL") or "http://localhost:11434"}, token), "secret Demo model")
+revenue_query = """SELECT c.country, COUNT(*) AS orders, ROUND(SUM(o.total), 2) AS revenue
+FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.status = 'completed' GROUP BY c.country ORDER BY revenue DESC"""
+customers_query = """SELECT c.name, c.city, ROUND(SUM(o.total), 2) AS revenue
+FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.status = 'completed' AND c.country = {{ json.country }}
+GROUP BY c.id ORDER BY revenue DESC"""
+agent_name = "Demo sales question (agent)"
 
 workflows = [
     ("Demo orders CSV", True,
@@ -346,6 +362,17 @@ workflows = [
       node("lines", "code", {"Code": lines_code}, 600, label="One row per line"),
       node("save", "destination", save_to("JSON", "nested_order_lines_{date}.{format}"), 880, label="Order lines JSON")],
      chain("start", "orders", "lines", "save")),
+    (agent_name, False,
+     [node("start", "manual", x=40),
+      node("agent", "agent", {"SecretId": model_secret["id"], "Model": os.environ.get("REEF_MODEL") or "qwen3",
+          "Prompt": "Which country has the highest revenue, and who are its two largest customers?",
+          "Instructions": "Use the tools for every number. Answer in two sentences. Amounts are in EUR.", "IncludeSteps": True}, 320, label="Sales question"),
+      node("revenue", "query", {**db, "Query": revenue_query}, 600, 280, label="Revenue per country",
+           note="Returns the number of completed orders and the revenue per country, highest revenue first"),
+      node("customers", "query", {**db, "Query": customers_query}, 600, 440, label="Customers in a country",
+           note="Returns the customers in one country with their revenue, highest first. country is a two-letter code, such as NL"),
+      node("save", "destination", save_to("JSON", "sales_answer_{timestamp}.{format}"), 600, label="Answer JSON")],
+     chain("start", "agent", "save") + [edge("agent", "revenue", "tools"), edge("agent", "customers", "tools")]),
     ("Demo webhook intake", True,
      [node("hook", "webhook", x=40, label="Order webhook"),
       node("map", "mapping", {"Columns": [
@@ -384,6 +411,9 @@ for name, active, nodes, edges in workflows:
 
 # Only new workflows run. Reruns add no runs or output files.
 for name, wid, trigger in created:
+    if name == agent_name and not os.environ.get("REEF_MODEL"):
+        print(f"skip run {name}: REEF_MODEL is not set")
+        continue
     if trigger["type"] == "webhook":
         hook = must(call("POST", f"/api/workflows/{wid}/webhooks/{trigger['id']}/token", {}, token), f"webhook token {name}")
         status, run = call("POST", hook["url"], [{"reference": "WEB-1001", "customer": "Polder Fietsen", "amount": 129.5}])
