@@ -72,7 +72,9 @@ public class McpApiTests(ReefApiFactory factory)
             current = (await admin.GetFromJsonAsync<McpSettings>("/api/admin/mcp", _ct))!;
             (await admin.PutAsJsonAsync("/api/admin/mcp", current with { Workflows = [], SharePreferences = false }, _ct)).EnsureSuccessStatusCode();
             (await mcp.CallToolAsync("run_workflow", args, cancellationToken: _ct)).IsError.Should().BeTrue();
-            (await mcp.CallToolAsync("get_context", cancellationToken: _ct)).Content.OfType<TextContentBlock>().Single().Text.Should().NotContain("Use CSV");
+            (await mcp.CallToolAsync("get_context", cancellationToken: _ct)).Content.OfType<TextContentBlock>().Single().Text.Should().Contain("Use CSV");
+            var refused = await mcp.CallToolAsync("add_preference", new Dictionary<string, object?> { ["preference"] = "Use XML" }, cancellationToken: _ct);
+            refused.Content.OfType<TextContentBlock>().Single().Text.Should().Contain("Add preferences is turned off");
             (await admin.DeleteAsync($"/api/admin/api-keys/{credential["id"]}", _ct)).EnsureSuccessStatusCode();
             (await client.PostAsJsonAsync("/mcp", new { }, _ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         }

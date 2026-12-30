@@ -11,14 +11,15 @@ namespace Reef.Tests.Api;
 [Collection(ApiCollection.Name)]
 public partial class McpBuildTests(ReefApiFactory factory)
 {
+    private static readonly string[] ChangeTools = ["test_step", "update_workflow", "create_workflow_draft", "add_preference"];
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
+    private readonly string _keyName = $"MCP {Guid.NewGuid():N}";
 
     [Fact]
     public async Task ClientBuildsTestsRunsAndVerifiesADraft()
     {
         using var admin = await factory.CreateAdminClientAsync();
-        var connection = await EmailProfiles.IdOfAsync(await admin.PostAsJsonAsync("/api/connections",
-            new { name = $"Mcp {Guid.NewGuid():N}", type = "Sqlite", connectionString = $"Data Source={Path.Combine(factory.DataFolder, $"mcp-{Guid.NewGuid():N}.db")};Password=", isActive = true, hash = "" }, _ct));
+        var connection = await CreateConnectionAsync(admin);
         await WithClientAsync(admin, async mcp =>
         {
             var resources = await CallAsync(mcp, "list_resources");
@@ -109,9 +110,67 @@ public partial class McpBuildTests(ReefApiFactory factory)
         await WithClientAsync(admin, async mcp =>
         {
             await CallAsync(mcp, "list_workflows");
-            foreach (var tool in new[] { "run_workflow", "test_step", "update_workflow", "create_workflow_draft", "add_preference" })
-                (await ErrorAsync(mcp, tool)).Should().Contain("read-only");
+            (await ErrorAsync(mcp, "run_workflow")).Should().Contain("Run workflows is turned off");
+            foreach (var tool in ChangeTools)
+                (await ErrorAsync(mcp, tool)).Should().Contain("Change workflows is turned off");
         }, """{"mcp":true}""");
+    }
+
+    [Fact]
+    public async Task AdminChangesTheAccessOfAnExistingClient()
+    {
+        using var admin = await factory.CreateAdminClientAsync();
+        await WithClientAsync(admin, async mcp =>
+        {
+            var clients = (await admin.GetFromJsonAsync<JsonArray>("/api/admin/mcp/clients", _ct))!;
+            var client = clients.Last(c => c!["name"]!.GetValue<string>() == _keyName)!;
+            async Task SetAsync(bool canRun, bool canChange) =>
+                (await admin.PutAsJsonAsync($"/api/admin/mcp/clients/{client["id"]}", new { canRun, canChange }, _ct)).EnsureSuccessStatusCode();
+
+            await SetAsync(true, false);
+            (await ErrorAsync(mcp, "run_workflow", ("workflowId", "missing"))).Should().Contain("not shared");
+            foreach (var tool in ChangeTools)
+                (await ErrorAsync(mcp, tool)).Should().Contain("turned off");
+
+            await SetAsync(false, true);
+            (await ErrorAsync(mcp, "run_workflow", ("workflowId", "missing"))).Should().Contain("turned off");
+            (await ErrorAsync(mcp, "test_step", ("workflowId", "missing"), ("stepId", "start"))).Should().Contain("not shared");
+        });
+    }
+
+    [Fact]
+    public async Task ApiKeyWithoutMcpAccessCannotBecomeAClient()
+    {
+        using var admin = await factory.CreateAdminClientAsync();
+        var key = (await (await admin.PostAsJsonAsync("/api/admin/api-keys", new { name = $"Api {Guid.NewGuid():N}", permissions = """{"write":true}""" }, _ct)).Content.ReadFromJsonAsync<JsonObject>(_ct))!;
+        (await admin.PutAsJsonAsync($"/api/admin/mcp/clients/{key["id"]}", new { canRun = true, canChange = true }, _ct)).StatusCode.Should().Be(System.Net.HttpStatusCode.NotFound);
+        (await admin.DeleteAsync($"/api/admin/api-keys/{key["id"]}", _ct)).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task StepTestRefusesQueriesAndRequestsThatCanChangeData()
+    {
+        using var admin = await factory.CreateAdminClientAsync();
+        var connection = await CreateConnectionAsync(admin);
+        var template = await EmailProfiles.IdOfAsync(await admin.PostAsJsonAsync("/api/templates",
+            new { name = $"Guarded {Guid.NewGuid():N}", type = "ScribanTemplate", outputFormat = "JSON", template = "{}" }, _ct));
+        await WithClientAsync(admin, async mcp =>
+        {
+            var draft = new JsonObject
+            {
+                ["name"] = $"Guarded {Guid.NewGuid():N}",
+                ["nodes"] = new JsonArray(Node("start", "manual"),
+                    Node("rows", "query", new() { ["ConnectionId"] = connection, ["Query"] = "SELECT 1; DELETE FROM orders" }),
+                    Node("page", "template", new() { ["TemplateId"] = template }),
+                    Node("send", "fetch", new() { ["From"] = "Http", ["Method"] = "POST", ["Settings"] = new JsonObject { ["url"] = "https://example.invalid" } })),
+                ["edges"] = new JsonArray(Edge("start", "rows"), Edge("rows", "page"), Edge("page", "send"))
+            };
+            var id = (await CallAsync(mcp, "create_workflow_draft", ("draft", draft)))["id"]!.GetValue<string>();
+            foreach (var step in new[] { "rows", "page" })
+                (await ErrorAsync(mcp, "test_step", ("workflowId", id), ("stepId", step))).Should().Contain("single SELECT");
+            (await ErrorAsync(mcp, "test_step", ("workflowId", id), ("stepId", "send"))).Should().Contain("GET and HEAD");
+            (await admin.DeleteAsync($"/api/workflows/{id}", _ct)).EnsureSuccessStatusCode();
+        });
     }
 
     [Theory]
@@ -120,7 +179,7 @@ public partial class McpBuildTests(ReefApiFactory factory)
     public async Task KeyReachesTheApiOnlyWithApiWriteAccess(string permissions, System.Net.HttpStatusCode api)
     {
         using var admin = await factory.CreateAdminClientAsync();
-        await WithClientAsync(admin, async mcp => (await ErrorAsync(mcp, "run_workflow", ("workflowId", "missing"))).Should().NotContain("read-only"), permissions, async key =>
+        await WithClientAsync(admin, async mcp => (await ErrorAsync(mcp, "run_workflow", ("workflowId", "missing"))).Should().Contain("not shared"), permissions, async key =>
         {
             using var client = factory.CreateClient();
             client.DefaultRequestHeaders.Add(ApiKeyAuthenticationHandler.Header, key);
@@ -128,11 +187,14 @@ public partial class McpBuildTests(ReefApiFactory factory)
         });
     }
 
+    private async Task<string> CreateConnectionAsync(HttpClient admin) => await EmailProfiles.IdOfAsync(await admin.PostAsJsonAsync("/api/connections",
+        new { name = $"Mcp {Guid.NewGuid():N}", type = "Sqlite", connectionString = $"Data Source={Path.Combine(factory.DataFolder, $"mcp-{Guid.NewGuid():N}.db")};Password=", isActive = true, hash = "" }, _ct));
+
     private async Task WithClientAsync(HttpClient admin, Func<McpClient, Task> act, string permissions = ApiKeyAuthenticationHandler.McpPermissions, Func<string, Task>? withKey = null)
     {
         var initial = (await admin.GetFromJsonAsync<McpSettings>("/api/admin/mcp", _ct))!;
         (await admin.PutAsJsonAsync("/api/admin/mcp", initial with { Enabled = true, AllowDrafts = true, ShareNewWorkflows = false }, _ct)).EnsureSuccessStatusCode();
-        var key = (await (await admin.PostAsJsonAsync("/api/admin/api-keys", new { name = $"MCP {Guid.NewGuid():N}", permissions }, _ct)).Content.ReadFromJsonAsync<JsonObject>(_ct))!;
+        var key = (await (await admin.PostAsJsonAsync("/api/admin/api-keys", new { name = _keyName, permissions }, _ct)).Content.ReadFromJsonAsync<JsonObject>(_ct))!;
         try
         {
             using var client = factory.CreateClient();
@@ -149,6 +211,8 @@ public partial class McpBuildTests(ReefApiFactory factory)
             await admin.DeleteAsync($"/api/admin/api-keys/{key["id"]}", _ct);
         }
     }
+
+    private static JsonObject Edge(string from, string to) => new() { ["from"] = from, ["to"] = to };
 
     private static JsonObject Node(string id, string type, JsonObject? config = null) => new() { ["id"] = id, ["type"] = type, ["config"] = config ?? new JsonObject() };
 

@@ -87,8 +87,11 @@
           >
             Build workflows<input type="checkbox" role="switch" bind:checked={form.allowDrafts} />
           </label>
-          <label class="check rule">
-            Read and add preferences<input type="checkbox" role="switch" bind:checked={form.sharePreferences} />
+          <label
+            class="check rule"
+            {@attach tooltip(() => 'Clients with Change workflows can add preferences. Every client can read all preferences in Context')}
+          >
+            Add preferences<input type="checkbox" role="switch" bind:checked={form.sharePreferences} />
           </label>
         </section>
       </div>
@@ -96,7 +99,7 @@
       <section class="panel">
         <h2 class="panel-head">Workflows</h2>
         <label class="check rule">
-          Share new workflows<input type="checkbox" role="switch" bind:checked={form.shareNewWorkflows} />
+          Expose new workflows<input type="checkbox" role="switch" bind:checked={form.shareNewWorkflows} />
         </label>
         <div class="list">
           {#each workflows as w (w.id)}

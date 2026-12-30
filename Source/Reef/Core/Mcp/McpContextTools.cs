@@ -10,7 +10,7 @@ public sealed class McpContextTools(McpSettingsStore store)
     public async Task<object> GetContext(CancellationToken ct)
     {
         var settings = await store.ReadAsync(ct);
-        return new { skills = settings.Skills.Keys.Prepend(McpSkills.BuiltInName), preferences = settings.SharePreferences ? settings.Preferences : [] };
+        return new { skills = settings.Skills.Keys.Prepend(McpSkills.BuiltInName), preferences = settings.Preferences };
     }
 
     [McpServerResource(UriTemplate = "skill://reef/{name}/SKILL.md", MimeType = "text/markdown")]
@@ -24,7 +24,7 @@ public sealed class McpContextTools(McpSettingsStore store)
     {
         var settings = await store.ReadAsync(ct);
         if (!settings.SharePreferences)
-            throw new McpException("Preference sharing is disabled");
+            throw new McpException("Add preferences is turned off. An administrator can turn it on in Admin, MCP");
         if (string.IsNullOrWhiteSpace(preference) || preference.Length > 2000 || settings.Preferences.Length >= 100)
             throw new McpException("Enter a preference of 1 to 2000 characters. An instance can store 100 preferences.");
         if (!settings.Preferences.Contains(preference) &&

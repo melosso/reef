@@ -45,10 +45,22 @@ public sealed class ApiKeyValidator(DatabaseConfig config, TimeProvider time)
 
     public static bool CanWrite(string permissions) => HasPermission(permissions, "write");
 
-    public static bool CanUseMcp(string permissions) => HasPermission(permissions, "mcp") || CanWriteMcp(permissions);
+    // Older keys have true: read-only, or full MCP access together with API write access
+    public static bool CanUseMcp(string permissions) => HasPermission(permissions, "mcp") || HasPermission(permissions, "mcp", "read", "run", "change", "write");
 
-    // Grants the writing tools without the rest of the API
-    public static bool CanWriteMcp(string permissions) => HasPermission(permissions, "mcp", "write");
+    public static bool CanRunMcp(string permissions) => HasPermission(permissions, "mcp", "run", "write") || CanWriteAll(permissions);
+
+    public static bool CanChangeMcp(string permissions) => HasPermission(permissions, "mcp", "change", "write") || CanWriteAll(permissions);
+
+    public static string McpLevel(bool canRun, bool canChange) => (canRun, canChange) switch
+    {
+        (true, true) => "write",
+        (true, false) => "run",
+        (false, true) => "change",
+        _ => "read"
+    };
+
+    private static bool CanWriteAll(string permissions) => HasPermission(permissions, "mcp") && CanWrite(permissions);
 
     public static bool IsValid(string permissions)
     {
@@ -63,13 +75,13 @@ public sealed class ApiKeyValidator(DatabaseConfig config, TimeProvider time)
         }
     }
 
-    private static bool HasPermission(string permissions, string name, string? level = null)
+    private static bool HasPermission(string permissions, string name, params string[] levels)
     {
         try
         {
             using var json = JsonDocument.Parse(permissions);
             return json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty(name, out var value)
-                && (level is null ? value.ValueKind == JsonValueKind.True : value.ValueKind == JsonValueKind.String && value.ValueEquals(level));
+                && (levels.Length == 0 ? value.ValueKind == JsonValueKind.True : value.ValueKind == JsonValueKind.String && levels.Contains(value.GetString()));
         }
         catch (JsonException)
         {
