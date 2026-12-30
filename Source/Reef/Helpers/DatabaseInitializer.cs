@@ -713,11 +713,11 @@ public class DatabaseInitializer
 
         // Insert sample local destination
         var destinationExists = await connection.ExecuteScalarAsync<int>(
-            "SELECT COUNT(*) FROM Destinations WHERE Name = 'Local Exports'");
+            "SELECT COUNT(*) FROM Destinations WHERE Name = 'Local'");
 
         if (destinationExists == 0)
         {
-            var destName = "Local Exports";
+            var destName = "Local";
             var destType = "1";
             var destConfig = "{\"BasePath\":\"exports\",\"CreateDirectories\":true}";
 

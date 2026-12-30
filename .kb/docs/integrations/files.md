@@ -20,7 +20,7 @@ description: Read CSV files, deliver rows and split exports by a column.
 
 ## Write rows or forward a file
 
-Connect **Destination** to the step that has the rows. Choose **Local Exports** and **CSV**, and set **File name** under **Add option**. `EXPORTS_PATH` sets the folder.
+Connect **Destination** to the step that has the rows. Choose **Local** and **CSV**, and set **File name** under **Add option**. `EXPORTS_PATH` sets the folder.
 
 To deliver a file from **Fetch** or **Template**, choose the format **Files from input**.
 

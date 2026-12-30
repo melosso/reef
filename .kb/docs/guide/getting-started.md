@@ -40,11 +40,11 @@ Select **New workflow** and name it `Task list`. It starts with one step, **Manu
 ## 4. Save it as a file
 
 1. Close the panel. Select the **+** next to **Fetch**, then **Destination**.
-2. Set **Destination** to **Local Exports**.
+2. Set **Destination** to **Local**.
 3. Set **Format** to **CSV**.
 4. In **Add option**, choose **File name** and enter `tasks.csv`.
 
-![The Destination step with Local Exports, the CSV format and the file name tasks.csv](/images/first-destination.webp)
+![The Destination step with Local, the CSV format and the file name tasks.csv](/images/first-destination.webp)
 
 > [!TIP]
 > Connected steps run in order. **+** draws the connection. To draw one yourself, drag from the dot on the right of a step to the next step.
