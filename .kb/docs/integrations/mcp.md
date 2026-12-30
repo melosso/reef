@@ -28,7 +28,7 @@ Ask your client to list the workflows. The result includes the test workflow.
 | Edit and test shared drafts | **Change workflows** on the client key and **Build workflows** on the server |
 | Add and change **Code** steps | The access above and **Build with Code** on the server |
 
-A **Code** step runs in a sandbox. It has no access to files, the network or the server.
+A **Code** step runs in a sandbox without access to files or the network. See [Change rows with JavaScript](/workflows/data#change-rows-with-javascript).
 
 Clients cannot activate a workflow. Edit or revoke a client under **Clients**.
 

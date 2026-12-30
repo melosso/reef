@@ -1,6 +1,6 @@
 ---
 title: Rows and expressions
-description: Select fields, rename columns and use values from incoming rows.
+description: Select fields, rename columns, use values from incoming rows and change rows with JavaScript.
 ---
 
 # Rows and expressions
@@ -52,8 +52,9 @@ return items
 - With **Run once per row**, `$json` holds the columns of the current row.
 - The code has no access to files, the network or packages. Use **Fetch** for API calls.
 - The memory limit is 512 MB. The default time limit is 30 seconds.
-- Whole numbers above 9007199254740991 and decimals with more than about 15 digits become text, so that no digit is lost.
-- Only administrators can add or change code.
+- Whole numbers above 9007199254740991 and decimals with more than about 15 digits are text in the code. Every digit is kept.
+- **Test step** uses at most 20 input rows of the last run. Totals in a test can be lower than in a run.
+- Only administrators can add or change code. An administrator can also [allow it for MCP clients](/integrations/mcp#choose-permissions).
 
 ## Use a value in SQL
 
