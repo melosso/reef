@@ -7,11 +7,15 @@ namespace Reef.Core.Workflows.Engine.Executors;
 
 public class CommandNodeExecutor(ConnectionService connections, QueryExecutor queries) : INodeExecutor
 {
+    private static readonly string[] Kinds = ["Query", "StoredProcedure"];
+
     public IReadOnlyCollection<string> Types { get; } = ["command"];
 
     public async Task<NodeResult> ExecuteAsync(NodeContext context, CancellationToken ct)
     {
         var settings = context.Config;
+        if (!Kinds.Contains(NodeConfig.Text(settings, "Runs"), StringComparer.OrdinalIgnoreCase))
+            throw new NodeExecutionException("Runs has an unknown value");
         var config = new ProcessingConfig
         {
             Type = NodeConfig.Text(settings, "Runs"),
