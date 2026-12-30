@@ -15,8 +15,13 @@ public class AgentNodeExecutor(SecretService secrets, ModelClients models) : INo
 {
     public const int DefaultIterations = 10;
     public const int DefaultTimeout = 300;
+    public const int MaxIterations = 100;
+    public const int MaxTimeout = 900;
+    private const int MaxRunning = 8;
     private const int MaxResultLength = 50_000;
     private static readonly JsonSerializerOptions Json = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    private static readonly SemaphoreSlim Running = new(MaxRunning);
 
     public IReadOnlyCollection<string> Types { get; } = [WorkflowNodeCatalog.Agent];
 
@@ -25,7 +30,8 @@ public class AgentNodeExecutor(SecretService secrets, ModelClients models) : INo
         var config = context.Config;
         var secret = await secrets.RevealAsync(NodeConfig.Id(config, "SecretId"), ct) ?? throw new NodeExecutionException("Secret not found");
         var provider = ModelProviders.Find(secret.Host, NodeConfig.Text(config, "Provider"), NodeConfig.Text(config, "Path"));
-        var timeout = Number(config, "TimeoutSeconds", DefaultTimeout);
+        var timeout = Number(config, "TimeoutSeconds", DefaultTimeout, MaxTimeout);
+        await Running.WaitAsync(ct);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(TimeSpan.FromSeconds(timeout));
         try
@@ -41,6 +47,10 @@ public class AgentNodeExecutor(SecretService secrets, ModelClients models) : INo
         {
             // Some providers repeat the key in the error
             throw new NodeExecutionException($"Model request failed: {ex.Message.Replace(secret.Value, WorkflowSecrets.Masked)}");
+        }
+        finally
+        {
+            Running.Release();
         }
     }
 
@@ -66,7 +76,7 @@ public class AgentNodeExecutor(SecretService secrets, ModelClients models) : INo
         var steps = new List<object?>();
         var commits = new List<Func<Task>>();
         var problem = "";
-        var (iterations, input, output) = (Number(config, "MaxIterations", DefaultIterations), 0L, 0L);
+        var (iterations, input, output) = (Number(config, "MaxIterations", DefaultIterations, MaxIterations), 0L, 0L);
         for (var iteration = 1; iteration <= iterations; iteration++)
         {
             var response = await client.GetResponseAsync(messages, options, ct);
@@ -94,36 +104,39 @@ public class AgentNodeExecutor(SecretService secrets, ModelClients models) : INo
                 }
                 if (NodeConfig.Flag(config, "IncludeSteps"))
                     row["steps"] = steps;
-                return NodeResult.Main(WorkflowItems.FromRows([row])) with { OnRunSuccess = commits.Count == 0 ? null : () => CommitAsync(commits) };
+                context.Origins.Link(row, [.. context.Input.Items]);
+                return NodeResult.Main(context.Input.WithRows([row], AnswerColumns.Typed(row, columns))) with { OnRunSuccess = commits.Count == 0 ? null : () => CommitAsync(commits) };
             }
 
             var results = new List<AIContent>();
             foreach (var call in calls)
             {
-                var (result, failed) = await CallAsync(call);
+                var (values, result, failed) = await CallAsync(call);
                 results.Add(new FunctionResultContent(call.CallId, result) { Exception = failed ? new NodeExecutionException(result) : null });
-                steps.Add(new Dictionary<string, object?> { ["tool"] = call.Name, ["input"] = Arguments(call), ["output"] = result });
+                steps.Add(new Dictionary<string, object?> { ["tool"] = call.Name, ["input"] = values, ["output"] = result });
             }
             messages.Add(new(ChatRole.Tool, results));
         }
         throw new NodeExecutionException($"No answer after {iterations} iterations{(problem.Length > 0 ? $": {problem}" : "")}. Increase Maximum iterations");
 
-        async Task<(string Result, bool Failed)> CallAsync(FunctionCallContent call)
+        async Task<(Dictionary<string, object?> Values, string Result, bool Failed)> CallAsync(FunctionCallContent call)
         {
+            var values = new Dictionary<string, object?>();
             if (!tools.TryGetValue(call.Name, out var tool))
-                return ($"Error: unknown tool {call.Name}", true);
+                return (values, $"Error: unknown tool {call.Name}", true);
             if (call.Exception is not null)
-                return ("Error: the tool input is not valid JSON", true);
+                return (values, "Error: the tool input is not valid JSON", true);
             try
             {
-                var made = await context.RunTool!(tool.Node, WorkflowItems.FromRows([Arguments(call)]), ct);
+                values = Arguments(call);
+                var made = await context.RunTool!(tool.Node, WorkflowItems.FromRows([values]), ct);
                 if (made.OnRunSuccess is { } commit)
                     commits.Add(commit);
-                return (made.Error is { } error ? $"Error: {error}" : Text(made), made.Error is not null);
+                return (values, made.Error is { } error ? $"Error: {error}" : Text(made), made.Error is not null);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                return ($"Error: {StepErrors.Message(ex)}", true);
+                return (values, $"Error: {StepErrors.Message(ex)}", true);
             }
         }
     }
@@ -148,6 +161,6 @@ public class AgentNodeExecutor(SecretService secrets, ModelClients models) : INo
             await commit();
     }
 
-    private static int Number(JsonObject config, string key, int fallback) =>
-        int.TryParse(NodeConfig.Text(config, key), out var value) && value > 0 ? value : fallback;
+    private static int Number(JsonObject config, string key, int fallback, int maximum) =>
+        int.TryParse(NodeConfig.Text(config, key), out var value) && value > 0 ? Math.Min(value, maximum) : fallback;
 }

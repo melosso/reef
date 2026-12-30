@@ -116,6 +116,69 @@ public sealed class AgentStepApiTests(ReefApiFactory factory) : IDisposable
         (await created.Content.ReadAsStringAsync(_ct)).Should().Contain("Output columns contains a twice");
     }
 
+    [Fact(DisplayName = "The answer keeps the source row, the files and the declared column types")]
+    public async Task AnswerKeepsRowContract()
+    {
+        _model.Handle = (request, _) => request.Url!.AbsolutePath == "/orders.csv" ? "id\n7" : OpenAi("""{"price":null}""").ToJsonString();
+        _model.ContentType = "application/json";
+        var agent = Agent(new() { ["Prompt"] = "Go", [AnswerColumns.Key] = Columns(("price", "decimal")) });
+        var run = await RunAsync(agent, [],
+            before: Node("rows", "fetch", new() { ["From"] = "Http", ["Response"] = "File", ["Settings"] = new JsonObject { ["url"] = _model.BaseUrl + "orders.csv" } }),
+            after: Node("read", "parse", new() { ["Format"] = "CSV" }));
+        Status(run).Should().Be("Success", run.ToJsonString());
+        Rows(run, "read").Single()!["id"]!.ToString().Should().Be("7");
+        NodeRun(run, "agent")!.ToJsonString().Should().Contain("decimal");
+
+        var traced = await RunAsync(Agent(new() { ["Prompt"] = "Go", [AnswerColumns.Key] = Columns(("price", "decimal")) }), [],
+            before: Node("rows", "code", new() { ["Code"] = "return [{ id: 7 }]" }),
+            after: Node("read", "set", new() { ["Fields"] = new JsonArray(new JsonObject { ["name"] = "id", ["value"] = "{{ node.rows.item.id }}" }) }));
+        Rows(traced, "read").Single()!["id"]!.ToString().Should().Be("7");
+    }
+
+    [Fact(DisplayName = "Tools with the same name all run")]
+    public async Task SameToolNames()
+    {
+        Reply(OpenAi(("lookup", "{}")), OpenAi(("lookup_2", "{}")), OpenAi("Done"));
+        JsonObject Named(string id) { var tool = Tool(id, "code", new() { ["Code"] = "return { a: 1 }" }); tool["name"] = "lookup"; return tool; }
+        var run = await RunAsync(Agent(new() { ["Prompt"] = "Go" }), [Named("a"), Named("lookup")]);
+        NodeRun(run, "a")!["status"]!.GetValue<string>().Should().Be("Success");
+        NodeRun(run, "lookup")!["status"]!.GetValue<string>().Should().Be("Success");
+    }
+
+    [Theory(DisplayName = "A tool input with a repeated name does not fail the agent step")]
+    [InlineData("""{"city":"a","city":"b"}""")]
+    [InlineData("""{"city":{"x":1,"x":2}}""")]
+    public async Task RepeatedInputName(string input)
+    {
+        Reply(OpenAi(("lookup", input)), OpenAi("Done"));
+        var run = await RunAsync(Agent(new() { ["Prompt"] = "Go" }), [Tool("lookup", "code", new() { ["Code"] = "return { a: 1 }" })]);
+        Rows(run, "agent").Single()!["output"]!.GetValue<string>().Should().Be("Done");
+    }
+
+    [Fact(DisplayName = "An agent does not call a link-local address")]
+    public async Task LinkLocalIsBlocked()
+    {
+        var client = await factory.CreateAdminClientAsync();
+        var secret = await EmailProfiles.IdOfAsync(await client.PostAsJsonAsync("/api/secrets",
+            new { name = $"Local {Guid.NewGuid():N}", type = "Bearer", value = "x", host = "http://169.254.169.254" }, _ct));
+        var agent = Agent(new() { ["Prompt"] = "Go", ["SecretId"] = secret });
+        var run = await TestWorkflows.RunAsync(client, await CreateChainAsync(client, agent));
+        run["errorMessage"]!.GetValue<string>().Should().Contain("link-local addresses");
+    }
+
+    [Theory(DisplayName = "Agent limits outside their range are invalid")]
+    [InlineData("MaxIterations", 101, "Maximum iterations must be between 1 and 100")]
+    [InlineData("MaxIterations", 0, "Maximum iterations must be between 1 and 100")]
+    [InlineData("TimeoutSeconds", 901, "Timeout in seconds must be between 1 and 900")]
+    public async Task LimitsHaveRange(string key, int value, string message)
+    {
+        var client = await factory.CreateAdminClientAsync();
+        var agent = Agent(new() { ["Prompt"] = "Go", ["SecretId"] = await SecretAsync(client), [key] = value });
+        var created = await client.PostAsJsonAsync("/api/workflows", Document(agent, []), _ct);
+        created.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await created.Content.ReadAsStringAsync(_ct)).Should().Contain(message);
+    }
+
     [Fact(DisplayName = "A failed tool returns its error to the model and the run has a warning")]
     public async Task FailedToolIsReported()
     {

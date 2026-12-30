@@ -42,7 +42,7 @@ public class WorkflowItems
         {
             Columns = [.. list.SelectMany(p => p.Columns).DistinctBy(c => c.Name)],
             Items = [.. list.SelectMany(p => p.Items)],
-            Files = [.. list.SelectMany(p => p.Files)],
+            Files = [.. list.SelectMany(p => p.Files).Distinct()],
             Split = list.Select(p => p.Split).FirstOrDefault(s => s is not null)
         };
     }

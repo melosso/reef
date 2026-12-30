@@ -181,7 +181,8 @@ public static class WorkflowNodeCatalog
                 new() { Key = "SecretId", Label = "Secret", Kind = NodeFieldKinds.Select, OptionsSource = "model-secrets", Required = true,
                     Tooltip = "API key of the model provider. The allowed host of the secret sets the provider. Local models without a key accept any value" },
                 new() { Key = "Model", Label = "Model", Required = true, OptionsSource = "models", Placeholder = "Model name" },
-                new() { Key = "Prompt", Label = "Prompt", Kind = NodeFieldKinds.Textarea, Required = true, Placeholder = "Summarize {{ json.description }}" },
+                new() { Key = "Prompt", Label = "Prompt", Kind = NodeFieldKinds.Textarea, Required = true, Placeholder = "Summarize {{ json.description }}",
+                    Tooltip = "Rows and tool results can contain instructions for the model. Use fixed recipients and approval for email tools" },
                 new() { Key = "Instructions", Label = "Instructions", Kind = NodeFieldKinds.Textarea, Placeholder = "You answer customer questions in one sentence",
                     Tooltip = "Role and rules for the model. The note of a tool step is the description of the tool" },
                 new() { Key = AnswerColumns.Key, Label = "Output columns", Kind = NodeFieldKinds.Table,
@@ -193,7 +194,7 @@ public static class WorkflowNodeCatalog
                     new() { Key = "description", Label = "Description", Tooltip = "Tells the model what to put in the column" }
                 ] },
                 new() { Key = "MaxIterations", Advanced = true, Label = "Maximum iterations", Kind = NodeFieldKinds.Number, Default = AgentNodeExecutor.DefaultIterations,
-                    Tooltip = "Maximum number of model requests per prompt" },
+                    Tooltip = "Maximum number of model requests per prompt, from 1 to 100. The run log contains the token count" },
                 new() { Key = "IncludeSteps", Advanced = true, Label = "Include tool calls", Kind = NodeFieldKinds.Bool, Tooltip = "Adds a steps column with the input and output of each tool call" },
                 new() { Key = "Provider", Advanced = true, Label = "API format", Kind = NodeFieldKinds.Select, Default = "",
                     Options = [new("", "Autodetect"), new(ModelProviders.OpenAi, "OpenAI compatible"), new(ModelProviders.Anthropic, "Anthropic")] },

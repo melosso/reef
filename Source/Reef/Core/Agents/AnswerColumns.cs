@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Reef.Core.Agents.Models;
 using Reef.Core.Nodes;
 using Reef.Core.Workflows.Engine;
+using Reef.Core.Workflows.Models;
 
 namespace Reef.Core.Agents;
 
@@ -43,7 +44,7 @@ public static class AnswerColumns
                     return (null, $"column {column.Name} is missing");
                 if (!Matches(value, column.Type))
                     return (null, $"column {column.Name} is not of type {JsonType(column.Type)}");
-                row[column.Name] = JsonItems.Value(value);
+                row[column.Name] = JsonItems.Value(value) is long whole && column.Type == Decimal ? (decimal)whole : JsonItems.Value(value);
             }
             return (row, "");
         }
@@ -52,6 +53,10 @@ public static class AnswerColumns
             return (null, "the answer is not valid JSON");
         }
     }
+
+    // An empty value has no type of its own
+    public static List<WorkflowColumn> Typed(Dictionary<string, object?> row, List<AnswerColumn> columns) =>
+        [.. WorkflowColumn.Infer([row]).Select(c => columns.Find(d => d.Name == c.Name) is { Type.Length: > 0 } column ? c with { Type = column.Type } : c)];
 
     private static bool Matches(JsonElement value, string type) => value.ValueKind == JsonValueKind.Null || type switch
     {

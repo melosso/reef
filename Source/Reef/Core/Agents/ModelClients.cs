@@ -5,6 +5,7 @@ using Microsoft.Extensions.AI;
 using OpenAI;
 using Reef.Core.Agents.Models;
 using Reef.Core.Secrets.Models;
+using Reef.Core.Security;
 using Reef.Core.Workflows.Exceptions;
 
 namespace Reef.Core.Agents;
@@ -12,8 +13,11 @@ namespace Reef.Core.Agents;
 public sealed class ModelClients
 {
     private const int AnthropicOutputTokens = 16_000;
+    private static readonly TimeSpan ListDeadline = TimeSpan.FromSeconds(15);
+    private readonly SocketsHttpHandler _handler = LinkLocalGuard.Handler();
+
     // A redirect would send the key to another host
-    private readonly SocketsHttpHandler _handler = new() { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) };
+    public ModelClients() => _handler.AllowAutoRedirect = false;
 
     public IChatClient Chat(HttpSecret secret, ModelProvider provider, string model, TimeSpan timeout) => provider.Anthropic
         ? AnthropicClient(secret, provider, timeout).AsIChatClient(model, AnthropicOutputTokens)
@@ -22,6 +26,10 @@ public sealed class ModelClients
     public async Task<List<string>> ModelsAsync(HttpSecret secret, ModelProvider provider, CancellationToken ct)
     {
         var timeout = TimeSpan.FromSeconds(10);
+        // The timeout applies per attempt and the clients retry
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(ListDeadline);
+        ct = limit.Token;
         if (!provider.Anthropic)
             return [.. (await OpenAiClient(secret, provider, timeout).GetOpenAIModelClient().GetModelsAsync(ct)).Value.Select(m => m.Id).Order()];
         var models = new List<string>();
