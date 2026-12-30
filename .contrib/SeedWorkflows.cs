@@ -10,6 +10,7 @@
 #:include LatencyCheck.cs
 #:include WifiCheck.cs
 #:include ContactCleanup.cs
+#:include ContainerUpdates.cs
 
 using Dapper;
 using Microsoft.Data.Sqlite;
@@ -149,7 +150,7 @@ async Task SeedAsync()
         }
         File.Move(staging, database, overwrite: true);
         done = true;
-        Console.WriteLine($"Seeded 21 workflows in {database}");
+        Console.WriteLine($"Seeded 22 workflows in {database}");
         Console.WriteLine($"XML exports and captured mail are in {exports}");
     }
     finally
@@ -464,6 +465,7 @@ static async Task<bool> SetupAsync(IServiceProvider services, string cs, string 
     await WorkflowAsync("Backup failure", alertSql, "Operations alert", "Backup Job Failed", "CRITICAL ERROR");
     await LatencyCheck.SeedAsync(services, connection, userId, mail.Id, templateIds["Operations alert"], inbox);
     await WifiCheck.SeedAsync(services, connection, userId);
+    await ContainerUpdates.SeedAsync(services, userId);
     await ContactCleanup.SeedAsync(services, userId, Path.Combine(directory, "..", ".contrib", "Contacts.xlsx"));
     await WorkflowAsync("Import with skipped rows", alertSql, "Operations alert", "Import Job Finished", "JOB COMPLETE");
     return rounds == 0 || await Stress.RunAsync(services, connection, userId, orderSql, orderIds, rounds);
