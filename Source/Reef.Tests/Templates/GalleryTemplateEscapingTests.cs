@@ -8,7 +8,7 @@ namespace Reef.Tests.Templates;
 
 public partial class GalleryTemplateEscapingTests
 {
-    private static readonly string TemplatesDir = ScriptTemplateExamplesTests.FindTemplatesDir();
+    private static readonly string TemplatesDir = TemplateFiles.FindTemplatesDir();
 
     public static TheoryData<string> MarkupTemplates()
     {

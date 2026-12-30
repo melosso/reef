@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Reef.Core.Models;
-using Reef.Core.Scripting;
 
 namespace Reef.Core.Parsers;
 
@@ -28,7 +27,7 @@ internal sealed class MarkItDownImportParser(string executable = "markitdown") :
             RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8
         };
-        ProcessScriptRunner.ApplyMinimalEnvironment(start, null);
+        ApplyMinimalEnvironment(start);
         start.Environment["PYTHONIOENCODING"] = "utf-8";
         using var process = new Process { StartInfo = start };
         try
@@ -66,5 +65,17 @@ internal sealed class MarkItDownImportParser(string executable = "markitdown") :
                 process.Kill(entireProcessTree: true);
         }
         yield return new ParsedRow { LineNumber = 1, Columns = { ["markdown"] = markdown } };
+    }
+
+    // The child process gets no Reef settings or keys
+    private static void ApplyMinimalEnvironment(ProcessStartInfo start)
+    {
+        start.Environment.Clear();
+        string[] kept = OperatingSystem.IsWindows() ? ["PATH", "SystemRoot"] : ["PATH"];
+        foreach (var name in kept)
+        {
+            if (Environment.GetEnvironmentVariable(name) is { Length: > 0 } value)
+                start.Environment[name] = value;
+        }
     }
 }

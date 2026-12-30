@@ -62,7 +62,7 @@ public class RowLineageApiTests(ReefApiFactory factory)
     [Fact(DisplayName = "A step that runs for each row keeps the source of its results")]
     public async Task RunPerRow()
     {
-        var run = await RunAsync([Rows(People), Node("ask", "command", new JsonObject { ["Runs"] = "Script", ["Interpreter"] = "node", ["Script"] = "console.log('[{}, {}]')", ["ReturnRows"] = true, ["RunPerRow"] = true }), Set("read", ("found", "{{ node.rows.item.id }}"))]);
+        var run = await RunAsync([Rows(People), Node("ask", "code", new JsonObject { ["Code"] = "return [{}, {}]", ["RunPerRow"] = true }), Set("read", ("found", "{{ node.rows.item.id }}"))]);
 
         Column(run, "read", "found").Should().Equal("1", "1", "2", "2", "3", "3");
     }
@@ -153,10 +153,7 @@ public class RowLineageApiTests(ReefApiFactory factory)
         Column(run, "last", "found", "true").Should().Equal("99999");
     }
 
-    private static JsonObject Rows(string list, string id = "rows") => Node(id, "command", new JsonObject
-    {
-        ["Runs"] = "Script", ["Interpreter"] = "node", ["Script"] = $"console.log(JSON.stringify({list}))", ["ReturnRows"] = true
-    });
+    private static JsonObject Rows(string list, string id = "rows") => Node(id, "code", new JsonObject { ["Code"] = $"return {list}" });
 
     private static JsonObject Set(string id, params (string Name, string Value)[] fields) => Set(id, true, fields);
 

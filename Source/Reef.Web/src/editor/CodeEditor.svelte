@@ -3,6 +3,7 @@
   import { EditorView, minimalSetup } from 'codemirror';
   import { lineNumbers, placeholder as hint } from '@codemirror/view';
   import { html } from '@codemirror/lang-html';
+  import { javascript } from '@codemirror/lang-javascript';
   import { sql } from '@codemirror/lang-sql';
   import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
   import { tags } from '@lezer/highlight';
@@ -20,7 +21,7 @@
     id: string;
     label: string;
     value: string;
-    language?: 'sql' | 'html' | 'plain';
+    language?: 'sql' | 'html' | 'javascript' | 'plain';
     placeholder?: string;
     invalid?: boolean;
     rows?: number;
@@ -63,7 +64,7 @@
         syntaxHighlighting(highlight),
         hint(placeholder),
         EditorView.contentAttributes.of({ id, 'aria-label': label, 'aria-multiline': 'true', spellcheck: 'false' }),
-        ...(language === 'sql' ? [sql()] : language === 'html' ? [html()] : []),
+        ...(language === 'sql' ? [sql()] : language === 'html' ? [html()] : language === 'javascript' ? [javascript()] : []),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) onchange(update.state.doc.toString());
         }),

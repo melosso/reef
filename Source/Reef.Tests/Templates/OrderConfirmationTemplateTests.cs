@@ -11,7 +11,7 @@ public class OrderConfirmationTemplateTests
     {
         const string address = """{"name":"Maria Müller","street":"Kaiserdamm 42","city":"Berlin","state":"","postal":"14057","country":"Germany"}""";
         var template = await File.ReadAllTextAsync(
-            Path.Combine(ScriptTemplateExamplesTests.FindTemplatesDir(), "WooCommerce_-_Email_Order_Confirmation.ScribanTemplate.html"),
+            Path.Combine(TemplateFiles.FindTemplatesDir(), "WooCommerce_-_Email_Order_Confirmation.ScribanTemplate.html"),
             TestContext.Current.CancellationToken);
         var row = new Dictionary<string, object>
         {

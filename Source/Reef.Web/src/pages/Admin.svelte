@@ -4,7 +4,6 @@
   import AuditTab from '../components/admin/AuditTab.svelte';
   import DangerTab from '../components/admin/DangerTab.svelte';
   import EmailTemplatesTab from '../components/admin/EmailTemplatesTab.svelte';
-  import InterpretersTab from '../components/admin/InterpretersTab.svelte';
   import LogsTab from '../components/admin/LogsTab.svelte';
   import McpTab from '../components/admin/McpTab.svelte';
   import ContextTab from '../components/admin/ContextTab.svelte';
@@ -27,7 +26,6 @@
     oidc: OidcTab,
     notifications: NotificationsTab,
     'email-templates': EmailTemplatesTab,
-    interpreters: InterpretersTab,
     danger: DangerTab,
   };
   const ALL = adminSections.flatMap((g) => g.tabs);

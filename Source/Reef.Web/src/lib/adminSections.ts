@@ -9,7 +9,6 @@ import {
   ScrollText,
   Server,
   ShieldCheck,
-  Terminal,
   TriangleAlert,
   Users,
 } from '@lucide/svelte';
@@ -43,7 +42,6 @@ export const adminSections = [
     tabs: [
       { id: 'notifications', icon: Bell, label: 'Notifications' },
       { id: 'email-templates', icon: Mail, label: 'Email templates' },
-      { id: 'interpreters', icon: Terminal, label: 'Interpreters' },
     ],
   },
   {

@@ -103,13 +103,14 @@ Settings in `config`:
 | Task | Type | Details |
 |---|---|---|
 | Manual, scheduled or webhook start | `manual`, `schedule`, `webhook` | Multiple triggers per workflow allowed. Webhook URL: created by the user on the canvas |
-| Rows from a trigger | `schedule`, `manual` | `schedule`: no rows. `manual`: only rows passed to the run. Next step: `query`, `fetch` or `command`. Other steps are skipped |
+| Rows from a trigger | `schedule`, `manual` | `schedule`: no rows. `manual`: only rows passed to the run. Next step: `query`, `fetch`, `code` or `command`. Other steps are skipped |
 | Start per queue message | `queue` | Requires a RabbitMQ or Kafka connection and an existing queue. Duplicate messages possible: use `Upsert` |
 | Database read | `query` | Filters and joins in the SQL |
 | API call or file download | `fetch` | JSON output: rows. File output: requires a `parse` step. Paged API: set `Pagination.Type` |
 | CSV, JSON, XML or YAML parsing | `parse` | |
 | Column rename, conversion or selection | `mapping` | Nested values in `sourceColumn`: `customer.email` |
 | New or calculated column | `set` | `{{ json.price * json.quantity }}` returns a number. Other columns: included unless `KeepOtherColumns` is false |
+| JavaScript on the rows | `code` | `Code`: a function body. `items`: the input rows, columns in `item.json`. Returns a list of `{ json: {...} }` or plain objects. No files, network or packages. Prefer `set`, `mapping`, `sort` or SQL if they are sufficient |
 | Row order | `sort` | First column in `Columns`: highest priority |
 | List in a row to separate rows | `splitout` | Order with `lines`: one row per line |
 | New and changed rows | `deltasync` | Row state saved after a successful run |
@@ -124,7 +125,7 @@ Settings in `config`:
 | File upload | `destination` | |
 | RabbitMQ or Kafka publishing | `publish` | One JSON message per row. `Send` `List`: one message with all rows |
 | Email | `email` | Requires an email destination and a template. `SendAs` `All`: one email with all rows |
-| Status update or procedure call | `command` | Output rows: identical to input rows. Script with `ReturnRows`: the printed JSON list replaces the rows |
+| Status update or procedure call | `command` | SQL statement or stored procedure. Output rows: identical to input rows |
 
 ## Expressions
 
@@ -139,7 +140,7 @@ Text settings accept `{{ }}`:
 
 - `node.orders.item` fails in two cases: a step in between created new rows, such as `query`, or the current row has multiple source rows.
 - Default execution: once for all rows. `json` is the first row. Without input rows `json` is null and `{{ json.column }}` fails.
-- Execution per row: `RunPerRow` `true` on `query`, `fetch`, `command` or `email`.
+- Execution per row: `RunPerRow` `true` on `query`, `fetch`, `code`, `command` or `email`.
 - SQL: an expression is a query parameter. Syntax: `WHERE id = {{ json.id }}`, without quotes. Table and column names do not accept expressions.
 - `Settings.query` and `Settings.headerList`: values accept expressions.
 - Selects, numbers, passwords and JSON settings such as `Settings.headers`: no expressions.
@@ -245,8 +246,8 @@ Output: one list with the records of all pages. `RecordsPath`: location of the r
 | `ErrorOutput` | Failed rows on the `error` port |
 | `Rows` | Valid rows processed, step status `Warning`. Default for `write`, `parse` and `email`. Not available on other steps |
 
-- Steps without input rows: skipped. Exceptions: `query`, `fetch` and `command`, which run once.
-- `SkipWhenEmpty` `true`: skips `fetch` and `command` without input rows.
+- Steps without input rows: skipped. Exceptions: `query`, `fetch`, `code` and `command`, which run once.
+- `SkipWhenEmpty` `true`: skips `fetch`, `code` and `command` without input rows.
 - `NeverError`: accepts error responses, such as 404 for a missing record.
 - `FullResponse`: adds `statusCode` to the output, for use in an `if` step.
 
@@ -291,5 +292,5 @@ Active workflows: read-only over MCP. Ask the user to deactivate the workflow.
 
 ## Limits
 
-- Script commands: allowed only if an administrator turned on Build scripts in Admin, MCP. A script runs on the Reef server. Show the full script to the user before saving it. Never put row values or other untrusted data in the script text.
+- `code` steps: allowed only if an administrator turned on Build Code steps in Admin, MCP. Show the full code to the user before saving it. Never put row values or other untrusted data in the code text.
 - Local file paths in `fetch` and `write`: administrator access in Reef required. Alternatives: database step, API or saved destination.

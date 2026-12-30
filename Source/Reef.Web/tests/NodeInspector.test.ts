@@ -103,7 +103,7 @@ it('tests unsaved settings', async () => {
 
 it('tests a command only after confirmation', async () => {
   vi.mocked(api.post).mockResolvedValue({ outputs: {}, warning: null });
-  open({ Script: 'echo 1' }, { dirty: true, inputs: ['main'], type: 'command', group: 'Hooks' });
+  open({ Command: 'DELETE FROM Items' }, { dirty: true, inputs: ['main'], type: 'command', group: 'Hooks' });
   await fireEvent.click(screen.getByRole('tab', { name: 'Output' }));
   const button = screen.getByRole('button', { name: 'Test step' });
 
