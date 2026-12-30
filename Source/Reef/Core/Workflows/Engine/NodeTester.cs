@@ -55,7 +55,7 @@ public class NodeTester(WorkflowService workflows, NodeInvoker invoker)
     private static void Check(WorkflowNode node, bool allowCommands)
     {
         var definition = WorkflowNodeCatalog.Catalog.Find(node.Type);
-        if (definition is null || (FullRunOnly.Contains(definition.Group) && !(allowCommands && node.Type == "command")))
+        if (definition is null || (FullRunOnly.Contains(definition.Group) && !(allowCommands && node.Type is "command" or "ssh")))
             throw new InvalidOperationException($"{definition?.Label ?? node.Type} sends or changes data and runs only in a full run");
         if (node.Type == "fetch" && node.Config is { } config && NodeConfig.Text(config, "From") == "Http" && ChangingMethods.Contains(NodeConfig.Text(config, "Method")))
             throw new InvalidOperationException($"A {NodeConfig.Text(config, "Method")} request changes data and runs only in a full run");

@@ -75,6 +75,10 @@ public static class WorkflowNodeCatalog
     private static readonly string[] JsonFormats = ["JSON", "JSONL"];
     private static readonly string[] Database = ["Database"];
     private static readonly string[] LocalFile = ["LocalFile"];
+    private static readonly string[] SshCommand = ["", SshNodeExecutor.Command];
+    private static readonly string[] SshUpload = [SshNodeExecutor.Upload];
+    private static readonly string[] SshDownload = [SshNodeExecutor.Download];
+    private static readonly string[] SshFile = [SshNodeExecutor.Upload, SshNodeExecutor.Download];
     private static readonly string[] Fixed = ["Fixed"];
     private static readonly string[] FromColumn = ["Column"];
 
@@ -417,7 +421,25 @@ public static class WorkflowNodeCatalog
                 SkipWhenEmpty(),
                 RunPerRow(),
                 RunSettings.OnError()
-            ]) with { SqlFields = ["Command"] }
+            ]) with { SqlFields = ["Command"] },
+            Node("ssh", "SSH", "server", WorkflowNodeGroups.Hooks, "Runs a command on a server, uploads files to it or downloads a file from it",
+            [
+                new() { Key = "SecretId", Label = "Secret", Kind = NodeFieldKinds.Select, OptionsSource = "ssh-secrets", Required = true,
+                    Tooltip = "Secret of type SSH password or SSH private key. The secret sets the server and the user" },
+                new() { Key = "Operation", Label = "Operation", Kind = NodeFieldKinds.Select, Required = true, Default = SshNodeExecutor.Command,
+                    Options = [new(SshNodeExecutor.Command, "Run a command"), new(SshNodeExecutor.Upload, "Upload files"), new(SshNodeExecutor.Download, "Download a file")] },
+                new() { Key = "Command", Label = "Command", Kind = NodeFieldKinds.Textarea, Required = true, ShowWhen = new("Operation", SshCommand),
+                    Placeholder = "ping -c 1 -W 2 {{ json.host }}", Tooltip = "Values in {{ }} are escaped. Output columns: stdout, stderr, exitCode and signal" },
+                new() { Key = "Directory", Label = "Working directory", Placeholder = "~/backups", ShowWhen = new("Operation", SshCommand), Tooltip = "Default: the home directory of the user" },
+                new() { Key = "TargetDirectory", Label = "Target directory", Required = true, Placeholder = "/home/user", ShowWhen = new("Operation", SshUpload),
+                    Tooltip = "Existing files with the same name are replaced" },
+                new() { Key = "RemotePath", Label = "File path", Required = true, Placeholder = "/home/user/invoice.txt", ShowWhen = new("Operation", SshDownload) },
+                new() { Key = "FileName", Label = "File name", ShowWhen = new("Operation", SshFile), Tooltip = "Default: the original file name" },
+                new() { Key = "TimeoutSeconds", Advanced = true, Label = "Timeout in seconds", Kind = NodeFieldKinds.Number, Default = SshNodeExecutor.DefaultTimeout },
+                SkipWhenEmpty(),
+                RunPerRow(),
+                RunSettings.OnError()
+            ]) with { RawFields = ["Command"] }
         }.ConvertAll(RunSettings.AddTo)
     };
 
@@ -597,7 +619,7 @@ public static class WorkflowNodeCatalog
         new() { Type = type, Label = label, Icon = icon, Tooltip = tooltip, Group = WorkflowNodeGroups.Triggers, Inputs = WorkflowPorts.None, Fields = fields, RunsWhenEmpty = true };
 
     private static WorkflowNodeDefinition Node(string type, string label, string icon, string group, string tooltip, List<NodeField> fields) =>
-        new() { Type = type, Label = label, Icon = icon, Group = group, Tooltip = tooltip, Fields = fields, RunsWhenEmpty = group == WorkflowNodeGroups.Sources || type is "command" or "code" or Agent };
+        new() { Type = type, Label = label, Icon = icon, Group = group, Tooltip = tooltip, Fields = fields, RunsWhenEmpty = group == WorkflowNodeGroups.Sources || type is "command" or "ssh" or "code" or Agent };
 
     private static string[] SwitchOutputs(JsonObject config) =>
         [.. (config["Cases"] as JsonArray ?? []).OfType<JsonObject>().Select(c => ConfigPath.ToText(c["Value"])).Where(v => v.Length > 0).Distinct(), Fallback];

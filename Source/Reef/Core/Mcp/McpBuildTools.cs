@@ -101,8 +101,9 @@ public sealed class McpBuildTools(McpAccess access, PublicIdMap ids, WorkflowSer
     {
         try
         {
+            document = workflowIds.ToInternal(document);
             guard.Check(document, stored, await access.AllowsCodeAsync(ct));
-            return await workflows.SaveAsync(id, workflowIds.ToInternal(document), null, ct);
+            return await workflows.SaveAsync(id, document, null, ct);
         }
         catch (NodeValidationException ex)
         {

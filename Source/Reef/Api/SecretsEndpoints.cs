@@ -1,10 +1,12 @@
 using Microsoft.AspNetCore.Mvc;
 using Reef.Core.Agents;
+using Reef.Core.Models;
 using Reef.Core.PublicIds;
 using Reef.Core.Secrets;
 using Reef.Core.Secrets.Models;
 using Reef.Core.Security;
 using Reef.Core.Services;
+using Reef.Core.Ssh;
 
 namespace Reef.Api;
 
@@ -19,6 +21,7 @@ public static class SecretsEndpoints
             await secrets.GetAsync(id, ct) is { } secret ? Results.Ok(secret) : Results.NotFound());
         group.MapGet("/model-providers", () => ModelProviders.Endpoints);
         group.MapGet("/{id:ulid(Secrets)}/models", Models);
+        group.MapPost("/{id:ulid(Secrets)}/test", Test);
         group.MapPost("/", Create);
         group.MapPut("/{id:ulid(Secrets)}", Update);
         group.MapDelete("/{id:ulid(Secrets)}", Delete);
@@ -37,6 +40,22 @@ public static class SecretsEndpoints
         {
             Serilog.Log.Debug("Model list of {Host} unavailable: {ExceptionType}", secret.Host, ex.GetType().Name);
             return Results.Ok(Array.Empty<string>());
+        }
+    }
+
+    private static async Task<IResult> Test(int id, [FromServices] SshConnections connections, CancellationToken ct)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(15));
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            using var client = await connections.ShellAsync(id, limit.Token);
+            return Results.Ok(new TestConnectionResponse { Success = true, ResponseTimeMs = started.ElapsedMilliseconds });
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            return Results.Ok(new TestConnectionResponse { Success = false, Message = ex is OperationCanceledException ? "Timeout after 15 s" : ex.Message });
         }
     }
 

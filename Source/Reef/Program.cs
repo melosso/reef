@@ -325,6 +325,7 @@ public partial class Program
         services.AddScoped<ConnectionService>();
         services.AddScoped<Core.Secrets.SecretService>();
         services.AddSingleton<Core.Agents.ModelClients>();
+        services.AddScoped<Core.Ssh.SshConnections>();
         services.AddScoped<Core.Workflows.StoredCredentials>();
         services.AddScoped<Core.Workflows.WorkflowChecker>();
         services.AddScoped<AttentionService>();

@@ -208,11 +208,11 @@
 
   async function runTest() {
     if (
-      def.type === 'command' &&
+      (def.type === 'command' || def.type === 'ssh') &&
       !(await confirm({
-        title: 'Run this command?',
-        message: 'The test runs the real command and can change data.',
-        confirm: 'Run command',
+        title: `Test ${def.label}?`,
+        message: 'The test runs the real step and can change data.',
+        confirm: 'Test step',
       }))
     )
       return;

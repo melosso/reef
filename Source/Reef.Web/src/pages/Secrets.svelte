@@ -15,6 +15,7 @@
   import { sorting } from '../lib/sorting.svelte';
   import { tooltip } from '../lib/tooltip';
   import { unsavedChanges } from '../lib/unsavedChanges.svelte';
+  import type { ConnectionTestResult } from '../models/ConnectionTestResult';
   import { hostName, type Secret } from '../models/Secret';
 
   const TYPES: Record<string, string> = {
@@ -23,6 +24,8 @@
     ApiKey: 'API key in a header',
     ApiKeyQuery: 'API key in the URL',
     ConnectionPassword: 'Connection password',
+    SshPassword: 'SSH password',
+    SshKey: 'SSH private key',
   };
 
   interface Form {
@@ -32,6 +35,7 @@
     value: string;
     host: string;
     keyName: string;
+    passphrase: string;
   }
 
   let secrets = $state<Secret[]>(peek('/api/secrets') ?? []);
@@ -41,6 +45,7 @@
   let form = $state<Form | null>(null);
   const changes = unsavedChanges(() => form);
   let saving = $state(false);
+  let testing = $state(false);
   let errors = $state<FieldError[]>([]);
 
   async function load() {
@@ -61,6 +66,8 @@
   const records = detailRoute('/secrets', { create, edit, dismiss });
   const invalid = (field: string) => (errors.some((x) => x.field === field) ? 'true' : undefined);
 
+  const ssh = $derived(form?.type === 'SshPassword' || form?.type === 'SshKey');
+
   const visible = $derived(
     secrets.filter((s) => [s.name, TYPES[s.type], s.host].some((v) => v?.toLowerCase().includes(search.trim().toLowerCase()))),
   );
@@ -70,14 +77,14 @@
   );
 
   function create() {
-    form = { name: '', type: 'Bearer', value: '', host: '', keyName: '' };
+    form = { name: '', type: 'Bearer', value: '', host: '', keyName: '', passphrase: '' };
     changes.markSaved();
   }
 
   async function edit(id: string) {
     try {
       const s = await api.get<Secret>(`/api/secrets/${id}`);
-      form = { id: s.id, name: s.name, type: s.type, value: '', host: hostName(s.host), keyName: s.keyName ?? '' };
+      form = { id: s.id, name: s.name, type: s.type, value: '', host: hostName(s.host), keyName: s.keyName ?? '', passphrase: '' };
       changes.markSaved();
     } catch (e) {
       notify.fail(e);
@@ -114,6 +121,19 @@
       notify.fail(err, 'secret-save');
     } finally {
       saving = false;
+    }
+  }
+
+  async function test(f: Form) {
+    testing = true;
+    try {
+      const result = await api.post<ConnectionTestResult>(`/api/secrets/${f.id}/test`);
+      if (result.success) notify.success(`${f.name} reachable in ${result.responseTimeMs} ms`, { key: 'secret-test' });
+      else notify.error(`Connection test failed. ${result.message ?? ''}`.trim(), { key: 'secret-test' });
+    } catch (e) {
+      notify.fail(e, 'secret-test');
+    } finally {
+      testing = false;
     }
   }
 
@@ -227,6 +247,12 @@
           {#each Object.entries(TYPES) as [value, label] (value)}<option {value}>{label}</option>{/each}
         </select>
       </div>
+      {#if ssh}
+        <div class="field">
+          <label for="s-user">User name</label>
+          <input id="s-user" autocomplete="off" spellcheck="false" bind:value={form.keyName} aria-invalid={invalid('KeyName')} />
+        </div>
+      {/if}
       {#if form.type === 'ApiKey' || form.type === 'ApiKeyQuery'}
         <div class="field">
           <label for="s-key">{form.type === 'ApiKey' ? 'Header name' : 'Parameter name'}</label>
@@ -241,29 +267,55 @@
         </div>
       {/if}
       <div class="field">
-        <label for="s-value">Value</label>
-        <input
-          id="s-value"
-          type="password"
-          autocomplete="new-password"
-          placeholder={form.id ? 'Stored. Type to replace it.' : form.type === 'Basic' ? 'user:password' : ''}
-          bind:value={form.value}
-          aria-invalid={invalid('Value')}
-        />
+        <label for="s-value">{form.type === 'SshKey' ? 'Private key' : 'Value'}</label>
+        {#if form.type === 'SshKey'}
+          <textarea
+            id="s-value"
+            rows="6"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder={form.id ? 'Stored. Type to replace it.' : '-----BEGIN OPENSSH PRIVATE KEY-----'}
+            bind:value={form.value}
+            aria-invalid={invalid('Value')}></textarea>
+        {:else}
+          <input
+            id="s-value"
+            type="password"
+            autocomplete="new-password"
+            placeholder={form.id ? 'Stored. Type to replace it.' : form.type === 'Basic' ? 'user:password' : ''}
+            bind:value={form.value}
+            aria-invalid={invalid('Value')}
+          />
+        {/if}
       </div>
+      {#if form.type === 'SshKey'}
+        <div class="field">
+          <label for="s-passphrase">Passphrase</label>
+          <input
+            id="s-passphrase"
+            type="password"
+            autocomplete="new-password"
+            bind:value={form.passphrase}
+            aria-invalid={invalid('Passphrase')}
+            {@attach tooltip(() => 'Leave empty for a key without a passphrase')}
+          />
+        </div>
+      {/if}
       <div class="field">
         <label for="s-host">Allowed host</label>
         <input
           id="s-host"
           autocomplete="off"
           spellcheck="false"
-          placeholder={form.type === 'ConnectionPassword' ? 'db.example.com' : 'api.example.com'}
+          placeholder={ssh ? 'server.example.com:22' : form.type === 'ConnectionPassword' ? 'db.example.com' : 'api.example.com'}
           bind:value={form.host}
           aria-invalid={invalid('Host')}
           {@attach tooltip(() =>
             form?.type === 'ConnectionPassword'
               ? 'Reef sends this secret to no other host. Separate hosts with a comma'
-              : 'Reef sends this secret to no other host. Uses https unless you type http://',
+              : ssh
+                ? 'Reef sends this secret to no other host. Default port: 22'
+                : 'Reef sends this secret to no other host. Uses https unless you type http://',
           )}
         />
       </div>
@@ -273,6 +325,9 @@
         <button type="button" class="btn danger" onclick={() => remove({ id: form!.id!, name: form!.name })}>Delete</button>
       {/if}
       <span class="grow"></span>
+      {#if form?.id && ssh}
+        <button type="button" class="btn" aria-busy={testing} onclick={() => test(form!)}>Test connection</button>
+      {/if}
       <button type="submit" form="secret-form" class="btn primary" aria-busy={saving}>Save</button>
     {/snippet}
   </Sheet>

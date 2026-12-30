@@ -30,4 +30,6 @@ public record NodeContext
 
     public (string Sql, Dictionary<string, string> Parameters) Sql(string key) =>
         WorkflowExpressions.Bind(ConfigPath.ToText(ConfigPath.Get(Config, key)), Scope, key);
+
+    public string Shell(string key) => WorkflowExpressions.Shell(ConfigPath.ToText(ConfigPath.Get(Config, key)), Scope, key);
 }
