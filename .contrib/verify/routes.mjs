@@ -1,7 +1,7 @@
 import { server } from './browser.mjs';
 
 const { ids } = server;
-export const ADMIN_TABS = ['system', 'logs', 'audit', 'users', 'api-keys', 'oidc', 'mcp', 'context', 'notifications', 'email-templates', 'interpreters', 'danger'];
+export const ADMIN_TABS = ['system', 'logs', 'audit', 'users', 'api-keys', 'oidc', 'mcp', 'context', 'notifications', 'email-templates', 'danger'];
 export const ROUTES = {
   '/workflows': '/workflows',
   '/workflows/new': '/workflows/new',

@@ -91,10 +91,10 @@
             class="check rule"
             {@attach tooltip(
               () =>
-                'Requires Build workflows. Clients that can run and change workflows can run any command on the server as the Reef service account',
+                'Requires Build workflows. Clients can add and change Code steps',
             )}
           >
-            Build scripts<input type="checkbox" role="switch" bind:checked={form.allowScripts} />
+            Build with Code<input type="checkbox" role="switch" bind:checked={form.allowCode} />
           </label>
           <label
             class="check rule"

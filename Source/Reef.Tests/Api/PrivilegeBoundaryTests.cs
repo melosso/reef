@@ -119,7 +119,7 @@ public class PrivilegeBoundaryTests(ReefApiFactory factory)
 
     public static TheoryData<string, string> PrivilegedSteps => new()
     {
-        { "command", """{"Runs":"Script","Interpreter":"sh","Script":"id"}""" },
+        { "code", """{"Code":"return items"}""" },
         { "fetch", """{"From":"Local","Path":"/etc"}""" },
         { "fetch", """{"From":"NetworkShare","Settings":{"uncPath":"/etc"},"Pattern":"*"}""" },
         { "fetch", """{"From":"Sftp","Settings":{"host":"files"},"Archive":true,"ArchiveFolder":"/srv"}""" },
@@ -140,18 +140,34 @@ public class PrivilegeBoundaryTests(ReefApiFactory factory)
     }
 
     [Fact]
-    public async Task UsersCanRenameAWorkflowButNotChangeItsScript()
+    public async Task UsersCanRenameAWorkflowButNotChangeItsCode()
     {
         var (user, _) = await CreateUserAsync();
         var admin = await factory.CreateAdminClientAsync();
-        var created = await admin.PostAsJsonAsync("/api/workflows", Workflow("command", new JsonObject { ["Runs"] = "Script", ["Interpreter"] = "sh", ["Script"] = "id" }), _ct);
+        var created = await admin.PostAsJsonAsync("/api/workflows", Workflow("code", new JsonObject { ["Code"] = "return items" }), _ct);
         var workflow = (await created.Content.ReadFromJsonAsync<JsonObject>(_ct))!;
         var id = workflow["id"]!.GetValue<string>();
 
         workflow["name"] = workflow["name"]!.GetValue<string>() + " renamed";
         (await user.PutAsJsonAsync($"/api/workflows/{id}", workflow, _ct)).StatusCode.Should().Be(HttpStatusCode.OK);
-        workflow["nodes"]![1]!["config"]!["Script"] = "cat /etc/passwd";
+        workflow["nodes"]![1]!["config"]!["Code"] = "return []";
         (await user.PutAsJsonAsync($"/api/workflows/{id}", workflow, _ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task UsersCannotSplitApprovedCodeIntoMoreSteps()
+    {
+        var (user, _) = await CreateUserAsync();
+        var admin = await factory.CreateAdminClientAsync();
+        var created = await admin.PostAsJsonAsync("/api/workflows", Workflow("code", new JsonObject { ["Code"] = "return items\ntwo|.map(x => x)" }), _ct);
+        var workflow = (await created.Content.ReadFromJsonAsync<JsonObject>(_ct))!;
+        var second = workflow["nodes"]![1]!.DeepClone();
+        workflow["nodes"]![1]!["config"]!["Code"] = "return items";
+        second["id"] = "two";
+        second["config"]!["Code"] = ".map(x => x)";
+        workflow["nodes"]!.AsArray().Add(second);
+
+        (await user.PutAsJsonAsync($"/api/workflows/{workflow["id"]}", workflow, _ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Fact]
@@ -234,7 +250,7 @@ public class PrivilegeBoundaryTests(ReefApiFactory factory)
     [InlineData("POST", "/api/admin/users")]
     [InlineData("PUT", "/api/admin/users/{self}")]
     [InlineData("POST", "/api/admin/danger/reset-database")]
-    [InlineData("GET", "/api/admin/interpreters")]
+    [InlineData("GET", "/api/admin/mcp")]
     public async Task UsersAreRefusedBeforeTheRequestIsRead(string method, string path)
     {
         var (user, id) = await CreateUserAsync();

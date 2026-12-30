@@ -327,11 +327,9 @@ public partial class Program
         services.AddScoped<Core.Workflows.StoredCredentials>();
         services.AddScoped<Core.Workflows.WorkflowChecker>();
         services.AddScoped<AttentionService>();
-        services.AddSingleton<Core.Scripting.IScriptRunner, Core.Scripting.ProcessScriptRunner>();
         services.AddScoped<WebhookService>();
         services.AddScoped<AuditService>();
         services.AddScoped<AdminService>();
-        services.AddScoped<InterpreterService>();
         services.AddScoped<DeltaSyncIdentityService>();
         services.AddScoped<DeltaSyncService>();
         services.AddScoped<EmailExportService>();

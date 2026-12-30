@@ -3,6 +3,7 @@ import { textOf } from '../editor/config';
 import type { ItemsSample } from '../models/ItemsSample';
 import type { NodeRun } from '../models/NodeRun';
 import type { Workflow } from '../models/Workflow';
+import type { WorkflowEdge } from '../models/WorkflowEdge';
 import type { WorkflowNodeDefinition } from '../models/WorkflowNodeDefinition';
 
 export const PALETTE_ID = 'workflow-steps';
@@ -119,6 +120,11 @@ export const stepKind = (status: string): StatusKind =>
 
 export function lastPass(runs: NodeRun[], nodeId: string): NodeRun | undefined {
   return runs.filter((r) => r.nodeId === nodeId).at(-1);
+}
+
+export function carriedRows(runs: NodeRun[], edge: WorkflowEdge, fromTrigger: boolean): boolean {
+  const source = lastPass(runs, edge.from);
+  return !!source && (fromTrigger || !!samples(source)[edge.fromPort]?.total);
 }
 
 const LAP_STAGGER_MS = 80;

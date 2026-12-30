@@ -15,6 +15,17 @@ public partial class McpBuildTests(ReefApiFactory factory)
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
     private readonly string _keyName = $"MCP {Guid.NewGuid():N}";
 
+    [Theory]
+    [InlineData("""{"AllowScripts":true}""", true)]
+    [InlineData("""{"AllowScripts":false}""", false)]
+    [InlineData("""{"AllowCode":true}""", true)]
+    public void McpSettings_SavedByOlderRelease_KeepsTheValue(string saved, bool expected)
+    {
+        var settings = System.Text.Json.JsonSerializer.Deserialize<McpSettings>(saved)!;
+        settings.AllowCode.Should().Be(expected);
+        System.Text.Json.JsonSerializer.Serialize(settings).Should().NotContain("AllowScripts");
+    }
+
     [Fact]
     public async Task ClientBuildsTestsRunsAndVerifiesADraft()
     {
@@ -60,7 +71,7 @@ public partial class McpBuildTests(ReefApiFactory factory)
     }
 
     [Fact]
-    public async Task ClientCannotReachAnUnsharedWorkflowOrBuildScripts()
+    public async Task ClientCannotReachAnUnsharedWorkflowOrBuildCodeSteps()
     {
         using var admin = await factory.CreateAdminClientAsync();
         var hidden = await TestWorkflows.CreateChainAsync(admin);
@@ -71,32 +82,32 @@ public partial class McpBuildTests(ReefApiFactory factory)
                 (await ErrorAsync(mcp, tool, ("workflowId", hidden))).Should().Contain("not shared");
             (await ErrorAsync(mcp, "get_execution", ("executionId", execution))).Should().Contain("not shared");
             (await ErrorAsync(mcp, "test_step", ("workflowId", hidden), ("stepId", "start"))).Should().Contain("not shared");
-            var script = new JsonObject
+            var code = new JsonObject
             {
-                ["name"] = $"Script {Guid.NewGuid():N}",
+                ["name"] = $"Code {Guid.NewGuid():N}",
                 ["edges"] = new JsonArray(),
-                ["nodes"] = new JsonArray(Node("start", "manual"), Node("run", "command", new() { ["Runs"] = "Script", ["Interpreter"] = "bash", ["Script"] = "id" }))
+                ["nodes"] = new JsonArray(Node("start", "manual"), Node("run", "code", new() { ["Code"] = "return items" }))
             };
-            (await ErrorAsync(mcp, "create_workflow_draft", ("draft", script))).Should().Contain("administrator");
+            (await ErrorAsync(mcp, "create_workflow_draft", ("draft", code))).Should().Contain("administrator");
         });
     }
 
     [Fact]
-    public async Task ClientBuildsScriptsOnlyWhileAnAdministratorAllowsThem()
+    public async Task ClientBuildsCodeStepsOnlyWhileAnAdministratorAllowsThem()
     {
         using var admin = await factory.CreateAdminClientAsync();
         await WithClientAsync(admin, async mcp =>
         {
             var settings = (await admin.GetFromJsonAsync<McpSettings>("/api/admin/mcp", _ct))!;
-            (await admin.PutAsJsonAsync("/api/admin/mcp", settings with { AllowScripts = true }, _ct)).EnsureSuccessStatusCode();
+            (await admin.PutAsJsonAsync("/api/admin/mcp", settings with { AllowCode = true }, _ct)).EnsureSuccessStatusCode();
             var draft = new JsonObject
             {
-                ["name"] = $"Script {Guid.NewGuid():N}",
+                ["name"] = $"Code {Guid.NewGuid():N}",
                 ["edges"] = new JsonArray(Edge("start", "run")),
-                ["nodes"] = new JsonArray(Node("start", "manual"), Node("run", "command", new() { ["Runs"] = "Script", ["Interpreter"] = "bash", ["InlineScript"] = true, ["Script"] = "id" }))
+                ["nodes"] = new JsonArray(Node("start", "manual"), Node("run", "code", new() { ["Code"] = "return { id: 1 }" }))
             };
             var id = (await CallAsync(mcp, "create_workflow_draft", ("draft", draft)))["id"]!.GetValue<string>();
-            (await ErrorAsync(mcp, "test_step", ("workflowId", id), ("stepId", "run"))).Should().Contain("only in a full run");
+            (await CallAsync(mcp, "test_step", ("workflowId", id), ("stepId", "run"))).ToJsonString().Should().Contain("\"id\":1");
             var file = new JsonObject
             {
                 ["name"] = $"File {Guid.NewGuid():N}",
@@ -106,9 +117,9 @@ public partial class McpBuildTests(ReefApiFactory factory)
             (await ErrorAsync(mcp, "create_workflow_draft", ("draft", file))).Should().Contain("Local file paths");
 
             settings = (await admin.GetFromJsonAsync<McpSettings>("/api/admin/mcp", _ct))!;
-            (await admin.PutAsJsonAsync("/api/admin/mcp", settings with { AllowScripts = false }, _ct)).EnsureSuccessStatusCode();
+            (await admin.PutAsJsonAsync("/api/admin/mcp", settings with { AllowCode = false }, _ct)).EnsureSuccessStatusCode();
             var stored = (await CallAsync(mcp, "get_workflow", ("workflowId", id))).AsObject();
-            stored["nodes"]![1]!["config"]!["Script"] = "whoami";
+            stored["nodes"]![1]!["config"]!["Code"] = "return []";
             (await ErrorAsync(mcp, "update_workflow", ("workflowId", id), ("draft", stored))).Should().Contain("administrator");
             (await admin.DeleteAsync($"/api/workflows/{id}", _ct)).EnsureSuccessStatusCode();
         });

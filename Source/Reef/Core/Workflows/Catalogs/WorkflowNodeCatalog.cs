@@ -57,7 +57,6 @@ public static class WorkflowNodeCatalog
     private static readonly string[] Join = ["join"];
     private static readonly string[] WithValue = ["equals", "notEquals", "contains", "greaterThan", "lessThan"];
     private static readonly string[] Sql = ["Query", "StoredProcedure"];
-    private static readonly string[] Script = ["Script"];
     private static readonly string[] Local = ["Local"];
     private static readonly string[] Sftp = ["Sftp"];
     private static readonly string[] Http = ["Http"];
@@ -165,6 +164,15 @@ public static class WorkflowNodeCatalog
                 new() { Key = "KeepOtherColumns", Label = "Keep the other columns", Kind = NodeFieldKinds.Bool, Default = true },
                 RunSettings.OnError()
             ]) with { RawFields = ["Fields"] },
+            Node("code", "Code", "code", WorkflowNodeGroups.Transform, "Runs JavaScript on the rows in a sandbox. No access to files or the network",
+            [
+                new() { Key = "Code", Label = "JavaScript", Kind = NodeFieldKinds.Code, Required = true, Placeholder = "return items.filter(item => item.json.price > 10)",
+                    Tooltip = "items: the input rows. item.json: the columns of one row. Return a list of rows" },
+                new() { Key = "TimeoutSeconds", Advanced = true, Label = "Timeout in seconds", Kind = NodeFieldKinds.Number, Default = 30 },
+                SkipWhenEmpty(),
+                RunPerRow(),
+                RunSettings.OnError()
+            ]) with { RawFields = ["Code"] },
             Node("sort", "Sort", "arrow-down-up", WorkflowNodeGroups.Transform, "Sorts the rows by one or more columns",
             [
                 new() { Key = "Columns", Label = "Sort by", Kind = NodeFieldKinds.Table, Required = true, Columns =
@@ -366,28 +374,19 @@ public static class WorkflowNodeCatalog
                 OnRowError("Messages sent before the error cannot be recalled")
             ]),
 
-            Node("command", "Run command", "terminal", WorkflowNodeGroups.Hooks, "Runs a SQL statement, stored procedure or script. Output rows are the same as the input rows",
+            Node("command", "Run command", "terminal", WorkflowNodeGroups.Hooks, "Runs a SQL statement or stored procedure. Output rows are the same as the input rows",
             [
                 new() { Key = "Runs", Label = "Runs", Kind = NodeFieldKinds.Select, Required = true, Default = "Query",
-                    Options = [new("Query", "SQL statement"), new("StoredProcedure", "Stored procedure"), new("Script", "Script")] },
-                new() { Key = "ConnectionId", Label = "Connection", Kind = NodeFieldKinds.Select, OptionsSource = "connections", Required = true, ShowWhen = new("Runs", Sql) },
-                new() { Key = "Command", Label = "Command", Kind = NodeFieldKinds.Code, Required = true, ShowWhen = new("Runs", Sql),
+                    Options = [new("Query", "SQL statement"), new("StoredProcedure", "Stored procedure")] },
+                new() { Key = "ConnectionId", Label = "Connection", Kind = NodeFieldKinds.Select, OptionsSource = "connections", Required = true },
+                new() { Key = "Command", Label = "Command", Kind = NodeFieldKinds.Code, Required = true,
                     Placeholder = "UPDATE Items SET Status = 'Done' WHERE Id = {executionid}",
                     Tooltip = "{executionid} and {rowcount} are replaced when the step runs. Values in {{ }} are sent as parameters" },
-                new() { Key = "Interpreter", Label = "Interpreter", Kind = NodeFieldKinds.Select, Required = true, ShowWhen = new("Runs", Script),
-                    Options = [new("pwsh", "PowerShell"), new("python", "Python"), new("node", "Node.js"), new("bash", "Bash"), new("sh", "sh"), new("cmd", "cmd")] },
-                new() { Key = "InlineScript", Label = "Inline script", Kind = NodeFieldKinds.Bool, Default = true, ShowWhen = new("Runs", Script),
-                    Tooltip = "Off runs the script file at the given path" },
-                new() { Key = "Script", Label = "Script", Kind = NodeFieldKinds.Code, Required = true, ShowWhen = new("Runs", Script) },
-                new() { Key = "ReturnRows", Label = "Use the output as rows", Kind = NodeFieldKinds.Bool, ShowWhen = new("Runs", Script),
-                    Tooltip = "Print a JSON list. Each item becomes a row for the next step" },
-                new() { Key = "EnvironmentVariables", Advanced = true, Label = "Environment variables", Kind = NodeFieldKinds.List, ShowWhen = new("Runs", Script),
-                    Tooltip = "Names of the variables passed to the script" },
                 new() { Key = "TimeoutSeconds", Advanced = true, Label = "Timeout in seconds", Kind = NodeFieldKinds.Number, Default = 30 },
                 SkipWhenEmpty(),
                 RunPerRow(),
                 RunSettings.OnError()
-            ]) with { SqlFields = ["Command"], RawFields = ["Script"] }
+            ]) with { SqlFields = ["Command"] }
         }.ConvertAll(RunSettings.AddTo)
     };
 
@@ -567,7 +566,7 @@ public static class WorkflowNodeCatalog
         new() { Type = type, Label = label, Icon = icon, Tooltip = tooltip, Group = WorkflowNodeGroups.Triggers, Inputs = WorkflowPorts.None, Fields = fields, RunsWhenEmpty = true };
 
     private static WorkflowNodeDefinition Node(string type, string label, string icon, string group, string tooltip, List<NodeField> fields) =>
-        new() { Type = type, Label = label, Icon = icon, Group = group, Tooltip = tooltip, Fields = fields, RunsWhenEmpty = group == WorkflowNodeGroups.Sources || type == "command" };
+        new() { Type = type, Label = label, Icon = icon, Group = group, Tooltip = tooltip, Fields = fields, RunsWhenEmpty = group == WorkflowNodeGroups.Sources || type is "command" or "code" };
 
     private static string[] SwitchOutputs(JsonObject config) =>
         [.. (config["Cases"] as JsonArray ?? []).OfType<JsonObject>().Select(c => ConfigPath.ToText(c["Value"])).Where(v => v.Length > 0).Distinct(), Fallback];

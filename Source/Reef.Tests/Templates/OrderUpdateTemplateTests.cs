@@ -10,7 +10,7 @@ public class OrderUpdateTemplateTests
     public async Task RendersPickupDetailsAndItems()
     {
         var template = await File.ReadAllTextAsync(
-            Path.Combine(ScriptTemplateExamplesTests.FindTemplatesDir(), "WooCommerce_-_Email_Order_Update.ScribanTemplate.html"),
+            Path.Combine(TemplateFiles.FindTemplatesDir(), "WooCommerce_-_Email_Order_Update.ScribanTemplate.html"),
             TestContext.Current.CancellationToken);
         var row = new Dictionary<string, object>
         {

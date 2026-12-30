@@ -105,7 +105,7 @@
         {id}
         label={field.label}
         value={textOf(value)}
-        language={/query|sql/i.test(field.key) ? 'sql' : 'plain'}
+        language={/query|sql/i.test(field.key) ? 'sql' : field.key === 'Code' ? 'javascript' : 'plain'}
         placeholder={field.placeholder}
         invalid={!!error}
         onchange={(v) => commit(v || undefined)}

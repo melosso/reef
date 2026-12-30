@@ -17,7 +17,7 @@ public class GitHubDigestWorkflowTests(ReefApiFactory factory)
     {
         var ct = TestContext.Current.CancellationToken;
         var client = await factory.CreateAdminClientAsync();
-        var templates = ScriptTemplateExamplesTests.FindTemplatesDir();
+        var templates = TemplateFiles.FindTemplatesDir();
         var day = (int days) => DateTime.UtcNow.AddDays(-days).ToString("yyyy-MM-ddTHH:mm:ssZ");
         using var github = new MockHttpServer();
         var requests = new List<string>();

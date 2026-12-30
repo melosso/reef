@@ -94,7 +94,7 @@ for (const [from, to] of Object.entries(REDIRECTS))
     await page.context().close();
   });
 
-const EMPTY = /\bNo (workflows|connections|secrets|destinations|templates|jobs|executions|runs|users|API keys|interpreters|clients|log entries|audit entries)\b/;
+const EMPTY = /\bNo (workflows|connections|secrets|destinations|templates|jobs|executions|runs|users|API keys|clients|log entries|audit entries)\b/;
 // The danger zone loads nothing until a button is used
 const LISTS = Object.entries(ROUTES).filter(([r]) => !r.includes('new') && !r.includes('nope') && !r.includes('danger'));
 for (const [route, path] of LISTS) {

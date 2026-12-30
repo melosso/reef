@@ -375,7 +375,7 @@
           />
         {/if}
       {/each}
-      {#if def.inputs.length && fields.length}
+      {#if def.inputs.length && fields.length && def.type !== 'code'}
         <p
           class="muted"
           {@attach tooltip(() => 'Text fields and SQL accept values and calculations, like {{ json.price * json.quantity }}')}

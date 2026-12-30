@@ -18,9 +18,9 @@ Reef moves data between systems. A workflow is a set of connected steps that run
 | **Destination** | A place Reef can deliver to, such as a folder, an SFTP server or a mail server |
 | **Run** | One execution of the workflow, with the rows and the result of each step |
 
-## Rows move from step to step
+## Rows in a step
 
-Each step receives the rows of the previous step and passes rows on. After a run, **Input** and **Output** on a step list those rows.
+The input rows of a step are the output rows of the step before it. After a run, **Input** and **Output** on a step show these rows.
 
 ## Where the steps are
 
@@ -28,10 +28,10 @@ Each step receives the rows of the previous step and passes rows on. After a run
 |---|---|
 | **Triggers** | Start the workflow |
 | **Sources** | Read from a database, an API or files |
-| **Transform** | Change rows, or select new and changed rows |
-| **Flow** | Choose a path, repeat, wait or ask for approval |
+| **Transform** | Change rows with settings or JavaScript, or select new and changed rows |
+| **Flow** | Select a branch, repeat, wait or ask for approval |
 | **Deliver** | Save a file, send an email or a message, or write to a database |
-| **Hooks** | Run a command |
+| **Hooks** | Run a SQL command or a stored procedure |
 
 ## When something goes wrong
 

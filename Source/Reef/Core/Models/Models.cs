@@ -102,12 +102,12 @@ public class AuditLog
 public class ProcessingConfig
 {
     /// <summary>
-    /// Type of processing: Query, StoredProcedure, or Script
+    /// Type of processing: Query or StoredProcedure
     /// </summary>
-    public required string Type { get; set; } // Query, StoredProcedure, Script
+    public required string Type { get; set; } // Query, StoredProcedure
 
     /// <summary>
-    /// SQL command to execute (can contain {placeholder} variables); for Query: SELECT, UPDATE, DELETE, INSERT, etc.; for StoredProcedure: Procedure name (without EXEC/CALL); not used when Type is Script.
+    /// SQL command to execute (can contain {placeholder} variables); for Query: SELECT, UPDATE, DELETE, INSERT, etc.; for StoredProcedure: Procedure name (without EXEC/CALL)
     /// </summary>
     public string? Command { get; set; }
 
@@ -125,26 +125,6 @@ public class ProcessingConfig
     /// Whether to continue execution if this processing step fails
     /// </summary>
     public bool ContinueOnError { get; set; } = false;
-
-    /// <summary>
-    /// Script interpreter to use when Type is Script: pwsh, python, node, bash, sh, cmd
-    /// </summary>
-    public string? Interpreter { get; set; }
-
-    /// <summary>
-    /// When Type is Script: either the inline script source or a path to a script; file, depending on <see cref="ScriptIsInline"/>.
-    /// </summary>
-    public string? ScriptPathOrInline { get; set; }
-
-    /// <summary>
-    /// When Type is Script: whether ScriptPathOrInline holds inline source (true); or a file path (false).
-    /// </summary>
-    public bool ScriptIsInline { get; set; }
-
-    /// <summary>
-    /// When Type is Script: names of environment variables to pass through to; the script process. Everything else is withheld to avoid leaking secrets.
-    /// </summary>
-    public List<string>? EnvAllowlist { get; set; }
 }
 
 /// <summary>

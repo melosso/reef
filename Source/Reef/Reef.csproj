@@ -19,6 +19,7 @@
   <ItemGroup>
     <PackageReference Include="Baseport.Client" />
     <PackageReference Include="Confluent.Kafka" />
+    <PackageReference Include="Jint" />
     <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="MinVer" PrivateAssets="All" IncludeAssets="runtime;build;native;contentfiles;analyzers" />
     <PackageReference Include="AWSSDK.Extensions.NETCore.Setup" />

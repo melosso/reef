@@ -21,7 +21,8 @@ const open = async (theme = 'light') => {
 const kind = (name) => name.replace(/\d+/g, '#').replace(/^(Select|Edit|Delete|Run|History of|View|Copy) .+/, '$1 …');
 const list = (page) => page.evaluate((selector) => [...document.querySelectorAll(selector)].map((el, index) => ({ index, tag: el.tagName, type: el.type, row: !!el.closest('tbody,li'), canvas: !!el.closest('.svelte-flow__node,.svelte-flow__edge,.svelte-flow__edge-label,.svelte-flow__edgelabel-renderer'), fixed: el.readOnly === true, shown: el.checkVisibility({ visibilityProperty: true }) && el.getClientRects().length > 0 && !el.closest('[inert],altcha-widget'), off: el.disabled, nav: !!el.closest('nav,.sidebar,aside:not(.sheet)'), name: (el.getAttribute('aria-label') || [...(el.labels ?? [])].map((l) => l.textContent).join(' ') || el.textContent || el.placeholder || '').trim().replace(/\s+/g, ' ').slice(0, 60) })), CONTROLS);
 
-let shellDone = false;
+// The first page that shows a shell control checks it
+const shellSeen = new Set();
 const jobs = [];
 for (const [route, path] of Object.entries(ROUTES)) {
   jobs.push(async () => {
@@ -39,11 +40,11 @@ for (const [route, path] of Object.entries(ROUTES)) {
     const chosen = all.filter((c) => {
       const key = `${c.tag} ${kind(c.name)}`;
       const shell = SHELL.includes(c.name);
-      if (!c.shown || c.off || c.fixed || seen.has(key) || (shell && shellDone) || (path.startsWith('/admin') && c.tag === 'A' && path !== '/admin')) return false;
+      if (!c.shown || c.off || c.fixed || seen.has(key) || (shell && shellSeen.has(c.name)) || (path.startsWith('/admin') && c.tag === 'A' && path !== '/admin')) return false;
       seen.add(key);
+      if (shell) shellSeen.add(c.name);
       return true;
     });
-    shellDone = true;
     used[route] = chosen.map((c) => `${c.tag.toLowerCase()} ${kind(c.name)}`);
     for (const c of chosen) {
       const before = issues.length;

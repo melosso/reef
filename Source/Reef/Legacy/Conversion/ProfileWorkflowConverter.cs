@@ -141,9 +141,7 @@ public static class ProfileWorkflowConverter
             return null;
         var config = JsonSerializer.Deserialize<ProcessingConfig>(json, CaseInsensitive) ?? new ProcessingConfig { Type = type };
         return Config(
-            ("Runs", type), ("ConnectionId", type == "Script" ? null : connectionId), ("Command", config.Command),
-            ("Interpreter", config.Interpreter), ("InlineScript", config.ScriptIsInline), ("Script", config.ScriptPathOrInline),
-            ("EnvironmentVariables", config.EnvAllowlist is { Count: > 0 } names ? new JsonArray([.. names.Select(n => JsonValue.Create(n))]) : null),
+            ("Runs", type), ("ConnectionId", connectionId), ("Command", config.Command),
             ("TimeoutSeconds", config.Timeout), ("OnError", config.ContinueOnError ? StepErrors.Continue : null), ("SkipWhenEmpty", skipWhenEmpty));
     }
 

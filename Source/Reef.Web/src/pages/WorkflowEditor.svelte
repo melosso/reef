@@ -58,6 +58,7 @@
   import { clipOf, pasteClip, readClip } from '../workflow/clipboard';
   import {
     arrivals,
+    carriedRows,
     History,
     LAPS_MS,
     lastPass,
@@ -260,6 +261,7 @@
   onDestroy(() => (closed = true));
   let settled: ReturnType<typeof setTimeout>;
   let arrived = $state.raw<Record<string, number>>({});
+  const trace = $state<{ node: string | null }>({ node: null });
 
   function show(next: WorkflowExecution) {
     if (watching && next.id !== previous) {
@@ -460,13 +462,21 @@
       target: e.to,
       targetHandle: e.toPort,
       selected: edgeId(e) === selectedEdge,
-      data: { insert: openInsert, remove: removeEdge, readonly, rows: stale ? '' : edgeRows(e) },
+      data: {
+        insert: openInsert,
+        remove: removeEdge,
+        readonly,
+        rows: stale ? '' : edgeRows(e),
+        trace,
+        arrived: run && e.to in arrived && carriedRows(run.nodes, e, fromTrigger(e)) ? arrived[e.to] : undefined,
+      },
     }));
   });
 
+  const fromTrigger = (e: WorkflowEdge) => definition(doc?.nodes.find((n) => n.id === e.from)?.type ?? '')?.group === 'Triggers';
+
   function edgeRows(e: WorkflowEdge): string {
-    const source = doc?.nodes.find((n) => n.id === e.from);
-    if (!run || definition(source?.type ?? '')?.group === 'Triggers') return '';
+    if (!run || fromTrigger(e)) return '';
     const total = samples(lastPass(run.nodes, e.from))[e.fromPort]?.total;
     return total === undefined ? '' : `${formatNumber(total)} ${total === 1 ? 'row' : 'rows'}`;
   }
@@ -746,6 +756,14 @@
     if (doc.edges.some((e) => edgeId(e) === edgeId(edge))) return;
     doc.edges.push(edge);
     changed();
+    pulse(edge.to, edge.toPort);
+  }
+
+  function pulse(node: string, port: string) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    document
+      .querySelector(`.svelte-flow__handle.target[data-nodeid="${CSS.escape(node)}"][data-handleid="${CSS.escape(port)}"]`)
+      ?.animate([{ boxShadow: '0 0 0 3px var(--accent)' }, { boxShadow: '0 0 0 14px transparent' }], { duration: 360, easing: 'ease-out' });
   }
 
   function onfieldchange(nodeId: string, key: string) {
@@ -1280,6 +1298,8 @@
               revision++;
             } else if (!(event.shiftKey || event.ctrlKey || event.metaKey)) select(node.id);
           }}
+          onnodepointerenter={({ node }) => (trace.node = node.id)}
+          onnodepointerleave={() => (trace.node = null)}
           onedgeclick={({ edge }) => {
             selectedEdge = edge.id;
             selected = null;

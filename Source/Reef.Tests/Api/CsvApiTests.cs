@@ -133,10 +133,7 @@ public class CsvApiTests(ReefApiFactory factory)
 
     private static JsonObject Parse(JsonObject options) => Node("parse", "parse", new JsonObject { ["Format"] = "CSV", ["Options"] = options });
 
-    private static JsonObject Rows(string list) => Node("rows", "command", new JsonObject
-    {
-        ["Runs"] = "Script", ["Interpreter"] = "node", ["Script"] = $"console.log(JSON.stringify({list}))", ["ReturnRows"] = true
-    });
+    private static JsonObject Rows(string list) => Node("rows", "code", new JsonObject { ["Code"] = $"return {list}" });
 
     private static JsonObject Fetch(string path) => Node("fetch", "fetch", new JsonObject { ["From"] = "Local", ["Path"] = path });
 

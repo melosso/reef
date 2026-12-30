@@ -1,6 +1,6 @@
 ---
 title: Rows and expressions
-description: Select fields, rename columns and use values from incoming rows.
+description: Select fields, rename columns, use values from incoming rows and change rows with JavaScript.
 ---
 
 # Rows and expressions
@@ -38,13 +38,24 @@ Add **Set fields** and enter a column name and a value. The other columns stay u
 
 **Sort** puts empty values first, then numbers, then text.
 
-## Create rows with a script
+## Change rows with JavaScript
 
-Add **Run command**, choose **Script** and turn on **Use the output as rows**. Each item in the printed JSON list becomes a row.
+Add **Code** and enter a function body. `items` is the list of input rows and `item.json` contains the columns of a row. Return a list of rows.
 
 ```js
-console.log(JSON.stringify([{ region: 'EU' }, { region: 'US' }]));
+return items
+  .filter((item) => item.json.price > 10)
+  .map((item) => ({ json: { ...item.json, region: 'EU' } }));
 ```
+
+- Without input rows, the step runs once. `return [{ region: 'EU' }, { region: 'US' }]` creates two rows.
+- With **Run once per row**, `$json` contains the columns of the current row.
+- The code has no access to files, the network or packages. Use **Fetch** for API calls.
+- The memory limit is 512 MB. The default time limit is 30 seconds.
+- With 2 GB of memory, Reef runs one **Code** step at a time. With more memory, it runs up to 4. Other **Code** steps wait.
+- Whole numbers above 9007199254740991 and decimals with more than about 15 digits are text in the code. Every digit is kept.
+- **Test step** uses at most 20 input rows of the last run. Totals in a test can be lower than in a run.
+- Only administrators can add or change code. An administrator can also [allow it for MCP clients](/integrations/mcp#choose-permissions).
 
 ## Use a value in SQL
 

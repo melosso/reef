@@ -22,6 +22,6 @@ Reports are answered on a best-effort basis.
 ## Out of scope
 
 - Attacks that require access to the server, the database or the encryption key
-- Queries, commands and scripts that an authorized user adds to a workflow
+- Queries, commands and code that an authorized user adds to a workflow
 - Instances exposed to the internet against the installation guide
 - Malware or extensions in the browser of a user

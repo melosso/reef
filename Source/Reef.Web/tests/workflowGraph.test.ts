@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { NodeRun } from '../src/models/NodeRun';
 import type { Workflow } from '../src/models/Workflow';
 import type { WorkflowNodeDefinition } from '../src/models/WorkflowNodeDefinition';
-import { arrivals, History, nextId, openEnd, outputsOf, stepKind, stepTitle, tidy } from '../src/workflow/graph';
+import { arrivals, carriedRows, History, nextId, openEnd, outputsOf, stepKind, stepTitle, tidy } from '../src/workflow/graph';
 
 const workflow = (ids: string[]): Workflow => ({
   name: 'w',
@@ -99,5 +99,18 @@ describe('workflow graph helpers', () => {
       step('d', 'Running'),
     ];
     expect(arrivals(before, after)).toEqual({ b: 0, c: 80 });
+  });
+
+  it('marks an edge as carrying rows only for a branch that received rows', () => {
+    const sample = JSON.stringify({ true: { total: 2, items: [] }, false: { total: 0, items: [] } });
+    const runs = [
+      { nodeId: 'start', status: 'Success' },
+      { nodeId: 'big', status: 'Success', outputSampleJson: sample },
+    ] as NodeRun[];
+    const edge = (from: string, fromPort: string) => ({ from, fromPort, to: 'next', toPort: 'main' });
+    expect(carriedRows(runs, edge('big', 'true'), false)).toBe(true);
+    expect(carriedRows(runs, edge('big', 'false'), false)).toBe(false);
+    expect(carriedRows(runs, edge('start', 'main'), true)).toBe(true);
+    expect(carriedRows(runs, edge('other', 'main'), true)).toBe(false);
   });
 });
