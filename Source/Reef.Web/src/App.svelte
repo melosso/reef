@@ -95,7 +95,9 @@
 
   $effect(() => {
     if (!session.token) return;
-    const timer = setTimeout(() => new Set(routes.map((r) => r.load)).forEach(loadPage), 1000);
+    // A page that fails to preload loads again when it opens
+    const preload = (load: (typeof routes)[number]['load']) => void Promise.resolve(loadPage(load)).catch(() => {});
+    const timer = setTimeout(() => new Set(routes.map((r) => r.load)).forEach(preload), 1000);
     return () => clearTimeout(timer);
   });
 

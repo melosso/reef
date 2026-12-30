@@ -1,4 +1,5 @@
 using Reef.Core.Models;
+using Reef.Core.Nodes;
 using Reef.Core.Secrets;
 using Reef.Core.Sources;
 using Reef.Core.Workflows.Catalogs;
@@ -8,7 +9,7 @@ using Reef.Helpers;
 
 namespace Reef.Core.Workflows.Engine.Executors;
 
-public class FetchNodeExecutor(DestinationSourceAdapter sourceAdapter, SecretService secrets) : INodeExecutor
+public class FetchNodeExecutor(DestinationSourceAdapter sourceAdapter, SecretService secrets, ConnectionSecrets connections) : INodeExecutor
 {
     public IReadOnlyCollection<string> Types { get; } = ["fetch"];
 
@@ -18,6 +19,11 @@ public class FetchNodeExecutor(DestinationSourceAdapter sourceAdapter, SecretSer
         var secret = NodeConfig.Text(config, "From") == "Http" && NodeConfig.Text(config, "Settings.authType") == WorkflowNodeCatalog.SavedSecret
             ? await secrets.RevealAsync(NodeConfig.Id(config, "SecretId"), ct) ?? throw new NodeExecutionException("Secret not found")
             : null;
+        if (NodeConfig.Text(config, "From") == ConnectionSecrets.AzureBlob && NodeConfig.Text(config, WorkflowSecrets.AzureConnection) is { Length: > 0 } settings)
+        {
+            config = config.DeepClone().AsObject();
+            ConfigPath.Set(config, WorkflowSecrets.AzureConnection, connections.Open(ConnectionSecrets.AzureBlob, settings));
+        }
         var profile = await sourceAdapter.ResolveSourceConfigAsync(new ImportSourceOptions
         {
             Name = context.Workflow.Name,

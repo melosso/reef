@@ -2,6 +2,7 @@ using Reef.Core.Database;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Reef.Core.Models;
+using Reef.Core.Secrets;
 using Reef.Core.Security;
 using Serilog;
 using System.Data.Common;
@@ -21,19 +22,22 @@ public class ConnectionService
     private readonly HashValidator _hashValidator;
     private readonly DatabaseConnections _databases;
     private readonly MessageBrokers _brokers;
+    private readonly ConnectionSecrets _secrets;
 
     public ConnectionService(
         DatabaseConfig config,
         EncryptionService encryptionService,
         HashValidator hashValidator,
         DatabaseConnections databases,
-        MessageBrokers brokers)
+        MessageBrokers brokers,
+        ConnectionSecrets secrets)
     {
         _connectionString = config.ConnectionString;
         _encryptionService = encryptionService;
         _hashValidator = hashValidator;
         _databases = databases;
         _brokers = brokers;
+        _secrets = secrets;
     }
 
     /// <summary>
@@ -230,7 +234,7 @@ public class ConnectionService
 
     public Task<(bool Success, string? Message, long ResponseTimeMs)> TestConnectionAsync(
         string type, string connectionString, CancellationToken ct = default) =>
-        _brokers.Find(type) is { } broker ? TestBrokerAsync(broker, _brokers.Settings(connectionString), ct) : _databases.TestAsync(type, connectionString, ct);
+        _brokers.Find(type) is { } broker ? TestBrokerAsync(broker, _brokers.Settings(type, connectionString), ct) : _databases.TestAsync(type, connectionString, ct);
 
     private static async Task<(bool Success, string? Message, long ResponseTimeMs)> TestBrokerAsync(IMessageBroker broker, string settings, CancellationToken ct)
     {
@@ -253,7 +257,7 @@ public class ConnectionService
     {
         if (await GetByIdAsync(id, ct) is not { } stored || stored.Type != type)
             return;
-        if (!string.IsNullOrEmpty(tested) && _encryptionService.DecryptField(stored.ConnectionString) != _encryptionService.DecryptField(tested))
+        if (!string.IsNullOrEmpty(tested) && _encryptionService.DecryptField(stored.ConnectionString) != _secrets.Pin(_encryptionService.DecryptField(tested)!))
             return;
 
         await using var connection = new SqliteConnection(_connectionString);

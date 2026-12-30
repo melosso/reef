@@ -11,6 +11,7 @@ const defaults: McpSettings = {
   enabled: false,
   shareNewWorkflows: false,
   allowDrafts: false,
+  allowScripts: false,
   workflows: {},
   sharePreferences: false,
   preferences: [],
@@ -69,9 +70,11 @@ it('shares a workflow from the editor only while MCP is on', async () => {
 });
 
 it.each([
-  [false, '{"mcp":true}'],
-  [true, '{"mcp":"write"}'],
-])('creates a client key with write access %s', async (write, permissions) => {
+  [[], '{"mcp":"read"}'],
+  [['Run workflows'], '{"mcp":"run"}'],
+  [['Change workflows'], '{"mcp":"change"}'],
+  [['Run workflows', 'Change workflows'], '{"mcp":"write"}'],
+])('creates a client key with access %j', async (switches, permissions) => {
   let sent = '';
   vi.stubGlobal('fetch', async (_url: string, init: RequestInit = {}) => {
     if (init.method !== 'POST') return Response.json([]);
@@ -84,7 +87,28 @@ it.each([
   render(McpClients);
   await fireEvent.click(screen.getByRole('button', { name: 'New client' }));
   await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Claude' } });
-  if (write) await fireEvent.click(screen.getByLabelText('Run and change workflows'));
+  for (const label of switches) await fireEvent.click(screen.getByLabelText(label));
   await fireEvent.click(screen.getByRole('button', { name: 'Create key' }));
   await waitFor(() => expect(sent).toBe(permissions));
+});
+
+it('changes the access of an existing client', async () => {
+  let sent: unknown;
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit = {}) => {
+    if (init.method !== 'PUT') return Response.json([{ id: 'c1', name: 'Claude', canRun: true, canChange: false }]);
+    sent = JSON.parse(String(init.body));
+    return new Response(null, { status: 204 });
+  });
+  HTMLDialogElement.prototype.showModal ??= function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close ??= function () {
+    this.open = false;
+  };
+  render(McpClients);
+  await fireEvent.click(await screen.findByRole('button', { name: 'Edit Claude' }));
+  await fireEvent.click(screen.getByLabelText('Run workflows'));
+  await fireEvent.click(screen.getByLabelText('Change workflows'));
+  await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(sent).toEqual({ canRun: false, canChange: true }));
 });

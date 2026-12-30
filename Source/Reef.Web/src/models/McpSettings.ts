@@ -3,6 +3,7 @@ export interface McpSettings {
   enabled: boolean;
   shareNewWorkflows: boolean;
   allowDrafts: boolean;
+  allowScripts: boolean;
   workflows: Record<string, boolean>;
   sharePreferences: boolean;
   preferences: string[];

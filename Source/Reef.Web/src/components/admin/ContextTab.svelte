@@ -125,7 +125,6 @@
 {#if settings.current}
   <div class="toolbar">
     <h2 {@attach tooltip(() => 'Instructions every MCP client follows on this instance')}>Preferences</h2>
-    {#if !settings.current.sharePreferences}<span class="muted">Not shared. Turn on in <a href="/admin/mcp">MCP</a></span>{/if}
     <span class="spacer"></span>
     <button type="button" class="btn" onclick={newPreference}><Plus size={15} />New preference</button>
   </div>

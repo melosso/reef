@@ -8,6 +8,7 @@ using Microsoft.Data.SqlClient;
 using MySqlConnector;
 using Npgsql;
 using Reef.Core.Models;
+using Reef.Core.Secrets;
 using Reef.Core.Services;
 using Serilog;
 using Reef.Legacy.Models;
@@ -16,12 +17,12 @@ namespace Reef.Core.Targets;
 
 public class DatabaseImportTarget : IImportTarget
 {
-    private readonly EncryptionService _encryptionService;
+    private readonly ConnectionSecrets _secrets;
     private readonly RecordDatabase _records;
 
-    public DatabaseImportTarget(EncryptionService encryptionService, RecordDatabase records)
+    public DatabaseImportTarget(ConnectionSecrets secrets, RecordDatabase records)
     {
-        _encryptionService = encryptionService;
+        _secrets = secrets;
         _records = records;
     }
 
@@ -666,9 +667,7 @@ ON CONFLICT ({keyList}) {conflictAction}";
         if (RecordConnection.Supports(connection.Type))
             throw new InvalidOperationException($"{connection.Type} supports Insert new only and Always insert.");
 
-        var cs = _encryptionService.IsEncrypted(connection.ConnectionString)
-            ? _encryptionService.Decrypt(connection.ConnectionString)
-            : connection.ConnectionString;
+        var cs = _secrets.Open(connection.Type, connection.ConnectionString);
 
         return connection.Type.ToUpperInvariant() switch
         {

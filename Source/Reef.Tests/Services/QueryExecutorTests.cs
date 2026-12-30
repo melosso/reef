@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using FluentAssertions;
 using Reef.Core.Models;
+using Reef.Core.Secrets;
 using Reef.Core.Services;
 
 namespace Reef.Tests.Services;
@@ -11,7 +12,8 @@ public class QueryExecutorTests
     private static QueryExecutor Executor()
     {
         var encryption = (EncryptionService)RuntimeHelpers.GetUninitializedObject(typeof(EncryptionService));
-        return new(new(encryption, new(Moq.Mock.Of<IHttpClientFactory>(), encryption)), new ValidationService());
+        var secrets = new ConnectionSecrets(new DatabaseConfig { ConnectionString = "" }, encryption);
+        return new(new(secrets, new(Moq.Mock.Of<IHttpClientFactory>(), secrets)), new ValidationService());
     }
 
     private static readonly Connection Sqlite = new() { Name = "memory", Type = "SQLite", ConnectionString = "Data Source=:memory:", Hash = "" };

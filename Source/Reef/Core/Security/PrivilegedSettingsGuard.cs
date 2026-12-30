@@ -31,8 +31,8 @@ public sealed class PrivilegedSettingsGuard(IHttpContextAccessor accessor)
     public void Check(string type, string? configurationJson, string? storedType, string? storedConfigurationJson) =>
         Require("File system destinations", FileSystem(type, configurationJson), storedType is null ? null : FileSystem(storedType, storedConfigurationJson));
 
-    public void Check(WorkflowDocument workflow, WorkflowDocument? stored) =>
-        Require("Scripts and local file paths", Privileged(workflow), stored is null ? null : Privileged(stored));
+    public void Check(WorkflowDocument workflow, WorkflowDocument? stored, bool allowScripts = false) =>
+        Require(allowScripts ? "Local file paths" : "Scripts and local file paths", Privileged(workflow, allowScripts), stored is null ? null : Privileged(stored, allowScripts));
 
     public void Check(Connection connection, Connection? stored) =>
         Require("SQLite connections", Connection(connection), stored is null ? null : Connection(stored));
@@ -60,7 +60,7 @@ public sealed class PrivilegedSettingsGuard(IHttpContextAccessor accessor)
             : $"{p.SourceFilePath}|{archive}|{target}";
     }
 
-    private static string? Privileged(WorkflowDocument workflow)
+    private static string? Privileged(WorkflowDocument workflow, bool allowScripts)
     {
         var parts = workflow.Nodes.OrderBy(n => n.Id, StringComparer.Ordinal).Select(n =>
         {
@@ -68,7 +68,7 @@ public sealed class PrivilegedSettingsGuard(IHttpContextAccessor accessor)
             string Text(string key) => ConfigPath.ToText(ConfigPath.Get(config, key));
             return n.Type switch
             {
-                "command" when Text("Runs") == "Script" => $"{n.Id}|{Text("Interpreter")}|{Text("InlineScript")}|{Text("Script")}|{Text("EnvironmentVariables")}",
+                "command" when !allowScripts && Text("Runs") == "Script" => $"{n.Id}|{Text("Interpreter")}|{Text("InlineScript")}|{Text("Script")}|{Text("EnvironmentVariables")}",
                 "fetch" when Text("From") is "Local" or "NetworkShare" || Text("Archive") == "true"
                     => $"{n.Id}|{Text("From")}|{Text("Path")}|{Text("Pattern")}|{Text("Settings")}|{Text("Archive")}|{Text("ArchiveFolder")}",
                 "write" when Text("To") == "LocalFile" => $"{n.Id}|{Text("FilePath")}",

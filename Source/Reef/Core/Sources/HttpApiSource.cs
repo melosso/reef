@@ -155,6 +155,8 @@ public class HttpApiSource : IImportSource
                 var started = Stopwatch.GetTimestamp();
                 var response = await Client(config).SendAsync(request, token);
                 request.Options.Set(Duration, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                if (config is { AllowedHost: not null, AuthToken: { } secret })
+                    await SecretEcho.HideAsync(response, secret, token);
                 return response;
             }, ct).AsTask();
 

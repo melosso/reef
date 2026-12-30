@@ -21,9 +21,14 @@ public static class McpEndpoints
             .WithHttpTransport(options => options.SessionMode = HttpServerSessionMode.Stateless)
             .WithTools<McpWorkflowTools>().WithTools<McpBuildTools>().WithTools<McpExecutionTools>().WithTools<McpContextTools>().WithResources<McpContextTools>()
             .WithRequestFilters(filters => filters.AddCallToolFilter(next => (context, ct) =>
-                context.MatchedPrimitive is McpServerTool { ProtocolTool.Annotations.ReadOnlyHint: true } || ApiKeyAuthenticationHandler.MayWrite(context.User)
+            {
+                if (context.MatchedPrimitive is McpServerTool { ProtocolTool.Annotations.ReadOnlyHint: true })
+                    return next(context, ct);
+                var run = context.Params?.Name == "run_workflow";
+                return (run ? ApiKeyAuthenticationHandler.MayRunMcp(context.User) : ApiKeyAuthenticationHandler.MayChangeMcp(context.User))
                     ? next(context, ct)
-                    : throw new McpException("This key is read-only. Create an MCP client that can run and change workflows.")));
+                    : throw new McpException($"{(run ? "Run workflows" : "Change workflows")} is turned off for this client. An administrator can turn it on in Admin, MCP");
+            }));
     }
 
     public static void Map(WebApplication app)
@@ -35,7 +40,9 @@ public static class McpEndpoints
         group.MapGet("/workflows", async (WorkflowService workflows, PublicIdMap ids, CancellationToken ct) =>
             (await workflows.ListAsync(ct)).Select(w => new { id = ids.ToUlid("Workflows", w.Id!.Value), w.Name }));
         group.MapGet("/clients", async (AdminService admin, PublicIdMap ids) => (await admin.GetApiKeysAsync())
-            .Where(k => ApiKeyValidator.CanUseMcp(k.Permissions)).Select(k => new { id = ids.ToUlid("ApiKeys", k.Id), k.Name, k.LastUsedAt }));
+            .Where(k => ApiKeyValidator.CanUseMcp(k.Permissions)).Select(k => new { id = ids.ToUlid("ApiKeys", k.Id), k.Name, k.LastUsedAt,
+                canRun = ApiKeyValidator.CanRunMcp(k.Permissions), canChange = ApiKeyValidator.CanChangeMcp(k.Permissions) }));
+        group.MapPut("/clients/{id:ulid(ApiKeys)}", SaveClient);
         group.MapGet("/preference-suggestions", McpPreferences.SuggestAsync);
         group.MapGet("/skill", () => Results.Text(McpSkills.BuiltIn, "text/markdown"));
         group.MapPut("/", Save);
@@ -59,6 +66,15 @@ public static class McpEndpoints
             }
         }
         await next(http);
+    }
+
+    private static async Task<IResult> SaveClient(int id, McpClientAccess access, AdminService admin, AuditService audit, HttpContext http)
+    {
+        var level = ApiKeyValidator.McpLevel(access.CanRun, access.CanChange);
+        if (!await admin.SetMcpLevelAsync(id, level))
+            return Results.NotFound();
+        await audit.LogAsync("ApiKey", id, "Updated", http.User.Identity!.Name!, $$"""{"mcp":"{{level}}"}""", http);
+        return Results.NoContent();
     }
 
     private static async Task<IResult> SaveSkill(McpSkillUpdate update, McpSettingsStore store, CancellationToken ct)

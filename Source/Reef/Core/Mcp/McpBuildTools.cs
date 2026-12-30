@@ -69,15 +69,16 @@ public sealed class McpBuildTools(McpAccess access, PublicIdMap ids, WorkflowSer
         return new { id = workflowId, saved.Name, saved.Version };
     }
 
-    [McpServerTool(Name = "test_step"), Description("Run one saved step with sample rows and return its output. Steps that deliver, write or run commands are refused and need run_workflow.")]
+    [McpServerTool(Name = "test_step"), Description("Run one saved step with sample rows and return its output. Steps that deliver, write or run commands, queries other than a single SELECT, and requests other than GET or HEAD are refused and need run_workflow.")]
     public async Task<object> TestStep(string workflowId, string stepId,
         [Description("Input rows, an object or a list of objects. Leave out for a step that needs no input")] JsonElement? rows = null, CancellationToken ct = default)
     {
         await access.RequireDraftsAsync(ct);
-        var id = await access.SharedAsync(workflowId, ct);
+        var workflow = await workflows.GetAsync(await access.SharedAsync(workflowId, ct), ct) ?? throw new McpException("Workflow not found");
+        McpStepTestGuard.Check(workflow, stepId);
         try
         {
-            var result = await tester.TestAsync(id, stepId, rows is { } input ? JsonItems.From(input) : new WorkflowItems(), ct);
+            var result = await tester.TestAsync(workflow, stepId, rows is { } input ? JsonItems.From(input) : new WorkflowItems(), ct);
             return new
             {
                 outputs = result.Outputs.ToDictionary(o => o.Key, o => new
@@ -100,7 +101,7 @@ public sealed class McpBuildTools(McpAccess access, PublicIdMap ids, WorkflowSer
     {
         try
         {
-            guard.Check(document, stored);
+            guard.Check(document, stored, await access.AllowsScriptsAsync(ct));
             return await workflows.SaveAsync(id, workflowIds.ToInternal(document), null, ct);
         }
         catch (NodeValidationException ex)

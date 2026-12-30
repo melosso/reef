@@ -724,6 +724,18 @@ public class AdminService
     }
 
     /// <summary>
+    /// Change the MCP access of a key that already has MCP access
+    /// </summary>
+    public async Task<bool> SetMcpLevelAsync(int keyId, string level)
+    {
+        await using var conn = new SqliteConnection(_connectionString);
+        return await conn.ExecuteAsync("""
+            UPDATE ApiKeys SET Permissions = json_set(Permissions, '$.mcp', @level)
+            WHERE Id = @keyId AND json_extract(Permissions, '$.mcp') IN (1, 'read', 'run', 'change', 'write')
+            """, new { keyId, level }) > 0;
+    }
+
+    /// <summary>
     /// Revoke (delete) an API key
     /// </summary>
     public async Task<bool> RevokeApiKeyAsync(int keyId)

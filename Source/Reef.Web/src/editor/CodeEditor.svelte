@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { EditorView, minimalSetup } from 'codemirror';
   import { lineNumbers, placeholder as hint } from '@codemirror/view';
+  import { html } from '@codemirror/lang-html';
   import { sql } from '@codemirror/lang-sql';
   import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
   import { tags } from '@lezer/highlight';
@@ -19,7 +20,7 @@
     id: string;
     label: string;
     value: string;
-    language?: 'sql' | 'plain';
+    language?: 'sql' | 'html' | 'plain';
     placeholder?: string;
     invalid?: boolean;
     rows?: number;
@@ -41,6 +42,9 @@
 
   const highlight = HighlightStyle.define([
     { tag: [tags.keyword, tags.operatorKeyword], color: 'var(--accent-ink)', fontWeight: '600' },
+    { tag: tags.tagName, color: 'var(--accent-ink)' },
+    { tag: [tags.attributeName, tags.propertyName], color: 'var(--soft)' },
+    { tag: tags.angleBracket, color: 'var(--muted)' },
     { tag: [tags.string, tags.special(tags.string)], color: 'var(--warn)' },
     { tag: [tags.number, tags.bool, tags.null], color: 'var(--ink)', fontFamily: 'var(--mono)' },
     { tag: [tags.comment, tags.lineComment, tags.blockComment], color: 'var(--muted)', fontStyle: 'italic' },
@@ -59,7 +63,7 @@
         syntaxHighlighting(highlight),
         hint(placeholder),
         EditorView.contentAttributes.of({ id, 'aria-label': label, 'aria-multiline': 'true', spellcheck: 'false' }),
-        ...(language === 'sql' ? [sql()] : []),
+        ...(language === 'sql' ? [sql()] : language === 'html' ? [html()] : []),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) onchange(update.state.doc.toString());
         }),

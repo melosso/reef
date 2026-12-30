@@ -14,8 +14,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function open(config: Record<string, unknown>, step: { dirty?: boolean; inputs?: string[] } = {}) {
-  const node = { id: 'hook', type: 'webhook', x: 0, y: 0, config };
+function open(config: Record<string, unknown>, step: { dirty?: boolean; inputs?: string[]; type?: string; group?: string } = {}) {
+  const node = { id: 'hook', type: step.type ?? 'webhook', x: 0, y: 0, config };
   const workflow = { id: 'w1', name: 'Orders', version: 1, active: true, maxPasses: 1000, nodes: [node], edges: [] } as Workflow;
   const onversion = vi.fn();
   render(NodeInspector, {
@@ -23,11 +23,11 @@ function open(config: Record<string, unknown>, step: { dirty?: boolean; inputs?:
       workflow,
       node,
       def: {
-        type: 'webhook',
+        type: step.type ?? 'webhook',
         label: 'Webhook',
         icon: 'webhook',
         tooltip: '',
-        group: 'Triggers',
+        group: step.group ?? 'Triggers',
         inputs: step.inputs ?? [],
         outputs: ['main'],
         fields: [],
@@ -99,4 +99,20 @@ it('tests unsaved settings', async () => {
     workflow: expect.objectContaining({ nodes: [expect.objectContaining({ id: 'hook', config: { Query: 'SELECT 2' } })] }),
     rows: [],
   });
+});
+
+it('tests a command only after confirmation', async () => {
+  vi.mocked(api.post).mockResolvedValue({ outputs: {}, warning: null });
+  open({ Script: 'echo 1' }, { dirty: true, inputs: ['main'], type: 'command', group: 'Hooks' });
+  await fireEvent.click(screen.getByRole('tab', { name: 'Output' }));
+  const button = screen.getByRole('button', { name: 'Test step' });
+
+  await fireEvent.click(button);
+  settle(false);
+  await Promise.resolve();
+  expect(api.post).not.toHaveBeenCalled();
+
+  await fireEvent.click(button);
+  settle(true);
+  await waitFor(() => expect(api.post).toHaveBeenCalledOnce());
 });

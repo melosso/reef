@@ -2,6 +2,7 @@ using Reef.Core.Database.Records;
 using Microsoft.AspNetCore.Mvc;
 using Reef.Core.Messaging;
 using Reef.Core.Models;
+using Reef.Core.Secrets;
 using Reef.Core.Security;
 using Reef.Core.Services;
 using Serilog;
@@ -61,6 +62,7 @@ public static class ConnectionsEndpoints
         [FromServices] PublicIdMap ids,
         [FromServices] PrivilegedSettingsGuard guard,
         [FromServices] MessageBrokers brokers,
+        [FromServices] ConnectionSecrets secrets,
         HttpContext context)
     {
         if (RequiredName.Check(connection.Name) is { } blank) return blank;
@@ -73,7 +75,7 @@ public static class ConnectionsEndpoints
             var userIdClaim = context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
             var userId = int.TryParse(userIdClaim, out var uid) ? (int?)uid : null;
 
-            if (Invalid(connection, brokers) is { } invalid) return invalid;
+            if (Invalid(connection, brokers, secrets) is { } invalid) return invalid;
             var id = await service.CreateAsync(connection, userId);
 
             await auditService.LogAsync("Connection", id, "Created", username, null, null);
@@ -99,6 +101,7 @@ public static class ConnectionsEndpoints
         [FromServices] AuditService auditService,
         [FromServices] PrivilegedSettingsGuard guard,
         [FromServices] MessageBrokers brokers,
+        [FromServices] ConnectionSecrets secrets,
         HttpContext context)
     {
         if (RequiredName.Check(connection.Name) is { } blank) return blank;
@@ -111,7 +114,7 @@ public static class ConnectionsEndpoints
                 return InvalidConnectionString("Enter a new connection string when changing the type.");
             connection.ConnectionString = stored.ConnectionString;
         }
-        else if (Invalid(connection, brokers) is { } invalid)
+        else if (Invalid(connection, brokers, secrets) is { } invalid)
         {
             return invalid;
         }
@@ -181,6 +184,7 @@ public static class ConnectionsEndpoints
         try
         {
             var connectionString = request.ConnectionString;
+            if (IsCiphertext(connectionString)) return Results.Ok(new TestConnectionResponse { Success = false, Message = PlainText });
             if (string.IsNullOrEmpty(connectionString) && request.ConnectionId is { } storedId && await service.GetByIdAsync(storedId) is { } stored)
             {
                 if (request.Type != stored.Type) return InvalidConnectionString("Enter a new connection string when changing the type.");
@@ -218,13 +222,16 @@ public static class ConnectionsEndpoints
         }
     }
 
-    private static IResult? Invalid(Connection connection, MessageBrokers brokers)
+    private static IResult? Invalid(Connection connection, MessageBrokers brokers, ConnectionSecrets secrets)
     {
+        if (IsCiphertext(connection.ConnectionString)) return InvalidConnectionString(PlainText);
         try
         {
+            connection.ConnectionString = secrets.Pin(connection.ConnectionString);
+            var settings = secrets.Fill(connection.Type, connection.ConnectionString);
             if (RecordConnection.Supports(connection.Type))
-                RecordConnection.Parse(connection.Type, connection.ConnectionString);
-            brokers.Find(connection.Type)?.Validate(connection.ConnectionString);
+                RecordConnection.Parse(connection.Type, settings);
+            brokers.Find(connection.Type)?.Validate(settings);
             return null;
         }
         catch (ArgumentException ex)
@@ -232,6 +239,11 @@ public static class ConnectionsEndpoints
             return InvalidConnectionString(ex.Message);
         }
     }
+
+    // A client that sends stored ciphertext would have Reef decrypt it
+    private static bool IsCiphertext(string? value) => value?.StartsWith(EncryptionService.EncryptedHeader, StringComparison.Ordinal) == true;
+
+    private const string PlainText = "Enter the connection string as plain text";
 
     private static bool HasOwnFormat(string type, MessageBrokers brokers) => RecordConnection.Supports(type) || brokers.Find(type) is not null;
 

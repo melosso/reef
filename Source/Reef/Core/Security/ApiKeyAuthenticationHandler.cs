@@ -16,6 +16,8 @@ public sealed class ApiKeyAuthenticationHandler(
     public const string Header = "X-Api-Key";
     public const string McpPermissions = """{"mcp":"write"}""";
     private const string WriteClaim = "reef:write";
+    private const string McpRunClaim = "reef:mcp-run";
+    private const string McpChangeClaim = "reef:mcp-change";
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -43,12 +45,18 @@ public sealed class ApiKeyAuthenticationHandler(
             new Claim(ClaimTypes.Name, $"apikey:{key.Name}"),
             new Claim("reef:mcp", mcp ? "true" : "false"),
             new Claim(ClaimTypes.Role, "User"),
-            new Claim(WriteClaim, write || mcpRequest && ApiKeyValidator.CanWriteMcp(key.Permissions) ? "true" : "false")
+            new Claim(WriteClaim, write ? "true" : "false"),
+            new Claim(McpRunClaim, ApiKeyValidator.CanRunMcp(key.Permissions) ? "true" : "false"),
+            new Claim(McpChangeClaim, ApiKeyValidator.CanChangeMcp(key.Permissions) ? "true" : "false")
         ], SchemeName);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));
     }
 
     public static bool MayWrite(ClaimsPrincipal? user) => user?.HasClaim(WriteClaim, "true") == true;
+
+    public static bool MayRunMcp(ClaimsPrincipal? user) => user?.HasClaim(McpRunClaim, "true") == true;
+
+    public static bool MayChangeMcp(ClaimsPrincipal? user) => user?.HasClaim(McpChangeClaim, "true") == true;
 
     public static bool MayCall(AuthorizationHandlerContext context) =>
         context.User.Identity?.AuthenticationType != SchemeName

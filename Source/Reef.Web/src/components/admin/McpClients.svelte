@@ -1,6 +1,6 @@
 <script lang="ts">
   import RetryLoad from '../RetryLoad.svelte';
-  import { Plus, Trash2 } from '@lucide/svelte';
+  import { Pencil, Plus, Trash2 } from '@lucide/svelte';
   import CreatedKey from './CreatedKey.svelte';
   import { api } from '../../lib/api';
   import { confirm } from '../../lib/confirm.svelte';
@@ -11,13 +11,18 @@
   import type { ApiKeyCreated } from '../../models/ApiKeyCreated';
   import type { McpClient } from '../../models/McpClient';
 
+  const examples = ['Claude Code', 'Codex', 'OpenCode', 'Gemini CLI', 'Antigravity CLI', 'Cursor', 'Mistral Vibe'];
+
   let clients = $state<McpClient[]>([]);
   let dialog: HTMLDialogElement;
   let name = $state('');
-  let canWrite = $state(false);
+  let example = $state('');
+  let canRun = $state(false);
+  let canChange = $state(false);
+  let editing = $state<McpClient | null>(null);
   let created = $state('');
   let busy = $state(false);
-  const changes = unsavedChanges(() => [name, canWrite]);
+  const changes = unsavedChanges(() => [name, canRun, canChange]);
 
   let loaded = $state(false);
   let failed = $state(false);
@@ -37,9 +42,15 @@
     load();
   });
 
-  function open() {
-    name = '';
-    canWrite = false;
+  const access = (c: McpClient) =>
+    [c.canRun && 'Run workflows', c.canChange && 'Change workflows'].filter(Boolean).join(', ') || 'Read-only';
+
+  function open(client: McpClient | null = null) {
+    editing = client;
+    name = client?.name ?? '';
+    example = examples[Math.floor(Math.random() * examples.length)];
+    canRun = client?.canRun ?? false;
+    canChange = client?.canChange ?? false;
     created = '';
     changes.markSaved();
     dialog.showModal();
@@ -49,19 +60,27 @@
     if (await changes.canDiscard()) dialog.close();
   }
 
-  async function create(e: SubmitEvent) {
+  async function save(e: SubmitEvent) {
     e.preventDefault();
     busy = true;
     try {
+      if (editing) {
+        await api.put(`/api/admin/mcp/clients/${editing.id}`, { canRun, canChange });
+        notify.success(`${editing.name} updated`);
+        dialog.close();
+        await load();
+        return;
+      }
+      const level = canRun ? (canChange ? 'write' : 'run') : canChange ? 'change' : 'read';
       const key = await api.post<ApiKeyCreated>('/api/admin/api-keys', {
         name: name.trim(),
-        permissions: canWrite ? '{"mcp":"write"}' : '{"mcp":true}',
+        permissions: JSON.stringify({ mcp: level }),
       });
       created = key.apiKey;
       changes.markSaved();
       await load();
     } catch (err) {
-      notify.fail(err, 'mcp-client-create');
+      notify.fail(err, 'mcp-client-save');
     } finally {
       busy = false;
     }
@@ -90,7 +109,7 @@
 <div class="toolbar">
   <h2>Clients</h2>
   <span class="spacer"></span>
-  <button type="button" class="btn" onclick={open}><Plus size={15} />New client</button>
+  <button type="button" class="btn" onclick={() => open()}><Plus size={15} />New client</button>
 </div>
 <div class="table-wrap">
   <table class="data">
@@ -100,9 +119,18 @@
     <tbody>
       {#each clients as client (client.id)}
         <tr>
-          <td class="strong">{client.name}</td>
+          <td class="strong"><span {@attach tooltip(() => access(client))}>{client.name}</span></td>
           <td>{client.lastUsedAt ? formatDateTime(client.lastUsedAt) : 'Never'}</td>
           <td class="actions">
+            <button
+              type="button"
+              class="btn ghost icon"
+              aria-label="Edit {client.name}"
+              {@attach tooltip(() => 'Edit')}
+              onclick={() => open(client)}
+            >
+              <Pencil size={15} />
+            </button>
             <button
               type="button"
               class="btn ghost icon danger"
@@ -140,17 +168,20 @@
   {#if created}
     <CreatedKey id="client-title" title="Client created" value={created} ondone={() => dialog.close()} />
   {:else}
-    <form onsubmit={create}>
+    <form onsubmit={save}>
       <div class="dbody fields">
-        <h2 id="client-title">New client</h2>
-        <div class="field">
-          <label for="m-name">Name</label><input id="m-name" bind:value={name} placeholder="Claude Code" autocomplete="off" />
-        </div>
-        <label class="check"><input type="checkbox" role="switch" bind:checked={canWrite} />Run and change workflows</label>
+        <h2 id="client-title">{editing ? `Edit ${editing.name}` : 'New client'}</h2>
+        {#if !editing}
+          <div class="field">
+            <label for="m-name">Name</label><input id="m-name" bind:value={name} placeholder={example} autocomplete="off" />
+          </div>
+        {/if}
+        <label class="check"><input type="checkbox" role="switch" bind:checked={canRun} />Run workflows</label>
+        <label class="check"><input type="checkbox" role="switch" bind:checked={canChange} />Change workflows</label>
       </div>
       <div class="dfoot">
         <button type="button" class="btn" onclick={cancel}>Cancel</button>
-        <button type="submit" class="btn primary" aria-busy={busy}>Create key</button>
+        <button type="submit" class="btn primary" aria-busy={busy}>{editing ? 'Save' : 'Create key'}</button>
       </div>
     </form>
   {/if}

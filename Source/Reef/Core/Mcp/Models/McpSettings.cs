@@ -6,7 +6,9 @@ public sealed record McpSettings
     public bool Enabled { get; init; }
     public bool ShareNewWorkflows { get; init; }
     public bool AllowDrafts { get; init; }
+    public bool AllowScripts { get; init; }
     public Dictionary<string, bool> Workflows { get; init; } = [];
+    // Lets clients add preferences, reading is always on. The name matches saved settings
     public bool SharePreferences { get; init; }
     public string[] Preferences { get; init; } = [];
     public Dictionary<string, string> Skills { get; init; } = [];

@@ -1,6 +1,7 @@
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Reef.Core.Database;
+using Reef.Core.Secrets;
 using Reef.Core.Services;
 using Reef.Core.Workflows;
 using Reef.Legacy.Conversion;
@@ -29,7 +30,7 @@ internal sealed class ImportPublisher(string folder, ImportRequest request)
 
         await new WorkflowsMigration(_config.ConnectionString).ApplyAsync();
         await new UlidMigration(_config.ConnectionString).ApplyAsync();
-        var workflows = new WorkflowService(new WorkflowStore(_config), new WorkflowSecrets(encryption), new WorkflowTools([]));
+        var workflows = new WorkflowService(new WorkflowStore(_config), new WorkflowSecrets(encryption, new ConnectionSecrets(_config, encryption)), new WorkflowTools([]));
         var reader = new LegacyProfileReader(_config);
         var converted = await new ProfileCutover(reader, new WorkflowConversionService(reader, workflows, _config), _config).RunAsync(ct);
         foreach (var workflow in (await workflows.ListAsync(ct)).Where(w => w.Active))

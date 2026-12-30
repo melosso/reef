@@ -6,18 +6,18 @@ using Microsoft.Data.Sqlite;
 using MySqlConnector;
 using Npgsql;
 using Reef.Core.Database.Records;
-using Reef.Core.Services;
+using Reef.Core.Secrets;
 
 namespace Reef.Core.Database;
 
-public sealed class DatabaseConnections(EncryptionService encryption, RecordDatabase records)
+public sealed class DatabaseConnections(ConnectionSecrets secrets, RecordDatabase records)
 {
     public async Task<DbConnection> CreateAsync(string type, string value, CancellationToken ct, int timeout = 30)
     {
         if (RecordConnection.Supports(type))
             return await records.SnapshotAsync(type, value, timeout, ct);
 
-        var cs = encryption.DecryptField(value) ?? "";
+        var cs = secrets.Open(type, value);
         return type.ToUpperInvariant() switch
         {
             "SQLSERVER" => new SqlConnection(new SqlConnectionStringBuilder(cs) { ApplicationName = "Reef" }.ConnectionString),

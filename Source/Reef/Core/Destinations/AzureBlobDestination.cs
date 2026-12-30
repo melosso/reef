@@ -3,7 +3,7 @@
 
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
-using Reef.Core.Services;
+using Reef.Core.Secrets;
 using Serilog;
 using System.Text.Json;
 
@@ -12,15 +12,8 @@ namespace Reef.Core.Destinations;
 /// <summary>
 /// Destination for uploading files to Azure Blob Storage
 /// </summary>
-public class AzureBlobDestination : IDestination
+public class AzureBlobDestination(ConnectionSecrets secrets) : IDestination
 {
-    private readonly EncryptionService _encryptionService;
-
-    public AzureBlobDestination(EncryptionService encryptionService)
-    {
-        _encryptionService = encryptionService;
-    }
-
     public async Task<(bool Success, string? FinalPath, string? ErrorMessage)> SaveAsync(
         string sourcePath, string destinationConfig)
     {
@@ -33,25 +26,22 @@ public class AzureBlobDestination : IDestination
                 return (false, null, "Invalid Azure Blob configuration");
             }
 
-            // Validate required fields
-            if (string.IsNullOrWhiteSpace(config.ConnectionString) || string.IsNullOrWhiteSpace(config.Container))
+            var container = string.IsNullOrWhiteSpace(config.ContainerName) ? config.Container : config.ContainerName;
+            if (string.IsNullOrWhiteSpace(config.ConnectionString) || string.IsNullOrWhiteSpace(container))
             {
                 return (false, null, "Azure connection string and container are required");
             }
 
-            // Decrypt connection string
-            var connectionString = config.ConnectionString.StartsWith("PWENC:")
-                ? _encryptionService.Decrypt(config.ConnectionString.Substring(6))
-                : config.ConnectionString;
+            var connectionString = secrets.Open(ConnectionSecrets.AzureBlob, config.ConnectionString);
 
             // Replace placeholders in path
-            var blobName = ReplacePlaceholders(config.Path ?? "", Path.GetFileName(sourcePath));
+            var blobName = ReplacePlaceholders(config.Prefix ?? config.Path ?? "", Path.GetFileName(sourcePath));
 
             // Create blob service client
             var blobServiceClient = new BlobServiceClient(connectionString);
 
             // Get or create container
-            var containerClient = blobServiceClient.GetBlobContainerClient(config.Container);
+            var containerClient = blobServiceClient.GetBlobContainerClient(container);
             await containerClient.CreateIfNotExistsAsync(PublicAccessType.None);
 
             // Get blob client
@@ -116,7 +106,10 @@ public class AzureBlobDestination : IDestination
 
 public class AzureBlobConfig
 {
-    public required string ConnectionString { get; set; }
-    public required string Container { get; set; }
-    public string? Path { get; set; } = "";
+    public string? ConnectionString { get; set; }
+    public string? ContainerName { get; set; }
+    public string? Prefix { get; set; }
+    // Names used by older configurations
+    public string? Container { get; set; }
+    public string? Path { get; set; }
 }

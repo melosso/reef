@@ -1,6 +1,6 @@
 ---
 name: reef-workflows
-description: Build, change, test, run and debug Reef workflows over MCP. Use this whenever the user wants to move data between databases, APIs, files, SFTP, cloud storage or email with Reef, asks for a new integration, import, export or schedule, wants a step changed, or asks why a run failed or returned the wrong rows, even when they do not say workflow.
+description: Build, change, test, run and debug Reef workflows over MCP. Use this whenever the user wants to move data between databases, APIs, files, SFTP, cloud storage or email with Reef, asks for a new integration, import, export or schedule, wants a step changed, or asks why a run failed or returned the wrong rows, even when they don't say workflow.
 ---
 
 # Reef workflows
@@ -17,22 +17,31 @@ A workflow is a graph, written in JSON. The Reef canvas displays the same graph.
 | Port | Named input or output of a step. Default: `main` |
 | Branch | Steps connected to one output port |
 | Row | One record with named columns |
-| Run | One execution of a workflow |
+| Run | One execution of a workflow. MCP tools use the name `execution` |
 | Approval | Decision by a person in the Inbox: approved or rejected |
 | Queue | RabbitMQ queue or Kafka topic |
+| Draft | Workflow created over MCP that a user has not activated |
+| Active | State in which triggers start the workflow. An inactive workflow runs only on request |
+| Shared | Available to MCP clients. Set by an administrator, or automatically for a draft |
+| Connection | Saved access to a database or message broker. Setting: `ConnectionId` |
+| Destination | Saved delivery target, such as SFTP, cloud storage or email. Setting: `DestinationId` |
+| Template | Saved layout for a document, email or text file. Setting: `TemplateId` |
+| Secret | Saved credential. Reef returns its name and type, never its value |
+| Expression | Value between `{{ }}` that Reef fills in during a run |
+| Smart Sync | Step that returns only new and changed rows. Type: `deltasync` |
 
 ## Procedure
 
-1. **Context:** call `get_context`. Apply the preferences that match the request.
-2. **Existing workflows:** call `list_workflows`. Same source or same target: propose a change to that workflow. No match: create a workflow.
-3. **Resources:** call `list_resources` for the ids of connections, destinations and templates. Missing resource: ask the user to add it in Reef.
-4. **Catalog:** call `get_node_catalog` once for step types, ports and settings. The catalog overrides this document.
-5. **Validation:** write the graph. Call `validate_workflow` until it returns no errors.
-6. **Draft:** call `create_workflow_draft`. The draft is inactive and shared with MCP.
-7. **Step tests:** call `test_step` for each step in order. Input: the output rows of the previous step. Check column names, values and row count.
-8. **Confirmation:** request confirmation before `run_workflow`. A run writes, uploads and emails real data.
-9. **Run result:** call `get_execution`. Compare row counts, columns and values with the request. Status `Success` confirms completion, not correct data.
-10. **Summary:** report the workflow name, the steps and the run result. Activation is a user action in Reef. No MCP tool activates a workflow.
+1. Call `get_context`. Apply the preferences that match the request.
+2. Call `list_workflows`. Same source or same target: propose a change to that workflow. No match: create a workflow.
+3. Call `list_resources` for the ids of connections, destinations and templates. Missing resource: ask the user to add it in Reef.
+4. Call `get_node_catalog` once for step types, ports and settings. The catalog overrides this document.
+5. Write the graph. Call `validate_workflow` until it returns no errors.
+6. Call `create_workflow_draft`. The draft is inactive and shared with MCP.
+7. Call `test_step` for each step in order. Input: the output rows of the previous step. Check column names, values and row count.
+8. Request confirmation before `run_workflow`. A run writes, uploads and emails real data.
+9. Call `get_execution`. Compare row counts, columns and values with the request. Status `Success` confirms completion, not correct data.
+10. Report the workflow name, the steps and the run result. Activation is a user action in Reef. No MCP tool activates a workflow.
 
 ## Messages to the user
 
@@ -45,7 +54,7 @@ A workflow is a graph, written in JSON. The Reef canvas displays the same graph.
 |---|---|---|
 | `success` | Completed run, approval, saved change | `Run completed: 120 rows written` |
 | `info` | Rejection, pending approval, no matching rows | `Run rejected: 1 purchase not updated` |
-| `warning` | Partial result, run with status `Warning` | `Run completed with warnings: 118 rows written, 2 failed` |
+| `warning` | Partial result, run with a step in status `Warning` | `Run completed with warnings: 118 rows written, 2 failed` |
 | `error` | Run with status `Failed`, refused call | `Run failed: step "Save orders", column "email" missing` |
 
 Confirmation request before a run:
@@ -94,6 +103,7 @@ Settings in `config`:
 | Task | Type | Details |
 |---|---|---|
 | Manual, scheduled or webhook start | `manual`, `schedule`, `webhook` | Multiple triggers per workflow allowed. Webhook URL: created by the user on the canvas |
+| Rows from a trigger | `schedule`, `manual` | `schedule`: no rows. `manual`: only rows passed to the run. Next step: `query`, `fetch` or `command`. Other steps are skipped |
 | Start per queue message | `queue` | Requires a RabbitMQ or Kafka connection and an existing queue. Duplicate messages possible: use `Upsert` |
 | Database read | `query` | Filters and joins in the SQL |
 | API call or file download | `fetch` | JSON output: rows. File output: requires a `parse` step. Paged API: set `Pagination.Type` |
@@ -128,7 +138,7 @@ Text settings accept `{{ }}`:
 | `{{ now }}`, `{{ workflow.name }}`, `{{ workflow.execution_id }}`, `{{ item_index }}` | Available in every step |
 
 - `node.orders.item` fails in two cases: a step in between created new rows, such as `query`, or the current row has multiple source rows.
-- Default execution: once for all rows. `json` is the first row.
+- Default execution: once for all rows. `json` is the first row. Without input rows `json` is null and `{{ json.column }}` fails.
 - Execution per row: `RunPerRow` `true` on `query`, `fetch`, `command` or `email`.
 - SQL: an expression is a query parameter. Syntax: `WHERE id = {{ json.id }}`, without quotes. Table and column names do not accept expressions.
 - `Settings.query` and `Settings.headerList`: values accept expressions.
@@ -243,9 +253,11 @@ Output: one list with the records of all pages. `RecordsPath`: location of the r
 ## Step tests
 
 - Version: `test_step` runs the saved version. Save changes first.
-- Input: `rows` with the columns of the previous step.
-- Refused types: `destination`, `email`, `write`, `command`.
-- `query`: runs on the real database. `SELECT` statements only.
+- Input: the real output rows of the previous step. Never invented rows. After a `schedule` step: no rows.
+- Refused types: `destination`, `email`, `write`, `publish`, `command`.
+- `query`: runs on the real database. One `SELECT` or `WITH` statement only. Refused anywhere in the text: `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `INTO`, `EXEC`, `CALL`, DDL and permission statements, and a second statement after `;`. Do not call functions that write, wait, or read files or the network: Reef does not detect them. Use `{{ }}` for values: Reef sends them as query parameters.
+- `template`: refused if a `query` step in the workflow is refused.
+- `fetch`: `GET` and `HEAD` requests only.
 - `node.` expressions: not available in a test. Run required.
 - Table columns: `query` step on `information_schema.columns`. SQLite: `pragma_table_info('orders')`.
 
@@ -279,4 +291,5 @@ Active workflows: read-only over MCP. Ask the user to deactivate the workflow.
 
 ## Limits
 
-Script commands and local file paths: administrator access in Reef required. Alternatives: database step, API or saved destination.
+- Script commands: allowed only if an administrator turned on Build scripts in Admin, MCP. A script runs on the Reef server. Show the full script to the user before saving it. Never put row values or other untrusted data in the script text.
+- Local file paths in `fetch` and `write`: administrator access in Reef required. Alternatives: database step, API or saved destination.

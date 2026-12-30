@@ -29,6 +29,8 @@ function flow(area, path, body, { allow, state = admin, size = [1440, 900], scri
     } catch (e) {
       check(area, 'Completes', false, `${e.message}\n${page.url()}`);
     }
+    // The page needs time to show the message that it logged
+    if (issues.length) await page.waitForTimeout(800);
     check(area, 'No unexpected errors', !issues.length, issues.join('\n'));
     await context.close();
   });
@@ -156,6 +158,7 @@ flow('workflows: list', '/workflows', async (p, ok) => {
   await p.getByRole('checkbox', { name: 'Select To delete' }).check();
   await button(p, /^Delete/).first().click();
   await confirmDialog(p);
+  await p.getByRole('link', { name: 'To delete', exact: true }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
   await settle(p);
   ok('Bulk delete removes only the chosen one', !/To delete/.test(await main(p).innerText()) && /Good orders/.test(await main(p).innerText()) && copy.status === 201);
 });
@@ -187,7 +190,7 @@ flow('executions: failed run', `/executions/${ids.execution}`, async (p, ok, con
   await button(p, 'Open in editor').click();
   await p.waitForURL('**/workflows/**');
   ok('Opens the editor', p.url().includes(ids.failing), p.url());
-}, { allow: (t) => /\b500\b/.test(t) });
+}, { allow: (t) => /\b500\b|missing_table/.test(t) });
 flow('executions: unknown run', '/executions/01ARZ3NDEKTSV4RRFFQ69G5FAV', async (p, ok) => {
   ok('Says that it was not found', /not found/i.test(await text(p)), await text(p));
 }, { allow: (t) => /\b404\b/.test(t) });
@@ -332,6 +335,7 @@ flow('admin: settings are kept', '/admin/notifications', async (p, ok) => {
   await p.goto('/admin/email-templates');
   await settle(p);
   const subject = await p.getByLabel('Subject').inputValue();
+  ok('HTML is highlighted', (await p.locator('.cm-line span[class]').count()) > 5);
   await p.getByLabel('Subject').fill('Flow subject');
   await button(p, 'Save template').click();
   ok('Mail template is saved', await toast(p, /saved/i), await toasts(p));
@@ -343,7 +347,7 @@ flow('admin: settings are kept', '/admin/notifications', async (p, ok) => {
   await p.keyboard.press('Escape');
   await button(p, 'Reset to default').click();
   if (await p.locator('dialog[open]').count()) await confirmDialog(p);
-  await settle(p);
+  await p.waitForFunction((s) => [...document.querySelectorAll('input')].some((i) => i.value === s), subject, { timeout: 5000 }).catch(() => {});
   ok('Reset restores the subject', (await p.getByLabel('Subject').inputValue()) === subject, await p.getByLabel('Subject').inputValue());
 
   await p.goto('/admin/oidc');
@@ -367,6 +371,17 @@ flow('admin: MCP and context', '/admin/mcp', async (p, ok) => {
   await p.locator('dialog[open]').getByRole('button', { name: /Done|Close/ }).first().click();
   await settle(p);
   ok('Client is listed', /Flow client/.test(await main(p).innerText()));
+  const edit = () => button(p, 'Edit Flow client').click();
+  await edit();
+  ok('A new client is read-only', !(await p.getByLabel('Run workflows').isChecked()) && !(await p.getByLabel('Change workflows').isChecked()));
+  await p.getByLabel('Run workflows').check();
+  await p.locator('dialog[open] button[type=submit]').click();
+  ok('Client access is saved', await toast(p, /Flow client updated/), await toasts(p));
+  await p.reload();
+  await settle(p);
+  await edit();
+  ok('Client access survives a reload', (await p.getByLabel('Run workflows').isChecked()) && !(await p.getByLabel('Change workflows').isChecked()));
+  await p.keyboard.press('Escape');
   await p.locator('tr', { hasText: 'Flow client' }).getByRole('button').last().click();
   await confirmDialog(p);
   await settle(p);
@@ -614,6 +629,28 @@ flow('executions: run again keeps the request', '/workflows', async (p, ok) => {
   ok('The new run has the request', await p.getByText(/total/).first().waitFor().then(() => true, () => false), await text(p));
   await p.goto('/workflows');
   await api('DELETE', `/api/workflows/${id}`);
+});
+const { data: scripted } = await api('POST', '/api/workflows', { name: 'Script test', active: false, nodes: [{ id: 'start', type: 'manual', x: 0, y: 0, config: {} }, { id: 'scan', type: 'command', x: 280, y: 0, config: { Runs: 'Script', Interpreter: 'sh', InlineScript: true, Script: "echo '[{\"alive\":1}]'", ReturnRows: true } }], edges: [{ from: 'start', fromPort: 'main', to: 'scan', toPort: 'main' }] });
+flow('editor: test a command', `/workflows/${scripted.id}`, async (p, ok) => {
+  await p.locator('.svelte-flow__node', { hasText: /command/i }).first().click();
+  const tests = [];
+  p.on('request', (q) => q.url().endsWith('/test-draft') && tests.push(q.url()));
+  const column = (name) => p.getByRole('columnheader', { name }).first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+  const run = async (confirmed) => {
+    await p.getByRole('tab', { name: 'Output' }).click();
+    await button(p, 'Test step').click();
+    await (confirmed ? confirmDialog(p) : p.keyboard.press('Escape'));
+  };
+  await run(false);
+  await p.waitForTimeout(300);
+  ok('Cancel runs nothing', !tests.length && !(await p.locator('dialog[open]').count()), tests.join());
+  await run(true);
+  ok('A saved script is tested', await column('alive'), await toasts(p));
+  await p.getByRole('tab', { name: 'Settings' }).click();
+  await p.locator('.cm-content').first().fill("echo '[{\"found\":7}]'");
+  await run(true);
+  await p.screenshot({ path: join(process.env.WORK_DIR, 'command.png') });
+  ok('An unsaved script is tested', await column('found'), await toasts(p));
 });
 flow('editor: save while offline', `/workflows/${ids.schedule}`, async (p, ok, context) => {
   await button(p, 'Add note').click();

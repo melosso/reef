@@ -22,6 +22,7 @@
     Basic: 'Basic',
     ApiKey: 'API key in a header',
     ApiKeyQuery: 'API key in the URL',
+    ConnectionPassword: 'Connection password',
   };
 
   interface Form {
@@ -200,7 +201,7 @@
                   <div class="empty-state">
                     <StrokeBackground subtle />
                     <h2>No secrets</h2>
-                    <p>Save an API key or token once and use it in any Fetch step.</p>
+                    <p>Save an API key, token or password once and use it in Fetch steps and connection strings.</p>
                     <button type="button" class="btn primary" onclick={() => records.open('new')}>New secret</button>
                   </div>
                 {:else}No secret matches the search.{/if}
@@ -256,10 +257,14 @@
           id="s-host"
           autocomplete="off"
           spellcheck="false"
-          placeholder="api.example.com"
+          placeholder={form.type === 'ConnectionPassword' ? 'db.example.com' : 'api.example.com'}
           bind:value={form.host}
           aria-invalid={invalid('Host')}
-          {@attach tooltip(() => 'Reef sends this secret to no other host. Uses https unless you type http://')}
+          {@attach tooltip(() =>
+            form?.type === 'ConnectionPassword'
+              ? 'Reef sends this secret to no other host. Separate hosts with a comma'
+              : 'Reef sends this secret to no other host. Uses https unless you type http://',
+          )}
         />
       </div>
     </form>

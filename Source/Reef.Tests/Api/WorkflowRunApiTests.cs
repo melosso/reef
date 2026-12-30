@@ -1259,6 +1259,21 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         (await client.PostAsJsonAsync($"/api/workflows/{id}/nodes/orders/test-draft", new JsonObject(), _ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    [Fact(DisplayName = "Draft test runs an unsaved script, and the saved step test refuses it")]
+    public async Task DraftTestRunsAScript()
+    {
+        var client = await factory.CreateAdminClientAsync();
+        JsonObject Script(string text) => Node("scan", "command", new JsonObject { ["Runs"] = "Script", ["Interpreter"] = "sh", ["Script"] = text, ["ReturnRows"] = true });
+        var id = await CreateAsync(client, [Node("start", "manual"), Script("echo '[]'")], [Edge("start", "scan")]);
+        var draft = new JsonObject { ["name"] = "Draft", ["nodes"] = new JsonArray(Node("start", "manual"), Script("echo '[{\"alive\":3}]'")), ["edges"] = new JsonArray(Edge("start", "scan")) };
+
+        var test = await client.PostAsJsonAsync($"/api/workflows/{id}/nodes/scan/test-draft", new JsonObject { ["workflow"] = draft }, _ct);
+
+        test.StatusCode.Should().Be(HttpStatusCode.OK, await test.Content.ReadAsStringAsync(_ct));
+        (await test.Content.ReadFromJsonAsync<JsonObject>(_ct))!["outputs"]!["main"]!["items"]![0]!["alive"]!.GetValue<int>().Should().Be(3);
+        (await client.PostAsJsonAsync($"/api/workflows/{id}/nodes/scan/test", new JsonArray(), _ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
     [Fact(DisplayName = "Draft test does not send a stored secret to a changed target")]
     public async Task DraftTestKeepsStoredSecretsOnTheirTarget()
     {

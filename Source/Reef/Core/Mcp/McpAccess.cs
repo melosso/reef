@@ -21,6 +21,8 @@ public sealed class McpAccess(McpSettingsStore store, PublicIdMap ids, AuditServ
             throw new McpException("Building workflows over MCP is turned off. An administrator can turn it on in Admin, MCP");
     }
 
+    public async Task<bool> AllowsScriptsAsync(CancellationToken ct) => (await store.ReadAsync(ct)).AllowScripts;
+
     // The client that builds a draft also has to test and run it
     public async Task ShareAsync(string workflowId, CancellationToken ct)
     {
