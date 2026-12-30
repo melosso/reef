@@ -1,7 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Reef.Core.Agents;
 using Reef.Core.Services;
 using Reef.Core.Workflows.Catalogs;
+using Reef.Core.Workflows.Exceptions;
 using Reef.Core.Workflows.Models;
 using Reef.Core.Workflows.Triggers;
 
@@ -193,6 +195,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
                     Origins = origins,
                     Reservations = state.Reservations
                 };
+                context = context with { RunTool = (tool, input, token) => RunToolAsync(state, context, tool, input, hidden, token) };
                 // saved before the step runs so the canvas can follow it
                 await runs.SaveNodeAsync(record);
                 Dictionary<string, WorkflowItems> outputs;
@@ -348,6 +351,40 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         return run;
     }
 
+    // Records a tool call as a run of its step. A failure is a warning, the model receives the error
+    private async Task<NodeResult> RunToolAsync(WorkflowRunState state, NodeContext agent, WorkflowNode tool, WorkflowItems input, HiddenFields hidden, CancellationToken ct)
+    {
+        var pass = state.Passes.GetValueOrDefault(tool.Id);
+        if (pass >= state.Workflow.MaxPasses)
+            throw new NodeExecutionException($"Reached the limit of {state.Workflow.MaxPasses} passes");
+        state.Passes[tool.Id] = pass + 1;
+        using var scope = ExecutionLogContext.Node(tool, pass + 1);
+        var inputs = new Dictionary<string, WorkflowItems> { [WorkflowPorts.Main] = input };
+        var record = new NodeRun { WorkflowExecutionId = state.Run.Id, NodeId = tool.Id, Iteration = pass, StartedAt = DateTime.UtcNow, InputSampleJson = Sample(inputs, hidden) };
+        await runs.SaveNodeAsync(record);
+        try
+        {
+            var result = await invoker.InvokeAsync(agent.ForTool(tool, inputs, pass), ct);
+            record.Status = result.RowsFailed ? WorkflowRunStatus.Warning : WorkflowRunStatus.Success;
+            record.ErrorMessage = result.Warning;
+            record.RowCount = result.Outputs.Values.Sum(o => o.Items.Count);
+            record.OutputSampleJson = Sample(result.Outputs, hidden, tool.Type, result);
+            return result;
+        }
+        catch (Exception ex)
+        {
+            record.Status = WorkflowRunStatus.Warning;
+            record.ErrorMessage = ct.IsCancellationRequested ? "Stopped before it finished" : StepErrors.Message(ex);
+            throw;
+        }
+        finally
+        {
+            record.CompletedAt = DateTime.UtcNow;
+            state.Run.Nodes.Add(record);
+            await runs.UpdateNodeAsync(record);
+        }
+    }
+
     // Call before the host starts: a decided run that still has its checkpoint was stopped
     public async Task ReleaseInterruptedAsync()
     {
@@ -410,7 +447,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
     private static List<PendingNode> Deliver(WorkflowGraph graph, string nodeId, Dictionary<string, WorkflowItems> outputs, List<PendingNode> waiting)
     {
         var children = new List<PendingNode>();
-        foreach (var edge in graph.From(nodeId))
+        foreach (var edge in graph.From(nodeId).Where(e => !AgentTools.IsToolEdge(e, graph.Nodes)))
         {
             var target = graph.Nodes[edge.To];
             if (!outputs.TryGetValue(edge.FromPort, out var items) || items.IsEmpty && graph.IsBackEdge(edge) && target.Type != WorkflowNodeCatalog.Loop)

@@ -1,0 +1,135 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.AI;
+using Reef.Core.Agents;
+using Reef.Core.Secrets;
+using Reef.Core.Services;
+using Reef.Core.Workflows.Catalogs;
+using Reef.Core.Workflows.Exceptions;
+using Reef.Core.Workflows.Models;
+
+namespace Reef.Core.Workflows.Engine.Executors;
+
+public class AgentNodeExecutor(SecretService secrets, ModelClients models) : INodeExecutor
+{
+    public const int DefaultIterations = 10;
+    public const int DefaultTimeout = 300;
+    private const int MaxResultLength = 50_000;
+    private static readonly JsonSerializerOptions Json = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    public IReadOnlyCollection<string> Types { get; } = [WorkflowNodeCatalog.Agent];
+
+    public async Task<NodeResult> ExecuteAsync(NodeContext context, CancellationToken ct)
+    {
+        var config = context.Config;
+        var secret = await secrets.RevealAsync(NodeConfig.Id(config, "SecretId"), ct) ?? throw new NodeExecutionException("Secret not found");
+        var provider = ModelProviders.Find(secret.Host, NodeConfig.Text(config, "Provider"), NodeConfig.Text(config, "Path"));
+        var timeout = Number(config, "TimeoutSeconds", DefaultTimeout);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(timeout));
+        try
+        {
+            using var client = models.Chat(secret, provider, NodeConfig.Text(config, "Model").Trim(), TimeSpan.FromSeconds(timeout));
+            return await AnswerAsync(client, context, limit.Token);
+        }
+        catch (Exception) when (limit.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            throw new NodeExecutionException($"Timeout after {timeout} s");
+        }
+        catch (Exception ex) when (ex is not NodeExecutionException and not OperationCanceledException)
+        {
+            // Some providers repeat the key in the error
+            throw new NodeExecutionException($"Model request failed: {ex.Message.Replace(secret.Value, WorkflowSecrets.Masked)}");
+        }
+    }
+
+    private static async Task<NodeResult> AnswerAsync(IChatClient client, NodeContext context, CancellationToken ct)
+    {
+        var config = context.Config;
+        var tools = AgentTools.Declare(AgentTools.Of(context.Workflow, context.Node.Id));
+        var options = new ChatOptions { Tools = [.. tools.Values.Select(t => t.Tool)] };
+        var messages = new List<ChatMessage>();
+        if (NodeConfig.Text(config, "Instructions") is { Length: > 0 } instructions)
+            messages.Add(new(ChatRole.System, instructions));
+        messages.Add(new(ChatRole.User, NodeConfig.Text(config, "Prompt")));
+
+        var steps = new List<object?>();
+        var commits = new List<Func<Task>>();
+        var (iterations, input, output) = (Number(config, "MaxIterations", DefaultIterations), 0L, 0L);
+        for (var iteration = 1; iteration <= iterations; iteration++)
+        {
+            var response = await client.GetResponseAsync(messages, options, ct);
+            input += response.Usage?.InputTokenCount ?? 0;
+            output += response.Usage?.OutputTokenCount ?? 0;
+            ExecutionLogContext.Event("Agent.Response").Information("Iteration {Iteration} finished with {InputTokens} input and {OutputTokens} output tokens in total", iteration, input, output);
+            // The input of a cut-off tool call can be incomplete
+            if (response.FinishReason == ChatFinishReason.Length)
+                throw new NodeExecutionException("The reply reached the output limit of the model");
+            if (response.FinishReason is { } reason && (reason == ChatFinishReason.ContentFilter || reason.Value == "refusal"))
+                throw new NodeExecutionException("The model refused the request");
+
+            messages.AddRange(response.Messages);
+            var calls = response.Messages.SelectMany(m => m.Contents).OfType<FunctionCallContent>().ToList();
+            if (calls.Count == 0)
+            {
+                var row = new Dictionary<string, object?> { ["output"] = response.Text };
+                if (NodeConfig.Flag(config, "IncludeSteps"))
+                    row["steps"] = steps;
+                return NodeResult.Main(WorkflowItems.FromRows([row])) with { OnRunSuccess = commits.Count == 0 ? null : () => CommitAsync(commits) };
+            }
+
+            var results = new List<AIContent>();
+            foreach (var call in calls)
+            {
+                var (result, failed) = await CallAsync(call);
+                results.Add(new FunctionResultContent(call.CallId, result) { Exception = failed ? new NodeExecutionException(result) : null });
+                steps.Add(new Dictionary<string, object?> { ["tool"] = call.Name, ["input"] = Arguments(call), ["output"] = result });
+            }
+            messages.Add(new(ChatRole.Tool, results));
+        }
+        throw new NodeExecutionException($"No answer after {iterations} iterations. Increase Maximum iterations");
+
+        async Task<(string Result, bool Failed)> CallAsync(FunctionCallContent call)
+        {
+            if (!tools.TryGetValue(call.Name, out var tool))
+                return ($"Error: unknown tool {call.Name}", true);
+            if (call.Exception is not null)
+                return ("Error: the tool input is not valid JSON", true);
+            try
+            {
+                var made = await context.RunTool!(tool.Node, WorkflowItems.FromRows([Arguments(call)]), ct);
+                if (made.OnRunSuccess is { } commit)
+                    commits.Add(commit);
+                return (made.Error is { } error ? $"Error: {error}" : Text(made), made.Error is not null);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                return ($"Error: {StepErrors.Message(ex)}", true);
+            }
+        }
+    }
+
+    private static Dictionary<string, object?> Arguments(FunctionCallContent call) =>
+        call.Arguments?.ToDictionary(a => a.Key, a => a.Value is JsonElement value ? JsonItems.Value(value) : a.Value) ?? [];
+
+    private static string Text(NodeResult result)
+    {
+        var made = result.Outputs.GetValueOrDefault(WorkflowPorts.Main) ?? new WorkflowItems();
+        var text = JsonSerializer.Serialize(made.Items, Json);
+        if (made.Files.Count > 0)
+            text += $"\nFiles: {string.Join(", ", made.Files.Select(f => f.Name))}";
+        if (result.Warning is { } warning)
+            text += $"\nWarning: {warning}";
+        return text.Length <= MaxResultLength ? text : $"{text[..MaxResultLength]}\nTruncated: the result has {made.Items.Count} rows and {text.Length} characters";
+    }
+
+    private static async Task CommitAsync(List<Func<Task>> commits)
+    {
+        foreach (var commit in commits)
+            await commit();
+    }
+
+    private static int Number(JsonObject config, string key, int fallback) =>
+        int.TryParse(NodeConfig.Text(config, key), out var value) && value > 0 ? value : fallback;
+}
