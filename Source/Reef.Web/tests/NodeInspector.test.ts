@@ -101,6 +101,59 @@ it('tests unsaved settings', async () => {
   });
 });
 
+it('uses the test result of the step before it as input', async () => {
+  vi.mocked(api.post).mockResolvedValue({ outputs: {}, warning: null });
+  const sample = (id: number) => ({ columns: [], items: [{ id }], files: [], total: 1 });
+  const before = { id: 'api', type: 'fetch', x: 0, y: 0, config: {} };
+  const node = { id: 'split', type: 'splitout', x: 0, y: 0, config: {} };
+  const old = (nodeId: string) => ({
+    nodeId,
+    status: 'Success',
+    inputSampleJson: JSON.stringify({ main: sample(1) }),
+    outputSampleJson: JSON.stringify({ main: sample(1) }),
+  });
+  render(NodeInspector, {
+    props: {
+      workflow: {
+        name: '',
+        active: false,
+        maxPasses: 1,
+        nodes: [before, node],
+        edges: [{ from: 'api', fromPort: 'main', to: 'split', toPort: 'main' }],
+      },
+      node,
+      def: {
+        type: 'splitout',
+        label: 'Split out',
+        icon: '',
+        tooltip: '',
+        group: 'Transform',
+        inputs: ['main'],
+        outputs: ['main'],
+        fields: [],
+      },
+      options: {},
+      errors: [],
+      run: { nodes: [old('api'), old('split')] } as never,
+      tests: { api: { outputs: { main: sample(2) } } },
+      dirty: true,
+      testRequest: { id: 'split', n: 1 },
+      renameRequest: null,
+      onversion: vi.fn(),
+      onchange: vi.fn(),
+      onrename: vi.fn(),
+      onremove: vi.fn(),
+      onclose: vi.fn(),
+      onnote: vi.fn(),
+      onresize: vi.fn(),
+      labelOf: (id: string) => id,
+    },
+  });
+  await waitFor(() =>
+    expect(api.post).toHaveBeenCalledWith('/api/workflows/nodes/split/test-draft', expect.objectContaining({ rows: [{ id: 2 }] })),
+  );
+});
+
 it('tests a command only after confirmation', async () => {
   vi.mocked(api.post).mockResolvedValue({ outputs: {}, warning: null });
   open({ Command: 'DELETE FROM Items' }, { dirty: true, inputs: ['main'], type: 'command', group: 'Hooks' });

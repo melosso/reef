@@ -1274,6 +1274,25 @@ public class WorkflowRunApiTests(ReefApiFactory factory)
         (await client.PostAsJsonAsync($"/api/workflows/{id}/nodes/scan/test", new JsonArray(), _ct)).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
+    [Fact(DisplayName = "Draft test runs a step of a workflow that was never saved")]
+    public async Task DraftTestRunsWithoutSavedWorkflow()
+    {
+        var client = await factory.CreateAdminClientAsync();
+        var draft = new JsonObject
+        {
+            ["name"] = "Draft",
+            ["nodes"] = new JsonArray(Node("start", "manual"), Node("split", "splitout", new JsonObject { ["Field"] = "monitors" })),
+            ["edges"] = new JsonArray(Edge("start", "split"))
+        };
+        var rows = new JsonArray(new JsonObject { ["monitors"] = new JsonArray(new JsonObject { ["name"] = "blog" }, new JsonObject { ["name"] = "forgejo" }) });
+
+        var test = await client.PostAsJsonAsync("/api/workflows/nodes/split/test-draft", new JsonObject { ["workflow"] = draft, ["rows"] = rows }, _ct);
+
+        test.StatusCode.Should().Be(HttpStatusCode.OK, await test.Content.ReadAsStringAsync(_ct));
+        (await test.Content.ReadFromJsonAsync<JsonObject>(_ct))!["outputs"]!["main"]!["items"]!.AsArray()
+            .Select(i => i!["name"]!.GetValue<string>()).Should().Equal("blog", "forgejo");
+    }
+
     [Fact(DisplayName = "Draft test does not send a stored secret to a changed target")]
     public async Task DraftTestKeepsStoredSecretsOnTheirTarget()
     {

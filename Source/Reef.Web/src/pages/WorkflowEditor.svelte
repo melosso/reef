@@ -33,6 +33,7 @@
   import type { WorkflowCatalog } from '../models/WorkflowCatalog';
   import type { WorkflowExecution } from '../models/WorkflowExecution';
   import type { WorkflowEdge } from '../models/WorkflowEdge';
+  import type { NodeTestResult } from '../models/NodeTestResult';
   import type { WorkflowNode } from '../models/WorkflowNode';
   import type { StepLink } from '../models/StepLink';
   import type { SetupStep } from '../models/SetupStep';
@@ -102,6 +103,7 @@
   let pointer: { x: number; y: number } | null = null;
   let appendFrom = $state<{ node: string; port: string } | null>(null);
   let selectedNote = $state<string | null>(null);
+  let tests = $state.raw<Record<string, NodeTestResult>>({});
   let testRequest = $state<{ id: string; n: number } | null>(null);
   let renameRequest = $state<{ id: string } | null>(null);
   let addAt: XYPosition | null = null;
@@ -208,6 +210,7 @@
       options = opts;
       loaded.nodes.forEach((n) => (n.config ??= {}));
       doc = loaded;
+      tests = {};
       baseline = JSON.stringify(doc);
       savedJson = baseline;
       failed = false;
@@ -514,10 +517,16 @@
     }
   }
 
+  // A new step can reuse the id of a deleted one
+  function pruneTests() {
+    tests = Object.fromEntries(Object.entries(tests).filter(([id]) => doc?.nodes.some((n) => n.id === id)));
+  }
+
   function changed(key: string | null = null) {
     if (!doc) return;
     history.record(baseline, key);
     baseline = JSON.stringify(doc);
+    pruneTests();
     dirty = true;
     revision++;
     recheck();
@@ -569,6 +578,7 @@
     doc = { ...(JSON.parse(snapshot) as Workflow), active: doc?.active ?? false, version: doc?.version };
     baseline = JSON.stringify(doc);
     dirty = baseline !== savedJson;
+    pruneTests();
     if (selected && !doc.nodes.some((n) => n.id === selected)) close();
     revision++;
     recheck();
@@ -591,7 +601,7 @@
     panel = 'closed';
   }
 
-  function addNode(type: string, at?: XYPosition) {
+  function addNode(type: string, at?: XYPosition, config: Record<string, unknown> = {}) {
     if (!doc) return;
     const def = definition(type);
     if (!def) return;
@@ -615,7 +625,13 @@
     }
     if (source && !at && !addAt)
       while (doc.nodes.some((n) => Math.abs(n.x - position.x) < CARD_WIDTH && Math.abs(n.y - position.y) < 120)) position.y += 160;
-    doc.nodes.push({ id, type, x: position.x, y: position.y, config: selectSecret(def.fields, defaultsFor(def.fields), options) });
+    doc.nodes.push({
+      id,
+      type,
+      x: position.x,
+      y: position.y,
+      config: { ...selectSecret(def.fields, defaultsFor(def.fields), options), ...config },
+    });
     if (split) {
       doc.edges = doc.edges.filter((e) => e !== split);
       if (def.inputs.length) doc.edges.push({ from: split.from, fromPort: split.fromPort, to: id, toPort: def.inputs[0] });
@@ -628,6 +644,15 @@
     addAt = null;
     changed();
     select(id);
+  }
+
+  // One next step gets the new rows, several next steps stay as they are
+  function splitRows(node: string, column: string, port: string) {
+    const next = doc?.edges.filter((e) => e.from === node && e.fromPort === port) ?? [];
+    insertAt = next.length === 1 ? edgeId(next[0]) : null;
+    appendFrom = insertAt ? null : { node, port };
+    addAt = null;
+    addNode('splitout', undefined, { Field: column });
   }
 
   function openAppend(node: string, port: string) {
@@ -858,6 +883,7 @@
     if ((dirty || !doc?.id) && !(await save())) return;
     if (!doc?.id) return;
     running = true;
+    tests = {};
     try {
       const started = await runWorkflow(doc, trigger);
       if (!started) return;
@@ -1452,9 +1478,12 @@
           {options}
           {errors}
           {run}
+          {tests}
           {dirty}
           {testRequest}
           {renameRequest}
+          ontest={(id, result) => (tests = { ...tests, [id]: result })}
+          onsplit={isTool(doc, selectedNode.id) ? undefined : (column, port) => splitRows(selectedNode!.id, column, port)}
           onchange={(key) => onfieldchange(selectedNode!.id, key)}
           onversion={(version, webhookId) => {
             recordRevision(version, undefined, webhookId);

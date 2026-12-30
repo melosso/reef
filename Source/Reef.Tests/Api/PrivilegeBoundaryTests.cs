@@ -196,7 +196,8 @@ public class PrivilegeBoundaryTests(ReefApiFactory factory)
         var id = (await created.Content.ReadFromJsonAsync<JsonObject>(_ct))!["id"]!.GetValue<string>();
         var draft = Workflow("fetch", new JsonObject { ["From"] = "Local", ["Path"] = "/etc", ["Pattern"] = "hostname" });
 
-        (await user.PostAsJsonAsync($"/api/workflows/{id}/nodes/step/test-draft", new JsonObject { ["workflow"] = draft }, _ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await user.PostAsJsonAsync($"/api/workflows/{id}/nodes/step/test-draft", new JsonObject { ["workflow"] = draft.DeepClone() }, _ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await user.PostAsJsonAsync("/api/workflows/nodes/step/test-draft", new JsonObject { ["workflow"] = draft }, _ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Fact]

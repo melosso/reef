@@ -48,9 +48,9 @@ public class WorkflowService(WorkflowStore store, WorkflowSecrets secrets, Workf
     }
 
     // Only errors on the tested step block a draft, other steps may be unfinished
-    public async Task<WorkflowDocument> PrepareDraftAsync(WorkflowDocument document, WorkflowDocument stored, string nodeId, CancellationToken ct)
+    public async Task<WorkflowDocument> PrepareDraftAsync(WorkflowDocument document, WorkflowDocument? stored, string nodeId, CancellationToken ct)
     {
-        document.Id = stored.Id;
+        document.Id = stored?.Id ?? 0;
         StepErrors.Upgrade(document.Nodes);
         FetchPagination.Upgrade(document.Nodes);
         var errors = (await ValidateAsync(document, ct)).Where(e => e.NodeId == nodeId).ToList();

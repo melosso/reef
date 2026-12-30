@@ -31,6 +31,15 @@ describe('items table', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(150);
   });
 
+  it('offers to split only list columns', async () => {
+    const onsplit = vi.fn();
+    const lists: ItemsSample = { ...sample, items: [{ monitors: [{ name: 'blog' }], incidents: [], tz: 'UTC' }], total: 1 };
+    render(ItemsTable, { outputs: { main: lists }, empty: '', onsplit });
+    expect(screen.getAllByRole('button', { name: /^Split/ })).toHaveLength(1);
+    await fireEvent.click(screen.getByRole('button', { name: 'Split monitors into rows' }));
+    expect(onsplit).toHaveBeenCalledExactlyOnceWith('monitors', 'main');
+  });
+
   it('drags a nested key as an expression', async () => {
     const nested: ItemsSample = { ...sample, items: [{ monitors: [{ 'up time': 100 }] }], total: 1 };
     render(ItemsTable, { outputs: { main: nested }, empty: '', mappable: true });

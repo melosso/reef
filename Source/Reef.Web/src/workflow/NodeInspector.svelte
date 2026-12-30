@@ -36,9 +36,12 @@
     options,
     errors,
     run,
+    tests = {},
     dirty,
     testRequest,
     renameRequest,
+    ontest,
+    onsplit,
     onchange,
     onversion,
     onrename,
@@ -54,9 +57,12 @@
     options: Options;
     errors: FieldError[];
     run: WorkflowExecution | null;
+    tests?: Record<string, NodeTestResult>;
     dirty: boolean;
     testRequest: { id: string; n: number } | null;
     renameRequest: { id: string } | null;
+    ontest?: (id: string, result: NodeTestResult) => void;
+    onsplit?: (column: string, port: string) => void;
     onchange: (key: string) => void;
     onversion: (version: number, webhookId: string) => void;
     onrename: (name: string) => void;
@@ -81,7 +87,7 @@
   let wideWidth = $state(wideStore.load());
   let tab = $state<'settings' | 'input' | 'output'>('settings');
   let renaming = $state(false);
-  let test = $state<NodeTestResult | null>(null);
+  const test = $derived<NodeTestResult | null>(tests[node.id] ?? null);
   let testing = $state(false);
   let hookUrl = $state<string | null>(null);
 
@@ -120,28 +126,23 @@
   const output = $derived(test?.outputs ?? samples(latest));
   const input = $derived.by(() => {
     const result: Record<string, ItemsSample> = {};
-    if (!run) return result;
-    if (latest?.inputSampleJson) return samples(latest, 'input');
-    for (const edge of workflow.edges.filter((e) => e.to === node.id)) {
-      const sample = samples(lastPass(run.nodes, edge.from))[edge.fromPort];
+    const incoming = workflow.edges.filter((e) => e.to === node.id);
+    const last = (id: string) => lastPass(run?.nodes ?? [], id);
+    // A test or a new step before this one replaces the input of the run
+    if (latest?.inputSampleJson && incoming.every((e) => last(e.from) && !tests[e.from])) return samples(latest, 'input');
+    for (const edge of incoming) {
+      const sample = (tests[edge.from]?.outputs ?? samples(last(edge.from)))[edge.fromPort];
       const source = workflow.nodes.find((n) => n.id === edge.from);
       if (sample) result[`${source?.name || edge.from}${edge.fromPort === 'main' ? '' : ` ${edge.fromPort}`}`] = sample;
     }
     return result;
   });
   const inputColumns = $derived([...new Set(Object.values(input).flatMap((s) => s.columns.map((c) => c.name)))]);
-  const testBlocked = $derived(
-    FULL_RUN_ONLY.includes(def.group)
-      ? `${def.label} sends or changes data and runs only in a full run`
-      : !workflow.id
-        ? 'Save the workflow to test this step'
-        : null,
-  );
+  const testBlocked = $derived(FULL_RUN_ONLY.includes(def.group) ? `${def.label} sends or changes data and runs only in a full run` : null);
 
   const nodeId = $derived(node.id);
   $effect(() => {
     void nodeId;
-    test = null;
     hookUrl = null;
     added = [];
   });
@@ -217,10 +218,15 @@
     )
       return;
     testing = true;
+    const id = node.id;
     try {
       const rows = Object.values(input).flatMap((s) => s.items);
-      test = await api.post<NodeTestResult>(`/api/workflows/${workflow.id}/nodes/${node.id}/test-draft`, { workflow, rows });
-      if (test.warning) notify.warning(test.warning, { key: 'node-test' });
+      const result = await api.post<NodeTestResult>(`/api/workflows${workflow.id ? `/${workflow.id}` : ''}/nodes/${id}/test-draft`, {
+        workflow,
+        rows,
+      });
+      ontest?.(id, result);
+      if (result.warning) notify.warning(result.warning, { key: 'node-test' });
     } catch (e) {
       notify.fail(e, 'node-test');
     } finally {
@@ -454,7 +460,7 @@
       <pre class="error">{failure}</pre>
     {:else}
       {#if warning && !test}<pre class="error warn">{warning}</pre>{/if}
-      <ItemsTable outputs={output} empty="No output" />
+      <ItemsTable outputs={output} empty="No output" {onsplit} />
     {/if}
   {/snippet}
   {#if wide}

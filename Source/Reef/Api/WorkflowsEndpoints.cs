@@ -20,18 +20,28 @@ public static class WorkflowsEndpoints
     {
         var group = app.MapGroup("/api/workflows").RequireAuthorization();
 
+        // GET /api/workflows
         group.MapGet("/", List);
         group.MapGet("/catalog", async ([FromServices] WorkflowTools tools, CancellationToken ct) => Results.Ok(await tools.CatalogAsync(ct)));
         group.MapGet("/{id:ulid(Workflows)}", Get);
         group.MapPost("/", Create);
         group.MapPut("/{id:ulid(Workflows)}", Update);
         group.MapPut("/{id:ulid(Workflows)}/active", SetActive);
+
+        // DELETE /api/workflows/{id}
         group.MapDelete("/{id:ulid(Workflows)}", Delete);
+
+        // POST /api/workflows/{id}
         group.MapPost("/{id:ulid(Workflows)}/run", Run);
         group.MapPost("/check", (WorkflowDocument document, [FromServices] WorkflowIds ids, [FromServices] WorkflowChecker checker, CancellationToken ct) => Check(null, document, ids, checker, ct));
         group.MapPost("/{id:ulid(Workflows)}/check", (int id, WorkflowDocument document, [FromServices] WorkflowIds ids, [FromServices] WorkflowChecker checker, CancellationToken ct) => Check(id, document, ids, checker, ct));
         group.MapPost("/{id:ulid(Workflows)}/nodes/{node}/test", Test);
-        group.MapPost("/{id:ulid(Workflows)}/nodes/{node}/test-draft", TestDraft);
+        group.MapPost("/nodes/{node}/test-draft", (string node, TestDraftRequest request, HttpContext context, [FromServices] WorkflowService service, [FromServices] NodeTester tester, [FromServices] WorkflowIds ids,
+            [FromServices] AuditService audit, [FromServices] PrivilegedSettingsGuard guard, CancellationToken ct) => TestDraft(null, node, request, context, service, tester, ids, audit, guard, ct));
+        group.MapPost("/{id:ulid(Workflows)}/nodes/{node}/test-draft", (int id, string node, TestDraftRequest request, HttpContext context, [FromServices] WorkflowService service, [FromServices] NodeTester tester, [FromServices] WorkflowIds ids,
+            [FromServices] AuditService audit, [FromServices] PrivilegedSettingsGuard guard, CancellationToken ct) => TestDraft(id, node, request, context, service, tester, ids, audit, guard, ct));
+        
+        // GET /api/workflows/{id}/executions
         group.MapGet("/{id:ulid(Workflows)}/executions", (int id, [FromServices] WorkflowRunStore runs, CancellationToken ct) => runs.ListAsync(id, 50, ct));
         app.MapGet("/api/workflow-executions", async ([FromQuery] int? workflowId, [FromQuery] string? status, [FromServices] WorkflowRunStore runs, CancellationToken ct,
             [FromQuery] int page = 1, [FromQuery] int pageSize = 25, [FromQuery] string? sort = null, [FromQuery] bool descending = false,
@@ -42,6 +52,8 @@ public static class WorkflowsEndpoints
             var (data, total) = await runs.PageAsync(page, pageSize, workflowId, string.IsNullOrWhiteSpace(status) ? null : status, sort, descending, search?.Trim(), hours, ct);
             return Results.Ok(new { data, totalCount = total, page, pageSize, totalPages = Math.Max(1, (total + pageSize - 1) / pageSize) });
         }).RequireAuthorization();
+
+        // GET /api/workflow-executions/latest
         app.MapGet("/api/workflow-executions/latest", (WorkflowRunStore runs, CancellationToken ct) => runs.LatestPerWorkflowAsync(ct)).RequireAuthorization();
         app.MapGet("/api/workflow-executions/{id:ulid(WorkflowExecutions)}", async (int id, [FromServices] WorkflowRunStore runs, CancellationToken ct) =>
             await runs.GetAsync(id, ct) is { } run ? Results.Ok(run) : Results.NotFound()).RequireAuthorization();
@@ -121,17 +133,17 @@ public static class WorkflowsEndpoints
     private static Task<IResult> Test(int id, string node, HttpRequest request, [FromServices] NodeTester tester, CancellationToken ct) =>
         TestResult(async () => await tester.TestAsync(id, node, await JsonItems.ReadAsync(request.Body, ct), ct));
 
-    private static Task<IResult> TestDraft(int id, string node, TestDraftRequest request, HttpContext context, [FromServices] WorkflowService service, [FromServices] NodeTester tester,
-        [FromServices] WorkflowIds ids, [FromServices] AuditService audit, [FromServices] PrivilegedSettingsGuard guard, CancellationToken ct) =>
+    private static Task<IResult> TestDraft(int? id, string node, TestDraftRequest request, HttpContext context, WorkflowService service, NodeTester tester,
+        WorkflowIds ids, AuditService audit, PrivilegedSettingsGuard guard, CancellationToken ct) =>
         TestResult(async () =>
         {
             if (request.Workflow is not { } document)
                 throw new InvalidOperationException("Workflow is required");
-            var stored = await service.GetAsync(id, ct) ?? throw new KeyNotFoundException("Workflow not found");
+            var stored = id is { } saved ? await service.GetAsync(saved, ct) ?? throw new KeyNotFoundException("Workflow not found") : null;
             document = ids.ToInternal(document);
             guard.Check(document, stored);
             var draft = await service.PrepareDraftAsync(document, stored, node, ct);
-            await audit.LogAsync("Workflow", id, "Step tested", context.User.Identity?.Name ?? "Unknown", (string?)null, context);
+            await audit.LogAsync("Workflow", id ?? 0, "Step tested", context.User.Identity?.Name ?? "Unknown", (string?)null, context);
             return await tester.TestWithCommandsAsync(draft, node, request.Rows is { } rows ? JsonItems.From(rows) : new WorkflowItems(), ct);
         });
 

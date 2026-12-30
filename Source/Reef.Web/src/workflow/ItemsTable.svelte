@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Copy } from '@lucide/svelte';
+  import { Copy, Ungroup } from '@lucide/svelte';
   import SampleFiles from './SampleFiles.svelte';
   import ValueTree from './ValueTree.svelte';
   import { startMapping } from '../lib/mapping';
@@ -15,12 +15,14 @@
     action = '',
     fileMode = 'count',
     mappable = false,
+    onsplit,
   }: {
     outputs: Record<string, ItemsSample>;
     empty: string;
     action?: string;
     fileMode?: 'count' | 'list' | 'hidden';
     mappable?: boolean;
+    onsplit?: (column: string, port: string) => void;
   } = $props();
 
   const groups = $derived(outputs.main?.groups);
@@ -35,6 +37,7 @@
   );
   const json = $derived(sample ? JSON.stringify(sample.items, null, 2) : '');
   let asJson = $state(false);
+  const lists = $derived(onsplit && sample ? columns.filter((c) => sample.items.some((i) => Array.isArray(i[c]) && i[c].length)) : []);
 </script>
 
 {#if !sample}
@@ -82,7 +85,21 @@
       <table class="data">
         <thead>
           <tr>
-            {#each columns as c (c)}<th draggable={mappable} ondragstart={(e) => startMapping(e, [c])}>{c}</th>{/each}
+            {#each columns as c (c)}
+              <th draggable={mappable} ondragstart={(e) => startMapping(e, [c])}>
+                {c}
+                {#if lists.includes(c)}
+                  <button
+                    type="button"
+                    aria-label="Split {c} into rows"
+                    {@attach tooltip(() => 'Split into rows')}
+                    onclick={() => onsplit?.(c, groups && port !== 'error' ? 'main' : port!)}
+                  >
+                    <Ungroup size={14} />
+                  </button>
+                {/if}
+              </th>
+            {/each}
           </tr>
         </thead>
         <tbody>
