@@ -92,7 +92,7 @@ public class EncryptionService
             if (!(encryptedContent.Contains("Server=", StringComparison.OrdinalIgnoreCase) ||
                   encryptedContent.Contains("Data Source=", StringComparison.OrdinalIgnoreCase)))
             {
-                throw new ArgumentException($"Connection string does not appear valid for SQL Server: '{encryptedContent}'");
+                throw new ArgumentException("The stored connection string is not valid");
             }
             return encryptedContent;
         }
