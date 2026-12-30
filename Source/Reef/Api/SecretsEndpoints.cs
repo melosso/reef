@@ -3,6 +3,7 @@ using Reef.Core.Agents;
 using Reef.Core.PublicIds;
 using Reef.Core.Secrets;
 using Reef.Core.Secrets.Models;
+using Reef.Core.Security;
 using Reef.Core.Services;
 
 namespace Reef.Api;
@@ -55,8 +56,10 @@ public static class SecretsEndpoints
         }
     }
 
-    private static async Task<IResult> Update(int id, [FromBody] Secret secret, HttpContext context, [FromServices] SecretService secrets, [FromServices] AuditService audit, CancellationToken ct)
+    private static async Task<IResult> Update(int id, [FromBody] Secret secret, HttpContext context, [FromServices] SecretService secrets, [FromServices] AuditService audit,
+        [FromServices] PrivilegedSettingsGuard guard, CancellationToken ct)
     {
+        guard.CheckSecret();
         try
         {
             if (await secrets.UpdateAsync(id, secret, ct) is not { } saved)
@@ -70,8 +73,10 @@ public static class SecretsEndpoints
         }
     }
 
-    private static async Task<IResult> Delete(int id, HttpContext context, [FromServices] SecretService secrets, [FromServices] AuditService audit, CancellationToken ct)
+    private static async Task<IResult> Delete(int id, HttpContext context, [FromServices] SecretService secrets, [FromServices] AuditService audit,
+        [FromServices] PrivilegedSettingsGuard guard, CancellationToken ct)
     {
+        guard.CheckSecret();
         try
         {
             if (!await secrets.DeleteAsync(id, ct))

@@ -562,7 +562,7 @@ public partial class Program
         // Cache prevention for sensitive API endpoints
         app.Use(async (context, next) =>
         {
-            if (context.Request.Path.StartsWithSegments("/api/destinations"))
+            if (context.Request.Path.StartsWithSegments("/api/destinations") || context.Request.Path.StartsWithSegments("/api/secrets"))
             {
                 context.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate, max-age=0";
                 context.Response.Headers.Pragma = "no-cache";
