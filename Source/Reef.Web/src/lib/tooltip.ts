@@ -25,6 +25,15 @@ function normalize(param: Param): { text: string; placement: Placement } {
 
 function tooltipAction(node: HTMLElement, param: Param) {
   let current = normalize(param);
+  let pointerX: number | null = null;
+
+  // An element wider than the tooltip anchors it to the pointer, because its center can be far away
+  const anchor = (el: HTMLElement) => {
+    const rect = node.getBoundingClientRect();
+    if (pointerX === null || current.placement !== 'top' || rect.width <= el.offsetWidth) return node;
+    const at = new DOMRect(pointerX, rect.top, 0, rect.height);
+    return { contextElement: node, getBoundingClientRect: () => at };
+  };
 
   const show = async () => {
     if (!current.text) return;
@@ -33,7 +42,7 @@ function tooltipAction(node: HTMLElement, param: Param) {
     el.textContent = current.text;
     el.hidden = false;
     node.setAttribute('aria-describedby', el.id);
-    const { x, y } = await computePosition(node, el, {
+    const { x, y } = await computePosition(anchor(el), el, {
       placement: current.placement,
       middleware: [offset(6), flip(), shift({ padding: 8 })],
     });
@@ -47,14 +56,30 @@ function tooltipAction(node: HTMLElement, param: Param) {
     node.removeAttribute('aria-describedby');
   };
 
-  const events: [string, () => void][] = [
-    ['mouseenter', show],
-    ['mouseleave', hide],
+  const enter = (event: MouseEvent) => {
+    pointerX = event.clientX;
+    void show();
+  };
+
+  const move = (event: MouseEvent) => {
+    pointerX = event.clientX;
+    if (owner === node) void show();
+  };
+
+  const leave = () => {
+    pointerX = null;
+    hide();
+  };
+
+  const events: [string, (event: never) => void][] = [
+    ['mouseenter', enter],
+    ['mousemove', move],
+    ['mouseleave', leave],
     ['focusin', show],
     ['focusout', hide],
     ['pointerdown', hide],
   ];
-  events.forEach(([name, fn]) => node.addEventListener(name, fn));
+  events.forEach(([name, fn]) => node.addEventListener(name, fn as EventListener));
 
   return {
     update(next: Param) {
@@ -65,7 +90,7 @@ function tooltipAction(node: HTMLElement, param: Param) {
     },
     destroy() {
       hide();
-      events.forEach(([name, fn]) => node.removeEventListener(name, fn));
+      events.forEach(([name, fn]) => node.removeEventListener(name, fn as EventListener));
     },
   };
 }
