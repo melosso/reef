@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Info, Plus, X } from '@lucide/svelte';
-  import { dropColumn } from '../lib/mapping';
+  import { dropColumn, refuseMapping } from '../lib/mapping';
   import { tooltip } from '../lib/tooltip';
   import CodeEditor from './CodeEditor.svelte';
   import { defaultsFor, getPath, listOf, setPath, suggestions, textOf } from './config';
@@ -34,7 +34,7 @@
   let models = $state.raw<FieldOption[]>([]);
   const suggested = $derived(suggestions(field, textOf(value), columns));
   const picked = $derived(listOf(value));
-  const source = $derived(field.columns?.find((c) => c.format === 'column'));
+  const source = $derived(field.columns?.find((c) => c.format === 'column' || c.format === 'newColumn'));
   const unmapped = $derived(source ? columns.filter((c) => !rows().some((r) => r[source.key] === c)) : []);
   const hasEmpty = $derived(choices.some((o) => o.value === ''));
 
@@ -111,7 +111,7 @@
       </span>{/if}
   </label>
 {:else}
-  <div class="field">
+  <div class="field" role="presentation" ondragover={(e) => refuseMapping(e, field.kind)}>
     <label for={id} class={{ invalid: !!error }} {@attach tooltip(() => (error ? { text: error, placement: 'top-start' } : null))}>
       {field.label}{#if field.required}<span class="req" aria-hidden="true">*</span>{/if}
       {#if hint}<span class="hint" {@attach tooltip(() => ({ text: hint, placement: 'left' }))}>

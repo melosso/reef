@@ -25,7 +25,7 @@ export function textOf(value: unknown): string {
 }
 
 export function suggestions(field: CatalogField, text: string, columns: string[]): FieldOption[] {
-  if (field.format === 'column' || field.format === 'identifier') return columns.map((value) => ({ value, label: '' }));
+  if (['column', 'newColumn', 'identifier'].includes(field.format ?? '')) return columns.map((value) => ({ value, label: '' }));
   if (field.format === 'columns') {
     const head = /^.*,\s*/s.exec(text)?.[0] ?? '';
     const used = head.split(',').map((c) => c.trim());

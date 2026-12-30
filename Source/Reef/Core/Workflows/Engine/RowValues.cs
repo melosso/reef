@@ -22,14 +22,32 @@ public static class RowValues
 
     // Path name.first reads a nested value unless a column has that exact name
     public static object? Get(Dictionary<string, object?> row, string path) =>
-        row.TryGetValue(path, out var value) ? value : path.Contains('.') ? path.Split('.').Aggregate((object?)row, Step) : null;
+        row.TryGetValue(path, out var value) ? value : Find(row, path, out var nested) ? nested : null;
 
-    private static object? Step(object? value, string key) => value switch
+    // Keys can contain dots so the longest matching key goes first
+    private static bool Find(object? value, string path, out object? found)
     {
-        IDictionary<string, object?> map => map.TryGetValue(key, out var next) ? next : null,
-        IList list when int.TryParse(key, out var index) && index >= 0 && index < list.Count => list[index],
-        _ => null
-    };
+        for (var end = path.Length; end > 0; end = path.LastIndexOf('.', end - 1))
+        {
+            if (!Step(value, path[..end], out found))
+                continue;
+            if (end == path.Length || Find(found, path[(end + 1)..], out found))
+                return true;
+        }
+        found = null;
+        return false;
+    }
+
+    private static bool Step(object? value, string key, out object? next)
+    {
+        next = null;
+        if (value is IDictionary<string, object?> map)
+            return map.TryGetValue(key, out next);
+        if (value is not IList list || !int.TryParse(key, out var index) || index < 0 || index >= list.Count)
+            return false;
+        next = list[index];
+        return true;
+    }
 
     public static Dictionary<string, object?> Flat(Dictionary<string, object?> row) => row.ToDictionary(c => c.Key, c => Flat(c.Value));
 

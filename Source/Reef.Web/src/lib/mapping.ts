@@ -23,9 +23,17 @@ export function droppedPath(e: DragEvent): Path | null {
 
 // Other fields use the native text drop
 export function dropColumn(e: DragEvent, format: string | undefined, current: string, commit: (value: string) => void): void {
-  const path = format === 'column' || format === 'columns' ? droppedPath(e) : null;
+  const path = ['column', 'columns', 'newColumn'].includes(format ?? '') ? droppedPath(e) : null;
   if (!path) return;
   e.preventDefault();
+  if (format === 'newColumn') return commit(String(path.filter((part) => typeof part === 'string').at(-1)));
   const kept = format === 'columns' ? current.replace(/[\s,]+$/, '') : '';
   commit(kept ? `${kept}, ${path.join('.')}` : path.join('.'));
+}
+
+// The backend does not run expressions in these fields
+export function refuseMapping(e: DragEvent, kind: string): void {
+  if (!['json', 'list', 'number', 'password'].includes(kind) || !e.dataTransfer?.types.includes(PATH_TYPE)) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'none';
 }

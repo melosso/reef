@@ -165,7 +165,7 @@ public static class WorkflowNodeCatalog
             [
                 new() { Key = "Fields", Label = "Fields", Kind = NodeFieldKinds.Table, Required = true, Columns =
                 [
-                    new() { Key = "name", Label = "Column", Required = true, Format = NodeFieldFormats.Column },
+                    new() { Key = "name", Label = "Column", Required = true, Format = NodeFieldFormats.NewColumn },
                     new() { Key = "value", Label = "Value", Tooltip = "Type text or an expression, like {{ json.price * json.quantity }}" }
                 ] },
                 new() { Key = "KeepOtherColumns", Label = "Preserve unmapped columns", Kind = NodeFieldKinds.Bool, Default = true },

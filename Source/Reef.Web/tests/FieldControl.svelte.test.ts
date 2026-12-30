@@ -107,3 +107,20 @@ it('adds a dropped key to a column field as a dot path', async () => {
   await fireEvent.drop(screen.getByLabelText('Key columns'), { dataTransfer: { getData: () => '["monitors",0,"name"]' } });
   expect(config.KeyColumns).toBe('id, monitors.0.name');
 });
+
+it('names a new column after the dropped key', async () => {
+  const columns: CatalogField[] = [{ key: 'name', label: 'Column', kind: 'text', format: 'newColumn' }];
+  const config = open({ key: 'Fields', label: 'Fields', kind: 'table', columns }, { Fields: [{ name: '' }] });
+  await fireEvent.drop(screen.getByRole('textbox', { name: 'Column' }), { dataTransfer: { getData: () => '["monitors",0,"name"]' } });
+  expect(config.Fields).toEqual([{ name: 'name' }]);
+});
+
+it.each([
+  ['json', 'none'],
+  ['text', 'copy'],
+] as const)('sets the drop effect of a dragged key on a %s field to %s', async (kind, effect) => {
+  open({ key: 'Headers', label: 'Headers', kind }, {});
+  const dataTransfer = { types: ['application/x-reef-path'], dropEffect: 'copy' };
+  await fireEvent.dragOver(screen.getByLabelText('Headers'), { dataTransfer });
+  expect(dataTransfer.dropEffect).toBe(effect);
+});
