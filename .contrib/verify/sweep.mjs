@@ -79,6 +79,8 @@ for (const [route, path] of Object.entries(ROUTES)) {
       } catch (e) {
         failure = e.message.split('\n').slice(0, 6).join(' ');
       }
+      // The page needs time to show the message that it logged
+      if (issues.length > before) await page.waitForTimeout(800);
       check(`${route} controls`, `${c.tag.toLowerCase()} ${kind(c.name)}`, !failure && issues.length === before, `${failure} ${issues.slice(before).join('\n')}`);
       // Each control starts from the page as it opens, without the filters it saved
       await page.evaluate(() => Object.keys(localStorage).filter((k) => k !== 'reef_session').forEach((k) => localStorage.removeItem(k)));

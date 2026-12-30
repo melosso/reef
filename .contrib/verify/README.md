@@ -11,11 +11,17 @@ You need Docker, Node.js, the .NET SDK and a folder with Playwright and Chromium
    docker run -d --name reef-chain-pg -e POSTGRES_PASSWORD=chain -p 127.0.0.1:18230:5432 postgres:18-alpine
    docker run -d --name reef-chain-mail -p 127.0.0.1:18231:1025 -p 127.0.0.1:18232:8025 axllent/mailpit
    docker run -d --name reef-chain-sql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD=Verify-Pass-123 -p 127.0.0.1:18234:1433 mcr.microsoft.com/mssql/server:2022-latest
+   docker run -d --name reef-sec-pg -e 'POSTGRES_PASSWORD=p;w=1"{x}' -p 127.0.0.1:18330:5432 postgres:18-alpine
+   docker run -d --name reef-sec-sql -e ACCEPT_EULA=Y -e 'MSSQL_SA_PASSWORD=Verify;Pa=ss-123' -p 127.0.0.1:18334:1433 mcr.microsoft.com/mssql/server:2022-latest
+   docker run -d --name reef-sec-my -e 'MYSQL_ROOT_PASSWORD=My;Pa=ss-123' -p 127.0.0.1:18336:3306 mysql:8.4
+   docker run -d --name reef-sec-mq -e RABBITMQ_DEFAULT_USER=reef -e 'RABBITMQ_DEFAULT_PASS=Mq/p@ss:1%+' -p 127.0.0.1:18337:5672 rabbitmq:4.4-alpine
+   docker run -d --name reef-sec-az -p 127.0.0.1:18338:10000 mcr.microsoft.com/azure-storage/azurite azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck
+   docker run -d --name reef-sec-kafka --env-file .contrib/verify/kafka.env -p 127.0.0.1:18339:9092 apache/kafka:4.4.0
    ```
 2. Publish the working tree to `$PUB_DIR/pub-HEAD`.
 3. Set `PUB_DIR`, `WORK_DIR` (an empty folder for reports) and `PLAYWRIGHT_DIR`.
 4. Run the chain: `node .contrib/verify/chain.mjs`
-5. Run the browser checks: `node .contrib/verify/server.mjs start`, then `pages.mjs`, `forms.mjs`, `flows.mjs`, `sweep.mjs` and `export.mjs`. Restart the server before each script.
+5. Run the browser checks: `node .contrib/verify/server.mjs start`, then `pages.mjs`, `forms.mjs`, `flows.mjs`, `sweep.mjs`, `secrets.mjs` and `export.mjs`. Restart the server before each script, or give each script its own `WORK_DIR` and `UI_PORT` to run them at the same time.
 6. Update this page: `node .contrib/verify/checklist.mjs`
 
 | Script | Checks |
@@ -25,6 +31,7 @@ You need Docker, Node.js, the .NET SDK and a folder with Playwright and Chromium
 | `forms.mjs` | The five record forms: empty, long, special and hostile input, double save, cancel, keyboard |
 | `flows.mjs` | Sign-in, shell, runs, inbox, admin, account, editor and Smart Sync state |
 | `sweep.mjs` | Every control on every route, and the settings of every step type |
+| `secrets.mjs` | Secrets in connection strings against real servers, and a search for their values in responses, pages, MCP, logs and database files |
 | `export.mjs` | The export of `seed.sh --export` with locks, timeouts, closed connections, busy files and parallel runs |
 
 ## Edge cases
@@ -93,7 +100,7 @@ The sweep used every control once.
 - [x] `/admin/users`: button New user, button Username, button Role, button Status, button Last seen, button Created, button Edit …, button Delete …
 - [x] `/admin/api-keys`: button New API key, button Name, button Status, button Created, button Expires, button Last used
 - [x] `/admin/oidc`: input OIDC sign-in enabled, input Provider name, input Issuer URL, button Copy …, input Client ID, input Client secret, input Scopes, input Username claim, input Email claim, input Create accounts on first sign-in, button Save settings
-- [x] `/admin/mcp`: input MCP access enabled, button Save settings, button Copy …, input Build workflows, input Read and add preferences, input Share new workflows, input Failing orders, input Good orders, input Hourly orders, input Mail with approval, input Thirty steps, input Very long name with many words to see how rows, headers and , input Webhook orders, button New client
+- [x] `/admin/mcp`: input MCP access enabled, button Save settings, button Copy …, input Build workflows, input Add preferences, input Expose new workflows, input Failing orders, input Good orders, input Hourly orders, input Mail with approval, input Thirty steps, input Very long name with many words to see how rows, headers and , input Webhook orders, button New client
 - [x] `/admin/context`: button New preference, button New skill, button View …
 - [x] `/admin/notifications`: input Send email notifications, button Send test email, button Save settings, select Email destination, input Recipients, input Add a link button to Reef, input Database size above threshold, input Threshold in MB, input New pending email approvals, input Workflow failed, input Workflow succeeded, input Job failed, input Job succeeded, input API key created, input User created, input Webhook created
 - [x] `/admin/email-templates`: select Notification, button Preview, button Reset to default, button Save template, input Subject, input Button text, input Button URL, div HTML body

@@ -156,6 +156,7 @@ flow('workflows: list', '/workflows', async (p, ok) => {
   await p.getByRole('checkbox', { name: 'Select To delete' }).check();
   await button(p, /^Delete/).first().click();
   await confirmDialog(p);
+  await p.getByRole('link', { name: 'To delete', exact: true }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
   await settle(p);
   ok('Bulk delete removes only the chosen one', !/To delete/.test(await main(p).innerText()) && /Good orders/.test(await main(p).innerText()) && copy.status === 201);
 });
@@ -332,6 +333,7 @@ flow('admin: settings are kept', '/admin/notifications', async (p, ok) => {
   await p.goto('/admin/email-templates');
   await settle(p);
   const subject = await p.getByLabel('Subject').inputValue();
+  ok('HTML is highlighted', (await p.locator('.cm-line span[class]').count()) > 5);
   await p.getByLabel('Subject').fill('Flow subject');
   await button(p, 'Save template').click();
   ok('Mail template is saved', await toast(p, /saved/i), await toasts(p));
@@ -343,7 +345,7 @@ flow('admin: settings are kept', '/admin/notifications', async (p, ok) => {
   await p.keyboard.press('Escape');
   await button(p, 'Reset to default').click();
   if (await p.locator('dialog[open]').count()) await confirmDialog(p);
-  await settle(p);
+  await p.waitForFunction((s) => [...document.querySelectorAll('input')].some((i) => i.value === s), subject, { timeout: 5000 }).catch(() => {});
   ok('Reset restores the subject', (await p.getByLabel('Subject').inputValue()) === subject, await p.getByLabel('Subject').inputValue());
 
   await p.goto('/admin/oidc');
@@ -367,6 +369,17 @@ flow('admin: MCP and context', '/admin/mcp', async (p, ok) => {
   await p.locator('dialog[open]').getByRole('button', { name: /Done|Close/ }).first().click();
   await settle(p);
   ok('Client is listed', /Flow client/.test(await main(p).innerText()));
+  const edit = () => button(p, 'Edit Flow client').click();
+  await edit();
+  ok('A new client is read-only', !(await p.getByLabel('Run workflows').isChecked()) && !(await p.getByLabel('Change workflows').isChecked()));
+  await p.getByLabel('Run workflows').check();
+  await p.locator('dialog[open] button[type=submit]').click();
+  ok('Client access is saved', await toast(p, /Flow client updated/), await toasts(p));
+  await p.reload();
+  await settle(p);
+  await edit();
+  ok('Client access survives a reload', (await p.getByLabel('Run workflows').isChecked()) && !(await p.getByLabel('Change workflows').isChecked()));
+  await p.keyboard.press('Escape');
   await p.locator('tr', { hasText: 'Flow client' }).getByRole('button').last().click();
   await confirmDialog(p);
   await settle(p);

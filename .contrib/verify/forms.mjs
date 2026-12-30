@@ -205,6 +205,7 @@ for (const [kind, f] of Object.entries(FORMS)) {
   run('session ends', async (p, ok) => {
     await f.fill(p);
     await p.fill(f.name, 'Late');
+    await settle(p);
     await p.context().clearCookies();
     await p.route('**/api/**', (r) => (r.request().url().includes('/api/auth/') ? r.continue() : r.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"Sign in again"}' })));
     await saveButton(p).click();

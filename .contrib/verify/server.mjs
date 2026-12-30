@@ -11,7 +11,8 @@ if (!PUB || !WORK) throw new Error('Set PUB_DIR and WORK_DIR');
 const run = promisify(execFile);
 const dir = join(WORK, 'ui');
 const state = join(WORK, 'ui-server.json');
-const base = 'http://127.0.0.1:18250';
+const port = process.env.UI_PORT ?? '18250';
+const base = `http://127.0.0.1:${port}`;
 const password = 'Verify-Pass-123';
 
 if (existsSync(state)) {
@@ -33,7 +34,7 @@ const env = {
   JWT_SECRET_KEY: 'jwt-verify-0123456789abcdef0123456789abcdef',
   DATABASE_PATH: join(dir, 'data', 'Reef.db'),
   EXPORTS_PATH: join(dir, 'exports'),
-  LISTEN_PORT: '18250',
+  LISTEN_PORT: port,
   LOCALHOST_ONLY: 'true',
   DOTNET_ENVIRONMENT: 'Production',
 };
