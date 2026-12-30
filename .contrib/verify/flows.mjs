@@ -877,6 +877,27 @@ flow('editor: rows that are not matched and source rows', '/workflows', async (p
 flow('editor: unknown workflow', '/workflows/01ARZ3NDEKTSV4RRFFQ69G5FAV', async (p, ok) => {
   ok('Says that it was not found', /not found/i.test(await text(p)), await text(p));
 }, { allow: (t) => /\b404\b/.test(t) });
+flow('editor: buttons of several outputs', '/workflows', async (p, ok) => {
+  const cases = (n) => ({ Column: 'total', Cases: Array.from({ length: n }, (_, i) => ({ Value: `v${i}` })) });
+  const nodes = [['agent', {}], ['if', {}], ['switch', cases(2)], ['switch', cases(3)], ['switch', cases(6)]].map(([type, config], i) => ({ id: `n${i}`, type, x: (i % 3) * 380, y: Math.floor(i / 3) * 220, config }));
+  await p.route(`**/api/workflows/${ids.good}`, async (r) => r.fulfill({ json: { ...(await (await r.fetch()).json()), nodes, edges: [] } }));
+  await p.goto(`/workflows/${ids.good}`);
+  await p.locator('.svelte-flow__node').nth(4).waitFor();
+  await settle(p);
+  const cards = await p.locator('.svelte-flow__node').evaluateAll((all) => all.map((n) => [...n.querySelectorAll('.append')].map((b) => b.getBoundingClientRect()).map((b) => [b.top, b.bottom])));
+  ok('Every output has a button', cards.map((c) => c.length).join() === '2,2,3,4,7', cards.map((c) => c.length).join());
+  ok('Buttons do not overlap', cards.every((c) => c.every(([top], i) => !i || top >= c[i - 1][1])), JSON.stringify(cards));
+  await p.screenshot({ path: join(process.env.WORK_DIR, 'outputs.png') });
+  // The tall step comes first, so the next one must move down
+  nodes.reverse();
+  await p.reload();
+  await p.locator('.svelte-flow__node').nth(4).waitFor();
+  await settle(p);
+  await button(p, 'Tidy up').click();
+  await p.waitForTimeout(400);
+  const boxes = (await p.locator('.svelte-flow__node').evaluateAll((all) => all.map((n) => n.getBoundingClientRect()).map((b) => [b.top, b.bottom]))).sort((a, b) => a[0] - b[0]);
+  ok('Tidy up keeps tall steps apart', boxes.every(([top], i) => !i || top > boxes[i - 1][1]), JSON.stringify(boxes));
+});
 flow('editor: touch tablet', `/workflows/${ids.good}`, async (p, ok) => {
   ok('Toolbar fits', await button(p, 'Save').isVisible());
   await p.locator('.svelte-flow__node').nth(1).click();

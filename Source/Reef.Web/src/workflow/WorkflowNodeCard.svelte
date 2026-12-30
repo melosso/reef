@@ -4,7 +4,7 @@
   import StatusMark, { type StatusKind } from '../components/StatusMark.svelte';
   import { tooltip } from '../lib/tooltip';
   import { stepIcon } from '../editor/icons';
-  import { portLabel } from './graph';
+  import { portLabel, portsHeight } from './graph';
 
   interface CardData {
     label: string;
@@ -59,6 +59,7 @@
     },
   ]}
   style:--lap-delay={card.arrived === undefined ? null : `${card.arrived}ms`}
+  style:min-height={`${portsHeight(card.outputs.length)}px`}
   aria-invalid={card.invalid ? 'true' : undefined}
 >
   {#if card.trigger && !card.readonly && !card.disabled}

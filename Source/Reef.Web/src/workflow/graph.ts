@@ -12,8 +12,11 @@ const COLUMN = 300;
 const ROW = 160;
 const PER_ROW = 8;
 
+// Keeps the buttons of several outputs apart
+export const portsHeight = (outputs: number) => (outputs > 1 ? (outputs + 1) * (outputs < 4 ? 26 : 20) : 0);
+
 // Ranks steps by longest path and wraps every eight ranks
-export function tidy(workflow: Workflow): void {
+export function tidy(workflow: Workflow, height: (node: Workflow['nodes'][number]) => number = () => 0): void {
   const next = new Map<string, string[]>();
   for (const e of workflow.edges) next.set(e.from, [...(next.get(e.from) ?? []), e.to]);
   const incoming = new Set(workflow.edges.map((e) => e.to));
@@ -33,16 +36,18 @@ export function tidy(workflow: Workflow): void {
   const last = Math.max(0, ...rank.values());
   let top = 0;
   for (let row = 0; row * PER_ROW <= last; row++) {
-    let tallest = 1;
+    let bottom = top + ROW;
     for (let col = 0; col < PER_ROW; col++) {
       const column = columns.get(row * PER_ROW + col) ?? [];
-      column.forEach((n, i) => {
+      let y = top;
+      for (const n of column) {
         n.x = col * COLUMN;
-        n.y = top + i * ROW;
-      });
-      tallest = Math.max(tallest, column.length);
+        n.y = y;
+        y += Math.max(ROW, height(n) + 40);
+      }
+      bottom = Math.max(bottom, y);
     }
-    top += tallest * ROW + 80;
+    top = bottom + 80;
   }
 }
 

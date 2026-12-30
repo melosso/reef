@@ -71,6 +71,7 @@
     samples,
     stepKind,
     stepTitle,
+    portsHeight,
     tidy,
   } from '../workflow/graph';
 
@@ -1048,7 +1049,7 @@
       pasted.nodes.some((b, j) => i < j && Math.abs(a.x - b.x) < CARD_WIDTH + 24 && Math.abs(a.y - b.y) < 80),
     );
     if (cramped) {
-      tidy(doc!);
+      tidy(doc!, cardHeight);
       notify.info('Steps rearranged', { key: 'canvas-paste', action: { label: 'Undo', onClick: undo } });
     }
     nodes = nodes.map((n) => (n.selected ? { ...n, selected: false } : n));
@@ -1057,9 +1058,14 @@
     if (pasted.nodes.length) check();
   }
 
+  function cardHeight(node: WorkflowNode) {
+    const def = definition(node.type);
+    return def ? portsHeight(outputsOf(def, node.config).length) : 0;
+  }
+
   function tidyUp() {
     if (!doc) return;
-    tidy(doc);
+    tidy(doc, cardHeight);
     changed();
     setTimeout(() => fit?.(), 50);
   }
