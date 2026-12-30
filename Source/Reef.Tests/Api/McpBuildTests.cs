@@ -96,6 +96,7 @@ public partial class McpBuildTests(ReefApiFactory factory)
                 ["nodes"] = new JsonArray(Node("start", "manual"), Node("run", "command", new() { ["Runs"] = "Script", ["Interpreter"] = "bash", ["InlineScript"] = true, ["Script"] = "id" }))
             };
             var id = (await CallAsync(mcp, "create_workflow_draft", ("draft", draft)))["id"]!.GetValue<string>();
+            (await ErrorAsync(mcp, "test_step", ("workflowId", id), ("stepId", "run"))).Should().Contain("only in a full run");
             var file = new JsonObject
             {
                 ["name"] = $"File {Guid.NewGuid():N}",

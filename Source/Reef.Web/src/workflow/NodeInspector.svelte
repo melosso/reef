@@ -67,7 +67,7 @@
     labelOf: (id: string) => string;
   } = $props();
 
-  const FULL_RUN_ONLY = ['Deliver', 'Hooks'];
+  const FULL_RUN_ONLY = ['Deliver'];
   const wideStore = panelWidth('reef.inspectorWideWidth');
   let wide = $state(false);
   let aside: HTMLElement;
@@ -207,6 +207,15 @@
   });
 
   async function runTest() {
+    if (
+      def.type === 'command' &&
+      !(await confirm({
+        title: 'Run this command?',
+        message: 'The test runs the real command and can change data.',
+        confirm: 'Run command',
+      }))
+    )
+      return;
     testing = true;
     try {
       const rows = Object.values(input).flatMap((s) => s.items);

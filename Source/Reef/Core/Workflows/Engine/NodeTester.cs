@@ -19,12 +19,19 @@ public class NodeTester(WorkflowService workflows, NodeInvoker invoker)
         return await TestAsync(workflow, nodeId, input, folder, ct);
     }
 
+    // A person starts this test and confirms it, so the command really runs
+    public async Task<NodeResult> TestWithCommandsAsync(WorkflowDocument workflow, string nodeId, WorkflowItems input, CancellationToken ct)
+    {
+        using var folder = new TestFolder();
+        return await TestAsync(workflow, nodeId, input, folder, ct, allowCommands: true);
+    }
+
     // Tests skip run commits. The caller keeps the folder while later steps read its files
-    public async Task<NodeResult> TestAsync(WorkflowDocument workflow, string nodeId, WorkflowItems input, TestFolder folder, CancellationToken ct)
+    public async Task<NodeResult> TestAsync(WorkflowDocument workflow, string nodeId, WorkflowItems input, TestFolder folder, CancellationToken ct, bool allowCommands = false)
     {
         var node = workflow.Nodes.FirstOrDefault(n => n.Id == nodeId) ?? throw new KeyNotFoundException($"Step '{nodeId}' not found");
         var definition = WorkflowNodeCatalog.Catalog.Find(node.Type);
-        if (definition is null || FullRunOnly.Contains(definition.Group))
+        if (definition is null || (FullRunOnly.Contains(definition.Group) && !(allowCommands && node.Type == "command")))
             throw new InvalidOperationException($"{definition?.Label ?? node.Type} sends or changes data and runs only in a full run");
         if (node.Type == "fetch" && node.Config is { } config && NodeConfig.Text(config, "From") == "Http" && ChangingMethods.Contains(NodeConfig.Text(config, "Method")))
             throw new InvalidOperationException($"A {NodeConfig.Text(config, "Method")} request changes data and runs only in a full run");

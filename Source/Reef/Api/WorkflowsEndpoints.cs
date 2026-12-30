@@ -131,7 +131,7 @@ public static class WorkflowsEndpoints
             guard.Check(document, stored);
             var draft = await service.PrepareDraftAsync(ids.ToInternal(document), stored, node, ct);
             await audit.LogAsync("Workflow", id, "Step tested", context.User.Identity?.Name ?? "Unknown", (string?)null, context);
-            return await tester.TestAsync(draft, node, request.Rows is { } rows ? JsonItems.From(rows) : new WorkflowItems(), ct);
+            return await tester.TestWithCommandsAsync(draft, node, request.Rows is { } rows ? JsonItems.From(rows) : new WorkflowItems(), ct);
         });
 
     private static async Task<IResult> Check(int? id, WorkflowDocument document, WorkflowIds ids, WorkflowChecker checker, CancellationToken ct)
