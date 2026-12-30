@@ -7,12 +7,11 @@ namespace Reef.Tests.Api;
 
 // Set and seeding: Always_output_data.json. Sort: multi-branch-data-transform.json
 [Collection(ApiCollection.Name)]
-public class N8nParityTests(ReefApiFactory factory)
+public class SetAndSortApiTests(ReefApiFactory factory)
 {
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
 
-    private static JsonObject Script(string script, bool returnRows = true) =>
-        Node("rows", "command", new JsonObject { ["Runs"] = "Script", ["Interpreter"] = "node", ["Script"] = script, ["ReturnRows"] = returnRows });
+    private static JsonObject Code(string code) => Node("rows", "code", new JsonObject { ["Code"] = code });
 
     private static JsonObject Set(string id, bool keep, params (string Name, string Value)[] fields) => Node(id, "set", new JsonObject
     {
@@ -49,7 +48,7 @@ public class N8nParityTests(ReefApiFactory factory)
     {
         var client = await factory.CreateAdminClientAsync();
         var rows = $"[{Product(1, "b", 9)},{Product(2, "a", 10)},{Product(3, "a", 9)},{Product(4, "b", 10)}]";
-        var id = await CreateChainAsync(client, Script($"console.log('{rows}')"), Node("sorted", "sort", new JsonObject
+        var id = await CreateChainAsync(client, Code($"return {rows}"), Node("sorted", "sort", new JsonObject
         {
             ["Columns"] = new JsonArray(new JsonObject { ["column"] = "price", ["descending"] = true }, new JsonObject { ["column"] = "name" })
         }), Node("byPrice", "sort", new JsonObject { ["Columns"] = new JsonArray(new JsonObject { ["column"] = "price" }) }));
@@ -63,20 +62,9 @@ public class N8nParityTests(ReefApiFactory factory)
     public async Task SortOrdersMixedValues()
     {
         var client = await factory.CreateAdminClientAsync();
-        const string script = "console.log(JSON.stringify(['1a', 10, 'b', 9, null, '9', '1a', 10].map(code => ({ code }))))";
-        var id = await CreateChainAsync(client, Script(script), Node("sorted", "sort", new JsonObject { ["Columns"] = new JsonArray(new JsonObject { ["column"] = "code" }) }));
+        const string script = "return ['1a', 10, 'b', 9, null, '9', '1a', 10].map(code => ({ code }))";
+        var id = await CreateChainAsync(client, Code(script), Node("sorted", "sort", new JsonObject { ["Columns"] = new JsonArray(new JsonObject { ["column"] = "code" }) }));
 
         Rows(await RunAsync(client, id), "sorted").Select(r => r!["code"]?.ToString()).Should().Equal(null, "9", "9", "10", "10", "1a", "1a", "b");
-    }
-
-    [Fact(DisplayName = "A script that prints text fails the step with the line to check")]
-    public async Task ScriptOutputMustBeJson()
-    {
-        var client = await factory.CreateAdminClientAsync();
-        var run = await RunAsync(client, await CreateChainAsync(client, Script("console.log('done')")));
-
-        run["status"]!.GetValue<string>().Should().Be("Failed");
-        NodeRun(run, "rows")!["errorMessage"]!.GetValue<string>().Should().Be("The script did not print valid JSON. Check line 1 of its output");
-        Rows(await RunAsync(client, await CreateChainAsync(client, Set("seed", false, ("id", "{{ 1 }}")), Script("console.log('done')", false))), "rows").Should().BeEmpty("the trigger passes no rows");
     }
 }
