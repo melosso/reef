@@ -64,7 +64,9 @@ public class AdminDataApiTests(ReefApiFactory factory)
         SqliteConnection.ClearAllPools();
         await using var db = new SqliteConnection(config.ConnectionString);
         await using var normal = new SqliteConnection(factory.Services.GetRequiredService<DatabaseConfig>().ConnectionString);
-        const string schema = "SELECT m.name || '.' || c.name FROM sqlite_master m JOIN pragma_table_info(m.name) c WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%' ORDER BY 1";
+        // Conversion tests add these legacy tables to the shared database
+        const string legacy = "'Profiles', 'ProfileExecutions', 'ImportProfiles', 'ImportDeltaSyncState', 'ImportOutputTargets'";
+        const string schema = $"SELECT m.name || '.' || c.name FROM sqlite_master m JOIN pragma_table_info(m.name) c WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%' AND m.name NOT IN ({legacy}) ORDER BY 1";
         (await db.QueryAsync<string>(schema)).Should().Equal(await normal.QueryAsync<string>(schema));
         (await db.ExecuteScalarAsync<string>("PRAGMA integrity_check")).Should().Be("ok");
         await db.CloseAsync();

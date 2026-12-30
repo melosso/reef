@@ -114,7 +114,7 @@ public partial class McpBuildTests(ReefApiFactory factory)
                 ["edges"] = new JsonArray(),
                 ["nodes"] = new JsonArray(Node("start", "manual"), Node("read", "fetch", new() { ["From"] = "Local", ["Path"] = "/etc" }))
             };
-            (await ErrorAsync(mcp, "create_workflow_draft", ("draft", file))).Should().Contain("Local file paths");
+            (await ErrorAsync(mcp, "create_workflow_draft", ("draft", file))).Should().Contain("SSH steps and local file paths");
 
             settings = (await admin.GetFromJsonAsync<McpSettings>("/api/admin/mcp", _ct))!;
             (await admin.PutAsJsonAsync("/api/admin/mcp", settings with { AllowCode = false }, _ct)).EnsureSuccessStatusCode();
