@@ -400,14 +400,7 @@ flow('admin: MCP and context', '/admin/mcp', async (p, ok) => {
   await settle(p);
   ok('Skill can be read', /Smart Sync|workflow/i.test(await text(p)));
 });
-flow('admin: interpreters and system', '/admin/interpreters', async (p, ok) => {
-  const tests = button(p, 'Test');
-  if (await tests.count()) {
-    await tests.first().click();
-    ok('Interpreter test answers', await toast(p, /./), await toasts(p));
-  }
-  await p.goto('/admin');
-  await settle(p);
+flow('admin: system', '/admin', async (p, ok) => {
   ok('System shows version and counts', /\d/.test(await main(p).innerText()));
 }, { allow: (t) => /\b400\b/.test(t) });
 flow('admin: danger zone', '/admin/danger', async (p, ok) => {
@@ -552,6 +545,7 @@ flow('editor: Smart Sync state', '/workflows', async (p, ok) => {
   await button(p, 'Reset 1 row').click();
   await confirmDialog(p);
   ok('One selected row is reset', await toast(p, /1 row reset/), await toasts(p));
+  await p.locator('#sync-title .count', { hasText: new RegExp(`^\\s*${rows - 1}\\s*$`) }).waitFor({ timeout: 5000 }).catch(() => {});
   ok('The other rows stay', (await count()) === rows - 1, await count());
   const choose = (name, content) => p.locator('input[aria-label="Smart Sync file"]').setInputFiles(content === undefined ? path : { name, mimeType: 'application/json', buffer: Buffer.from(content) });
 
@@ -630,12 +624,21 @@ flow('executions: run again keeps the request', '/workflows', async (p, ok) => {
   await p.goto('/workflows');
   await api('DELETE', `/api/workflows/${id}`);
 });
-const { data: scripted } = await api('POST', '/api/workflows', { name: 'Script test', active: false, nodes: [{ id: 'start', type: 'manual', x: 0, y: 0, config: {} }, { id: 'scan', type: 'command', x: 280, y: 0, config: { Runs: 'Script', Interpreter: 'sh', InlineScript: true, Script: "echo '[{\"alive\":1}]'", ReturnRows: true } }], edges: [{ from: 'start', fromPort: 'main', to: 'scan', toPort: 'main' }] });
-flow('editor: test a command', `/workflows/${scripted.id}`, async (p, ok) => {
-  await p.locator('.svelte-flow__node', { hasText: /command/i }).first().click();
+const link = (from, to) => ({ from, fromPort: 'main', to, toPort: 'main' });
+const shop = (await api('GET', `/api/workflows/${ids.good}`)).data.nodes.find((n) => n.type === 'query').config.ConnectionId;
+const start = { id: 'start', type: 'manual', x: 0, y: 0, config: {} };
+const command = (sql) => ({ id: 'mark', type: 'command', x: 280, y: 0, config: { Runs: 'Query', ConnectionId: shop, Command: sql } });
+const shopFile = new DatabaseSync(join(process.env.WORK_DIR, 'ui/data/shop.db'));
+shopFile.exec('CREATE TABLE IF NOT EXISTS probe (id INTEGER)');
+const made = await api('POST', '/api/workflows', { name: 'Command test', active: false, nodes: [start, command('INSERT INTO probe VALUES (0)')], edges: [link('start', 'mark')] });
+flow('editor: test a command', `/workflows/${made.data.id}`, async (p, ok) => {
+  const prepared = await api('POST', `/api/workflows/${made.data.id}/run`);
+  ok('The command runs in a workflow', prepared.data.status !== 'Failed', JSON.stringify(prepared));
+  await p.reload();
+  await settle(p);
+  await p.locator('.svelte-flow__node[data-id=mark]').click();
   const tests = [];
   p.on('request', (q) => q.url().endsWith('/test-draft') && tests.push(q.url()));
-  const column = (name) => p.getByRole('columnheader', { name }).first().waitFor({ timeout: 5000 }).then(() => true, () => false);
   const run = async (confirmed) => {
     await p.getByRole('tab', { name: 'Output' }).click();
     await button(p, 'Test step').click();
@@ -644,13 +647,148 @@ flow('editor: test a command', `/workflows/${scripted.id}`, async (p, ok) => {
   await run(false);
   await p.waitForTimeout(300);
   ok('Cancel runs nothing', !tests.length && !(await p.locator('dialog[open]').count()), tests.join());
-  await run(true);
-  ok('A saved script is tested', await column('alive'), await toasts(p));
   await p.getByRole('tab', { name: 'Settings' }).click();
-  await p.locator('.cm-content').first().fill("echo '[{\"found\":7}]'");
-  await run(true);
+  await p.locator('.cm-content').first().fill('INSERT INTO probe VALUES (1), (2)');
+  await Promise.all([p.waitForResponse((r) => r.url().endsWith('/test-draft')), run(true)]);
+  const ids = shopFile.prepare('SELECT id FROM probe ORDER BY id').all().map((r) => r.id).join();
+  ok('An unsaved command is tested', ids === '0,1,2', ids);
   await p.screenshot({ path: join(process.env.WORK_DIR, 'command.png') });
-  ok('An unsaved script is tested', await column('found'), await toasts(p));
+});
+
+const column = (p, name) => p.getByRole('columnheader', { name }).first().waitFor({ timeout: 6000 }).then(() => true, () => false);
+const codeWorkflow = async (name, code, more = {}) => (await api('POST', '/api/workflows', { name, active: false, nodes: [start, { id: 'code', type: 'code', x: 280, y: 0, config: { Code: code, ...more } }], edges: [link('start', 'code')] })).data.id;
+const openCode = async (p) => {
+  await p.locator('.svelte-flow__node[data-id=code]').click();
+  await p.locator('.cm-content').first().waitFor();
+};
+const testCode = async (p, code) => {
+  await p.getByRole('tab', { name: 'Settings' }).click();
+  if (code !== undefined) await p.locator('.cm-content').first().fill(code);
+  await p.getByRole('tab', { name: 'Output' }).click();
+  await button(p, 'Test step').click();
+};
+const plain = await codeWorkflow('Code test', 'return [{ alive: 1 }]');
+flow('code: test, save, reload and run', `/workflows/${plain}`, async (p, ok) => {
+  await openCode(p);
+  ok('The column hint for expressions is not shown', !(await main(p).innerText()).includes('{{ json.Column }}'));
+  ok('JavaScript is highlighted', (await p.locator('.cm-line span').count()) > 0);
+  await p.screenshot({ path: join(process.env.WORK_DIR, 'code-settings.png') });
+  await testCode(p);
+  ok('Saved code is tested without a question', await column(p, 'alive'), await toasts(p));
+  ok('No dialog opens', !(await p.locator('dialog[open]').count()));
+  const code = "const text = `é <b>\"'</b> {{ json.x }} 日本 \\\\ 😀`;\nreturn [{ found: text }, { found: null }]";
+  await testCode(p, code);
+  ok('Unsaved code is tested', await column(p, 'found'), await toasts(p));
+  ok('Special characters stay text', (await main(p).innerText()).includes(`é <b>"'</b> {{ json.x }} 日本`), await main(p).innerText());
+  await p.screenshot({ path: join(process.env.WORK_DIR, 'code-output.png') });
+  await p.keyboard.press('Control+s');
+  ok('Saves', await toast(p, /saved/i), await toasts(p));
+  await p.reload();
+  await settle(p);
+  await openCode(p);
+  ok('The code persists after a reload', (await p.locator('.cm-line').allInnerTexts()).join('\n') === code, (await p.locator('.cm-line').allInnerTexts()).join('\n'));
+  const { data: run } = await api('POST', `/api/workflows/${plain}/run`);
+  await p.goto(`/executions/${run.id}`);
+  await settle(p);
+  ok('The run succeeds', /success/i.test(await text(p)), await text(p));
+});
+const wrong = await codeWorkflow('Code errors', 'return []');
+flow('code: errors name the problem', `/workflows/${wrong}`, async (p, ok) => {
+  await openCode(p);
+  for (const [name, code, message] of [
+    ['An unknown name', 'const a = 1;\nreturn missing', /missing is not defined \[line 2\]/],
+    ['A syntax error', 'return [', /\[line \d\]/],
+    ['No return', 'const a = 1', /must return a list of objects/],
+    ['No host access', "return require('fs')", /require is not defined/],
+    ['An endless loop', 'while (true) {}', /Timeout after 1 s\b/],
+  ]) {
+    if (name === 'An endless loop') {
+      const { data } = await api('GET', `/api/workflows/${wrong}`);
+      data.nodes[1].config.TimeoutSeconds = 1;
+      await api('PUT', `/api/workflows/${wrong}`, data);
+      await p.reload();
+      await settle(p);
+      await openCode(p);
+    }
+    await testCode(p, code);
+    ok(name, await toast(p, message), await toasts(p));
+  }
+  await p.screenshot({ path: join(process.env.WORK_DIR, 'code-error.png') });
+  await testCode(p, '');
+  ok('Empty code is refused', await toast(p, /JavaScript is required/), await toasts(p));
+}, { allow: (t) => /\b400\b|\[line|must return|Timeout after|is required/.test(t) });
+const many = await codeWorkflow('Code rows', "return Array.from({ length: 5000 }, (_, id) => ({ id, text: 'long text '.repeat(200) }))");
+flow('code: many rows and long text', `/workflows/${many}`, async (p, ok) => {
+  await openCode(p);
+  await testCode(p);
+  ok('Shows the rows', await column(p, 'id'), await toasts(p));
+  ok('Shows the total', /5,?\.?000/.test(await main(p).innerText()), await main(p).innerText());
+  ok('The page does not scroll sideways', (await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0);
+  await testCode(p, 'return []');
+  ok('No rows show an empty state', await main(p).getByText('0 rows').waitFor({ timeout: 5000 }).then(() => true, () => false), await main(p).innerText());
+});
+const slow = await codeWorkflow('Code network', 'return [{ alive: 1 }]');
+flow('code: slow and failed tests', `/workflows/${slow}`, async (p, ok) => {
+  let calls = 0;
+  await p.route('**/test-draft', async (r) => {
+    calls++;
+    await new Promise((done) => setTimeout(done, 1200));
+    await r.continue();
+  });
+  await openCode(p);
+  await p.getByRole('tab', { name: 'Output' }).click();
+  await button(p, 'Test step').dblclick({ force: true });
+  ok('A slow test succeeds', await column(p, 'alive'), await toasts(p));
+  ok('A double click sends one test', calls === 1, calls);
+  await p.unroute('**/test-draft');
+  await p.route('**/test-draft', (r) => r.abort('connectionfailed'));
+  await button(p, 'Test step').click();
+  ok('A failed request shows the offline bar', await p.locator('.bar:not(.hidden)').first().waitFor({ timeout: 5000 }).then(() => true, () => false), await text(p));
+  await p.unroute('**/test-draft');
+  await button(p, 'Test step').click();
+  ok('The next test succeeds', await column(p, 'alive'));
+}, { allow: (t) => /CONNECTION_FAILED|Failed to fetch|reach|connection/i.test(t) });
+const guarded = await codeWorkflow('Code role', 'return [{ alive: 1 }]');
+flow('code: user role', `/workflows/${guarded}`, async (p, ok) => {
+  await openCode(p);
+  await testCode(p);
+  ok('A user can test saved code', await column(p, 'alive'), await toasts(p));
+  await testCode(p, 'return [{ changed: 1 }]');
+  ok('A user cannot test changed code', await toast(p, /only be changed by an administrator/), await toasts(p));
+  await p.keyboard.press('Control+s');
+  await p.waitForTimeout(800);
+  const { data } = await api('GET', `/api/workflows/${guarded}`);
+  ok('A user cannot save changed code', data.nodes[1].config.Code === 'return [{ alive: 1 }]', data.nodes[1].config.Code);
+}, { state: user, allow: (t) => /\b403\b|administrator/.test(t) });
+flow('code: add with the keyboard, undo and display', '/workflows/new', async (p, ok) => {
+  await p.locator('.svelte-flow__pane').click({ position: { x: 600, y: 500 } });
+  await p.keyboard.press('/');
+  await p.waitForTimeout(400);
+  await p.locator('#workflow-steps input').first().fill('javascript');
+  await p.waitForTimeout(200);
+  ok('The step picker finds JavaScript', /Code\s+Runs JavaScript/.test(await p.locator('#workflow-steps').innerText()), await p.locator('#workflow-steps').innerText());
+  await p.locator('#workflow-steps input').first().fill('code');
+  await p.waitForTimeout(200);
+  await p.keyboard.press('Enter');
+  await p.locator('.cm-content').first().waitFor();
+  await p.locator('.cm-content').first().fill('return items');
+  await p.locator('.cm-content').first().press('Control+z');
+  ok('Undo works in the editor', !(await p.locator('.cm-content').first().innerText()).includes('return items\n'), await p.locator('.cm-content').first().innerText());
+  await p.emulateMedia({ colorScheme: 'dark' });
+  await p.waitForTimeout(200);
+  await p.screenshot({ path: join(process.env.WORK_DIR, 'code-dark-tablet.png') });
+  ok('The panel fits the tablet', (await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0);
+}, { size: [768, 1024] });
+const { data: unknown } = await api('POST', '/api/workflows', { name: 'Unknown value', active: false, nodes: [start, { ...command('SELECT 1'), disabled: true, config: { Runs: 'Other', Extra: 'kept' } }], edges: [link('start', 'mark')] });
+flow('editor: a step with an unknown value', `/workflows/${unknown.id}`, async (p, ok) => {
+  await p.locator('.svelte-flow__node[data-id=mark]').click();
+  await p.waitForTimeout(400);
+  await p.screenshot({ path: join(process.env.WORK_DIR, 'unknown-value.png') });
+  ok('The workflow opens', await p.getByRole('tab', { name: 'Settings' }).isVisible());
+  const { data } = await api('GET', `/api/workflows/${unknown.id}`);
+  ok('Unknown settings stay stored', data.nodes[1].config.Extra === 'kept', JSON.stringify(data.nodes[1].config));
+  const on = await api('PUT', `/api/workflows/${unknown.id}`, { ...data, nodes: [data.nodes[0], { ...data.nodes[1], disabled: false }] });
+  ok('The step is invalid when it is turned on', on.status === 400 && /Runs has an unknown value/.test(JSON.stringify(on.data)), JSON.stringify(on));
 });
 flow('editor: save while offline', `/workflows/${ids.schedule}`, async (p, ok, context) => {
   await button(p, 'Add note').click();
@@ -709,7 +847,6 @@ flow('sign-in: required password change', '/login', async (p, ok) => {
 flow('editor: rows that are not matched and source rows', '/workflows', async (p, ok) => {
   const query = (await api('GET', `/api/workflows/${ids.good}`)).data.nodes.find((n) => n.type === 'query');
   const set = (id, x, value) => ({ id, type: 'set', x, y: 0, config: { Fields: [{ name: 'found', value }], KeepOtherColumns: false } });
-  const link = (from, to) => ({ from, fromPort: 'main', to, toPort: 'main' });
   const doc = { name: 'Not matched', active: false, nodes: [{ id: 'go', type: 'manual', x: 0, y: 0, config: {} }, { ...query, id: 'read', x: 280, y: 0 }, { id: 'sync', type: 'deltasync', x: 560, y: 0, config: { MatchMode: 'Key', IdColumn: 'id', TrackDeletes: true } }, set('short', 840, '1'), set('found', 1120, '{{ node.read.item.email }}')], edges: [link('go', 'read'), link('read', 'sync'), link('sync', 'short'), link('short', 'found')] };
   const { id } = (await api('POST', '/api/workflows', doc)).data;
   const select = async (step) => {
