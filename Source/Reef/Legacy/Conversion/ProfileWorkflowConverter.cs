@@ -18,7 +18,7 @@ public static class ProfileWorkflowConverter
         var notes = new List<string>();
 
         if (Command(profile.PreProcessType, profile.PreProcessConfig, profile.ConnectionId, skipWhenEmpty: false) is { } pre)
-            chain.Then("pre", "command", pre);
+            AddCommand(chain, notes, "pre", pre);
         chain.Then("query", "query", Config(("ConnectionId", profile.ConnectionId), ("Query", profile.Query)));
 
         if (profile.DeltaSyncEnabled)
@@ -66,7 +66,7 @@ public static class ProfileWorkflowConverter
 
         if (Command(profile.PostProcessType, profile.PostProcessConfig, profile.ConnectionId, skipWhenEmpty: !profile.PostProcessOnZeroRows) is { } post)
         {
-            chain.Then("post", "command", post);
+            AddCommand(chain, notes, "post", post);
             if (!profile.PostProcessSkipOnFailure)
                 notes.Add("The post process step runs only when the steps before it succeed");
             if (profile.SplitEnabled && profile.PostProcessPerSplit)
@@ -84,7 +84,7 @@ public static class ProfileWorkflowConverter
         var binary = profile.SourceFormat.Equals("Binary", StringComparison.OrdinalIgnoreCase);
 
         if (Command(profile.PreProcessType, profile.PreProcessConfig, profile.TargetConnectionId, skipWhenEmpty: false) is { } pre)
-            chain.Then("pre", "command", pre);
+            AddCommand(chain, notes, "pre", pre);
         chain.Then("fetch", "fetch", Config(
             ("From", profile.SourceType), ("Settings", Parse(profile.SourceConfig)), ("Path", profile.SourceFilePath),
             ("Pattern", profile.SourceFilePattern), ("Pick", profile.SourceFileSelection), ("Archive", profile.ArchiveAfterImport),
@@ -127,12 +127,22 @@ public static class ProfileWorkflowConverter
                 ("FileName", FileName(copy.FilenameTemplate)), ("OnError", copy.OnFailure.Equals("Fail", StringComparison.OrdinalIgnoreCase) ? null : StepErrors.Continue)));
 
         if (Command(profile.PostProcessType, profile.PostProcessConfig, profile.TargetConnectionId, skipWhenEmpty: false) is { } post)
-            chain.Then("post", "command", post);
+            AddCommand(chain, notes, "post", post);
         if (profile.OnSourceFailure != "Fail" || profile.MaxFailedRowsBeforeAbort > 0 || profile.MaxFailedRowsPercent > 0)
             notes.Add("Retry and failed row limits of the profile are not part of the workflow");
         if (!string.IsNullOrWhiteSpace(profile.NotificationConfig))
             notes.Add("Profile notifications are not part of the workflow");
         return new(chain.Document, notes);
+    }
+
+    // The step stays in the workflow with its settings, but never runs
+    private static void AddCommand(WorkflowChain chain, List<string> notes, string id, JsonObject config)
+    {
+        chain.Then(id, "command", config);
+        if (NodeConfig.Text(config, "Runs") is "Query" or "StoredProcedure")
+            return;
+        chain.Document.Nodes[^1].Disabled = true;
+        notes.Add($"Step {id} is disabled: Runs has an unknown value. The workflow is off");
     }
 
     private static JsonObject? Command(string? type, string? json, int? connectionId, bool skipWhenEmpty)
@@ -141,7 +151,7 @@ public static class ProfileWorkflowConverter
             return null;
         var config = JsonSerializer.Deserialize<ProcessingConfig>(json, CaseInsensitive) ?? new ProcessingConfig { Type = type };
         return Config(
-            ("Runs", type), ("ConnectionId", connectionId), ("Command", config.Command),
+            ("Runs", type), ("ConnectionId", connectionId), ("Command", config.Command ?? json),
             ("TimeoutSeconds", config.Timeout), ("OnError", config.ContinueOnError ? StepErrors.Continue : null), ("SkipWhenEmpty", skipWhenEmpty));
     }
 

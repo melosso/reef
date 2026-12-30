@@ -2,7 +2,6 @@ using Dapper;
 using FluentAssertions;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
-using Reef.Core.Nodes.Exceptions;
 using Reef.Legacy.Conversion;
 using Reef.Legacy.Models;
 
@@ -15,8 +14,8 @@ public class UnsupportedCommandCutoverTests(ReefApiFactory factory)
 
     private SqliteConnection ReefDb() => new($"Data Source={Path.Combine(factory.DataFolder, "Reef.db")};Pooling=False");
 
-    [Fact(DisplayName = "A profile with an unsupported command is refused and creates no workflow")]
-    public async Task UnsupportedCommandIsRefused()
+    [Fact(DisplayName = "A profile with an unsupported command becomes a workflow that is off with that step disabled")]
+    public async Task UnsupportedCommandIsDisabled()
     {
         var shopDb = Path.Combine(factory.DataFolder, $"probe-{Guid.NewGuid():N}.db");
         await using (var shop = new SqliteConnection($"Data Source={shopDb};Pooling=False"))
@@ -46,9 +45,12 @@ public class UnsupportedCommandCutoverTests(ReefApiFactory factory)
             """, new { connectionId, destinationId });
 
         var service = new WorkflowConversionService(new LegacyProfileReader(factory.Services.GetRequiredService<DatabaseConfig>()), factory.Services.GetRequiredService<Core.Workflows.WorkflowService>(), factory.Services.GetRequiredService<DatabaseConfig>());
-        await FluentActions.Awaiting(() => service.ConvertExportAsync((int)profileId, null, _ct)).Should()
-            .ThrowAsync<NodeValidationException>().WithMessage("*Runs has an unknown value*");
-        (await db.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM Workflows WHERE Name = 'Probe script'")).Should().Be(0);
+        var conversion = await service.ConvertExportAsync((int)profileId, null, _ct);
+        conversion.Workflow.Active.Should().BeFalse();
+        var step = conversion.Workflow.Nodes.Single(n => n.Id == "pre");
+        step.Disabled.Should().BeTrue();
+        step.Config!.ToJsonString().Should().Contain("Write-Output 1");
+        conversion.Notes.Should().Contain(n => n.Contains("Step pre is disabled"));
         await db.ExecuteAsync("DELETE FROM Profiles WHERE Id = @profileId", new { profileId });
     }
 }

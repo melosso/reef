@@ -11,14 +11,14 @@ internal sealed class LegacyWorkflowBuilder(LegacyProfileReader legacy)
     public async Task<LegacyWorkflowDraft> BuildAsync(Profile profile, CancellationToken ct)
     {
         var conversion = ProfileWorkflowConverter.FromExport(profile);
-        conversion.Workflow.Active = profile.IsEnabled;
+        conversion.Workflow.Active = profile.IsEnabled && !conversion.Workflow.Nodes.Any(n => n.Disabled);
         return new(conversion, await AddTriggersAsync(conversion.Workflow, "ProfileId", profile.Id, ct));
     }
 
     public async Task<LegacyWorkflowDraft> BuildAsync(ImportProfile profile, CancellationToken ct)
     {
         var conversion = ProfileWorkflowConverter.FromImport(profile, await legacy.OutputTargetsAsync(profile.Id, ct));
-        conversion.Workflow.Active = profile.IsEnabled;
+        conversion.Workflow.Active = profile.IsEnabled && !conversion.Workflow.Nodes.Any(n => n.Disabled);
         return new(conversion, await AddTriggersAsync(conversion.Workflow, "ImportProfileId", profile.Id, ct));
     }
 
