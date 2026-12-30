@@ -1,9 +1,11 @@
 using System.Data;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Reef.Core.Models;
+using Reef.Core.Secrets;
 using FluentFTP;
 using Serilog;
 
@@ -277,7 +279,7 @@ public class DestinationService
                     return await s3Dest.SaveAsync(sourceFilePath, destinationConfigJson);
 
                 case DestinationType.AzureBlob:
-                    var azureDest = new Reef.Core.Destinations.AzureBlobDestination(_encryption);
+                    var azureDest = new Reef.Core.Destinations.AzureBlobDestination(_secrets);
                     return await azureDest.SaveAsync(sourceFilePath, destinationConfigJson);
 
                 case DestinationType.Http:
@@ -307,13 +309,15 @@ public class DestinationService
     private readonly string _connectionString;
     private readonly EncryptionService _encryption;
     private readonly Reef.Core.Security.PrivilegedSettingsGuard _guard;
+    private readonly ConnectionSecrets _secrets;
     private readonly DestinationConfigEncryption _configEncryption;
 
-    public DestinationService(string connectionString, EncryptionService encryption, Reef.Core.Security.PrivilegedSettingsGuard guard)
+    public DestinationService(string connectionString, EncryptionService encryption, Reef.Core.Security.PrivilegedSettingsGuard guard, ConnectionSecrets secrets)
     {
         _connectionString = connectionString;
         _encryption = encryption;
         _guard = guard;
+        _secrets = secrets;
         _configEncryption = new DestinationConfigEncryption(encryption);
     }
 
@@ -560,6 +564,7 @@ public class DestinationService
     public async Task<Destination> CreateAsync(Destination destination, CancellationToken ct = default)
     {
         _guard.Check(destination.Type.ToString(), destination.ConfigurationJson, null, null);
+        destination.ConfigurationJson = PinSecret(destination.Type, destination.ConfigurationJson);
         using var conn = new SqliteConnection(_connectionString);
         await conn.OpenAsync(ct);
 
@@ -641,7 +646,11 @@ public class DestinationService
                 destination.ConfigurationJson,
                 existingDecrypted,
                 destination.Type);
+            if (KeepsSecret(destination.ConfigurationJson)
+                && (destination.Type != existing.Type || !DestinationAddress.Same(destination.Type, destination.ConfigurationJson, existingDecrypted)))
+                throw new InvalidOperationException("Enter the credentials again because the address changed.");
         }
+        mergedConfig = PinSecret(destination.Type, mergedConfig);
         _guard.Check(destination.Type.ToString(), mergedConfig, existing.Type.ToString(), existingDecrypted);
 
         // Encrypt entire merged configuration
@@ -901,7 +910,7 @@ public class DestinationService
 
     private async Task<string> WithStoredSecretsAsync(DestinationType type, string configurationJson, int? destinationId)
     {
-        if (!configurationJson.Contains(DestinationConfigEncryption.MaskedValue, StringComparison.Ordinal))
+        if (!KeepsSecret(configurationJson))
             return configurationJson;
 
         // Stored secrets only go to the address they were saved for
@@ -913,6 +922,20 @@ public class DestinationService
                 return merged;
         }
         throw new InvalidOperationException("Enter the credentials again to test this address.");
+    }
+
+    private static bool KeepsSecret(string configurationJson) => configurationJson.Contains(DestinationConfigEncryption.MaskedValue, StringComparison.Ordinal);
+
+    // Checks a saved secret in the connection string and keeps its id instead of its name
+    private string PinSecret(DestinationType type, string configurationJson)
+    {
+        if (type != DestinationType.AzureBlob || string.IsNullOrEmpty(configurationJson) || JsonNode.Parse(configurationJson) is not JsonObject config
+            || config["ConnectionString"] is not JsonValue value || !value.TryGetValue<string>(out var settings))
+            return configurationJson;
+        settings = _secrets.Pin(settings);
+        _secrets.Fill(ConnectionSecrets.AzureBlob, settings);
+        config["ConnectionString"] = settings;
+        return config.ToJsonString();
     }
 
     // Connects and authenticates without sending a message
@@ -1178,11 +1201,7 @@ public class DestinationService
             string connectionString = config.ConnectionString ?? throw new ArgumentNullException(nameof(config.ConnectionString), "Azure Blob connection string cannot be null.");
             string containerName = config.ContainerName ?? throw new ArgumentNullException(nameof(config.ContainerName), "Azure Blob container name cannot be null.");
 
-            // Decrypt connection string if encrypted
-            if (connectionString.StartsWith("PWENC:"))
-            {
-                connectionString = _encryption.Decrypt(connectionString.Substring(6));
-            }
+            connectionString = _secrets.Open(ConnectionSecrets.AzureBlob, connectionString);
 
             Log.Information("Testing Azure Blob connection to container {Container}", containerName);
 
@@ -1466,7 +1485,11 @@ public class DestinationService
                     if (!string.IsNullOrWhiteSpace(ep.PathSuffix))
                     {
                         var baseUrl = cfg.Url.TrimEnd('/') + "/";
-                        cfg.Url = new Uri(new Uri(baseUrl), ep.PathSuffix.TrimStart('/')).ToString();
+                        var target = new Uri(new Uri(baseUrl), ep.PathSuffix.TrimStart('/'));
+                        // The credentials belong to the host of the destination
+                        if (target.GetLeftPart(UriPartial.Authority) != new Uri(baseUrl).GetLeftPart(UriPartial.Authority))
+                            throw new InvalidOperationException($"The path of endpoint {ep.Name} points to another host");
+                        cfg.Url = target.ToString();
                     }
                     if (!string.IsNullOrWhiteSpace(ep.Method))
                         cfg.Method = ep.Method;

@@ -300,6 +300,7 @@ public partial class Program
             handler.UseCookies = false;
             return handler;
         });
+        services.AddSingleton<Core.Secrets.ConnectionSecrets>();
         services.AddSingleton<RecordDatabase>();
         services.AddSingleton<DatabaseConnections>();
         services.AddSingleton(new DatabaseConfig { ConnectionString = connectionString });
@@ -390,7 +391,7 @@ public partial class Program
 
         // Destination services
         services.AddScoped(sp =>
-            new DestinationService(connectionString, sp.GetRequiredService<EncryptionService>(), sp.GetRequiredService<PrivilegedSettingsGuard>()));
+            new DestinationService(connectionString, sp.GetRequiredService<EncryptionService>(), sp.GetRequiredService<PrivilegedSettingsGuard>(), sp.GetRequiredService<Core.Secrets.ConnectionSecrets>()));
 
         // Query template service
         services.AddScoped(sp =>

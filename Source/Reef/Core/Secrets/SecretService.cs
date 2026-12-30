@@ -7,7 +7,7 @@ using Reef.Core.Services;
 
 namespace Reef.Core.Secrets;
 
-public sealed class SecretService(DatabaseConfig config, EncryptionService encryption)
+public sealed class SecretService(DatabaseConfig config, EncryptionService encryption, ConnectionSecrets connections)
 {
     public async Task<List<Secret>> ListAsync(CancellationToken ct = default)
     {
@@ -47,7 +47,10 @@ public sealed class SecretService(DatabaseConfig config, EncryptionService encry
         return changed == 0 ? null : Masked(secret);
     }
 
-    public Task<bool> DeleteAsync(int id, CancellationToken ct = default) => WorkflowUse.DeleteAsync(config.ConnectionString, "Secrets", id, ct);
+    public async Task<bool> DeleteAsync(int id, CancellationToken ct = default) =>
+        await connections.UsedByAsync(id, ct) is { } user
+            ? throw new InvalidOperationException($"Cannot delete this secret while a {user} uses it.")
+            : await WorkflowUse.DeleteAsync(config.ConnectionString, "Secrets", id, ct);
 
     private async Task<Secret?> ReadAsync(int id, CancellationToken ct)
     {
@@ -60,13 +63,16 @@ public sealed class SecretService(DatabaseConfig config, EncryptionService encry
         var errors = new List<NodeError>();
         if (Api.RequiredName.Problem(secret.Name) is { } problem)
             errors.Add(new(problem, null, "Name"));
+        else if (secret.Type == SecretTypes.ConnectionPassword && secret.Name.Contains("}}"))
+            errors.Add(new("Remove }} from the name", null, "Name"));
         if (!SecretTypes.All.Contains(secret.Type))
             errors.Add(new("Choose a type", null, "Type"));
         if (secret.Type is SecretTypes.ApiKey or SecretTypes.ApiKeyQuery && string.IsNullOrWhiteSpace(secret.KeyName))
             errors.Add(new(secret.Type == SecretTypes.ApiKey ? "Enter the header name" : "Enter the parameter name", null, "KeyName"));
-        var host = Origin(secret.Host);
+        var forConnection = secret.Type == SecretTypes.ConnectionPassword;
+        var host = forConnection ? ConnectionHosts.Normalize(secret.Host) : Origin(secret.Host);
         if (host is null)
-            errors.Add(new("Enter a host such as api.example.com", null, "Host"));
+            errors.Add(new(forConnection ? "Enter a host such as db.example.com" : "Enter a host such as api.example.com", null, "Host"));
         if (string.IsNullOrEmpty(secret.Value) && stored is null)
             errors.Add(new("Enter the secret value", null, "Value"));
         else if (string.IsNullOrEmpty(secret.Value) && host != stored!.Host)

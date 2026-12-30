@@ -1,7 +1,7 @@
 using Baseport.Client;
 using Microsoft.Data.Sqlite;
 using Reef.Core.Models;
-using Reef.Core.Services;
+using Reef.Core.Secrets;
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -9,7 +9,7 @@ using System.Text.Json.Nodes;
 
 namespace Reef.Core.Database.Records;
 
-public sealed class RecordDatabase(IHttpClientFactory clients, EncryptionService encryption)
+public sealed class RecordDatabase(IHttpClientFactory clients, ConnectionSecrets secrets)
 {
     internal Task<SqliteConnection> SnapshotAsync(string type, string value, int timeout, CancellationToken ct) =>
         RunAsync(type, value, timeout, ct, (settings, http, token) =>
@@ -59,7 +59,7 @@ public sealed class RecordDatabase(IHttpClientFactory clients, EncryptionService
     private async Task<T> RunAsync<T>(string type, string value, int timeout, CancellationToken ct,
         Func<RecordConnection, HttpClient, CancellationToken, Task<T>> run)
     {
-        var settings = RecordConnection.Parse(type, encryption.DecryptField(value) ?? "");
+        var settings = RecordConnection.Parse(type, secrets.Open(type, value));
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(TimeSpan.FromSeconds(timeout));
         using var http = clients.CreateClient(nameof(RecordDatabase));

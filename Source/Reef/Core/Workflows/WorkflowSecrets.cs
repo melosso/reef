@@ -5,13 +5,15 @@ using Reef.Core.Nodes.Exceptions;
 using Reef.Core.Nodes.Models;
 using Reef.Core.Workflows.Catalogs;
 using Reef.Core.Workflows.Models;
+using Reef.Core.Secrets;
 using Reef.Core.Services;
 
 namespace Reef.Core.Workflows;
 
-public sealed class WorkflowSecrets(EncryptionService encryption)
+public sealed class WorkflowSecrets(EncryptionService encryption, ConnectionSecrets connections)
 {
     public const string Masked = "[SECRET]";
+    public const string AzureConnection = "Settings.connectionString";
     private static readonly string[] Targets = ["From", "Settings.url", "Settings.host", "Settings.port", "Settings.serviceUrl", "Settings.uncPath", "Settings.region"];
 
     // Header and query tables or objects, each value is encrypted on its own
@@ -36,7 +38,7 @@ public sealed class WorkflowSecrets(EncryptionService encryption)
                 if (text.Length == 0 || text == Masked || text == old)
                     ConfigPath.Set(config, key, old.Length > 0 ? JsonValue.Create(old) : null);
                 else
-                    ConfigPath.Set(config, key, JsonValue.Create(encryption.Encrypt(text)));
+                    ConfigPath.Set(config, key, JsonValue.Create(encryption.Encrypt(key == AzureConnection ? Pinned(node.Id, key, text) : text)));
             }
 
             if (LostLists(node.Type, config, previous).ToList() is { Count: > 0 } lost)
@@ -47,6 +49,20 @@ public sealed class WorkflowSecrets(EncryptionService encryption)
                 foreach (var value in Values(ConfigPath.Get(config, key)))
                     value.Owner[value.Key] = value.Text is "" or Masked ? kept.GetValueOrDefault(value.Id) : encryption.Encrypt(value.Text);
             }
+        }
+    }
+
+    private string Pinned(string nodeId, string key, string settings)
+    {
+        try
+        {
+            settings = connections.Pin(settings);
+            connections.Fill(ConnectionSecrets.AzureBlob, settings);
+            return settings;
+        }
+        catch (ArgumentException ex)
+        {
+            throw new NodeValidationException([new NodeError(ex.Message, nodeId, key)]);
         }
     }
 

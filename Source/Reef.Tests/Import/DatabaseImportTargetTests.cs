@@ -3,6 +3,7 @@ using Dapper;
 using FluentAssertions;
 using Microsoft.Data.Sqlite;
 using Reef.Core.Models;
+using Reef.Core.Secrets;
 using Reef.Core.Services;
 using Reef.Core.Targets;
 using Reef.Legacy.Models;
@@ -20,7 +21,8 @@ public class DatabaseImportTargetTests : IDisposable
     private static DatabaseImportTarget Target()
     {
         var encryption = (EncryptionService)RuntimeHelpers.GetUninitializedObject(typeof(EncryptionService));
-        return new(encryption, new(Moq.Mock.Of<IHttpClientFactory>(), encryption));
+        var secrets = new ConnectionSecrets(new DatabaseConfig { ConnectionString = "" }, encryption);
+        return new(secrets, new(Moq.Mock.Of<IHttpClientFactory>(), secrets));
     }
 
     private ImportWriteContext Context(string targetTable) => new()

@@ -9,7 +9,7 @@ namespace Reef.Core.Workflows;
 
 // Finds saved credentials a step cannot use, without contacting the service behind them
 public sealed class StoredCredentials(ConnectionService connections, DestinationService destinations, SecretService secrets,
-    DatabaseConnections databases, EncryptionService encryption)
+    DatabaseConnections databases, ConnectionSecrets references)
 {
     public static readonly string[] Fields = ["ConnectionId", "DestinationId", "SecretId"];
 
@@ -44,7 +44,7 @@ public sealed class StoredCredentials(ConnectionService connections, Destination
     private async Task ParseAsync(Connection connection, CancellationToken ct)
     {
         if (RecordConnection.Supports(connection.Type))
-            RecordConnection.Parse(connection.Type, encryption.DecryptField(connection.ConnectionString) ?? "");
+            RecordConnection.Parse(connection.Type, references.Open(connection.Type, connection.ConnectionString));
         else
             await using (await databases.CreateAsync(connection.Type, connection.ConnectionString, ct)) { }
     }
