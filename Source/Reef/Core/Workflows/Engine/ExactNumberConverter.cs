@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 
 namespace Reef.Core.Workflows.Engine;
 
-// JavaScript numbers are doubles. A number without an exact double is written as text
+// Writes a number without an exact double as text
 public sealed class ExactNumberConverter<T> : JsonConverter<T> where T : struct, INumber<T>
 {
     public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => throw new NotSupportedException();

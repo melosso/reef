@@ -7,10 +7,10 @@ using Reef.Core.Workflows.Models;
 using Reef.Helpers;
 using System.Collections.Concurrent;
 
-// Compares running containers with their latest GitHub release and reports each update once through Home Assistant
+// Sends one Home Assistant notification per new container release on GitHub
 public static class ContainerUpdates
 {
-    // The source label names the GitHub repository, images on ghcr.io often use the same path
+    // The source label contains the GitHub repository. The ghcr.io path is the fallback
     private const string Images = """
         const rows = [];
         for (const { json, pairedItem } of items) {
@@ -99,7 +99,7 @@ public static class ContainerUpdates
             if (failed.Status != WorkflowRunStatus.Failed || !received.IsEmpty)
                 throw new InvalidOperationException($"{workflow.Name} must fail while Home Assistant is down. {failed.Status}");
             outage = false;
-            // The second run reports what the outage held back, the third run has nothing new
+            // Smart Sync saves its state after a successful run
             for (var i = 0; i < 2; i++)
             {
                 var run = await engine.RunAsync(id, null);

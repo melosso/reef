@@ -67,7 +67,7 @@ internal sealed class MarkItDownImportParser(string executable = "markitdown") :
         yield return new ParsedRow { LineNumber = 1, Columns = { ["markdown"] = markdown } };
     }
 
-    // The child process gets no Reef settings or keys
+    // Excludes Reef settings and keys from the child process
     private static void ApplyMinimalEnvironment(ProcessStartInfo start)
     {
         start.Environment.Clear();
