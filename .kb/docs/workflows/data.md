@@ -38,13 +38,22 @@ Add **Set fields** and enter a column name and a value. The other columns stay u
 
 **Sort** puts empty values first, then numbers, then text.
 
-## Create rows with a script
+## Change rows with JavaScript
 
-Add **Run command**, choose **Script** and turn on **Use the output as rows**. Each item in the printed JSON list becomes a row.
+Add **Code** and enter a function body. `items` is the list of input rows and `item.json` holds the columns of a row. Return a list of rows.
 
 ```js
-console.log(JSON.stringify([{ region: 'EU' }, { region: 'US' }]));
+return items
+  .filter((item) => item.json.price > 10)
+  .map((item) => ({ json: { ...item.json, region: 'EU' } }));
 ```
+
+- Without input rows, the step runs once. `return [{ region: 'EU' }, { region: 'US' }]` creates two rows.
+- With **Run once per row**, `$json` holds the columns of the current row.
+- The code has no access to files, the network or packages. Use **Fetch** for API calls.
+- The memory limit is 512 MB. The default time limit is 30 seconds.
+- Whole numbers above 9007199254740991 and decimals with more than about 15 digits become text, so that no digit is lost.
+- Only administrators can add or change code.
 
 ## Use a value in SQL
 
