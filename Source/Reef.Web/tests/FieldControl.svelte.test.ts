@@ -29,6 +29,35 @@ it('edits approver roles as checkboxes and keeps unknown saved roles visible', a
   expect(config).toEqual({});
 });
 
+it('saves a custom endpoint as a secret and its path as a step setting', async () => {
+  const field: CatalogField = { key: 'SecretId', label: 'Secret', kind: 'select', required: true, optionsSource: 'model-secrets' };
+  const sent: unknown[] = [];
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') sent.push(JSON.parse(String(init.body)));
+    return new Response(init?.method === 'POST' ? '{"id":"s1"}' : '[]', { headers: { 'Content-Type': 'application/json' } });
+  });
+  const config = open(field, {});
+  await fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'Custom endpoint' } });
+  await fireEvent.input(await screen.findByLabelText('Address'), { target: { value: 'https://llm.example.com/team/v1/' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Save key' }));
+  await vi.waitFor(() => expect(config).toEqual({ SecretId: 's1', Path: '/team/v1' }));
+  expect(sent).toEqual([{ name: 'Custom endpoint', type: 'Bearer', value: 'none', host: 'https://llm.example.com' }]);
+  vi.unstubAllGlobals();
+});
+
+it('lists the models of the selected secret and keeps a saved model that is not in the list', async () => {
+  const model: CatalogField = { key: 'Model', label: 'Model', kind: 'text', optionsSource: 'models' };
+  vi.stubGlobal('fetch', async () => new Response('["small","large"]', { headers: { 'Content-Type': 'application/json' } }));
+  const config = open(model, { SecretId: 'a', Model: 'retired' });
+  const select = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Model' });
+  await vi.waitFor(() =>
+    expect(select.isConnected && [...(select.options ?? [])].map((o) => o.value)).toEqual(['', 'retired', 'small', 'large']),
+  );
+  await fireEvent.change(select, { target: { value: 'large' } });
+  expect(config.Model).toBe('large');
+  vi.unstubAllGlobals();
+});
+
 it('suggests the next column after a comma', () => {
   open({ key: 'KeyColumns', label: 'Key columns', kind: 'text', format: 'columns' }, { KeyColumns: 'order_id, ' }, ['order_id', 'line_no']);
   const input = screen.getByLabelText<HTMLInputElement>('Key columns');

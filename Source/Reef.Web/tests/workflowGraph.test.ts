@@ -2,7 +2,19 @@ import { describe, expect, it } from 'vitest';
 import type { NodeRun } from '../src/models/NodeRun';
 import type { Workflow } from '../src/models/Workflow';
 import type { WorkflowNodeDefinition } from '../src/models/WorkflowNodeDefinition';
-import { arrivals, carriedRows, History, isTool, nextId, openEnd, outputsOf, stepKind, stepTitle, tidy } from '../src/workflow/graph';
+import {
+  arrivals,
+  carriedRows,
+  History,
+  isTool,
+  nextId,
+  openEnd,
+  outputsOf,
+  stepKind,
+  stepTitle,
+  portsHeight,
+  tidy,
+} from '../src/workflow/graph';
 
 const workflow = (ids: string[]): Workflow => ({
   name: 'w',
@@ -89,6 +101,9 @@ describe('workflow graph helpers', () => {
       [300, 0],
       [300, 160],
     ]);
+
+    tidy(branch, (n) => (n.id === 'b' ? portsHeight(9) : 0));
+    expect(branch.nodes[2].y).toBe(240);
   });
 
   it('numbers unnamed steps that share a type', () => {

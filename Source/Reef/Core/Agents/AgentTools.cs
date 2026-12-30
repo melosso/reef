@@ -33,8 +33,9 @@ public static partial class AgentTools
             var title = string.IsNullOrWhiteSpace(node.Name) ? node.Id : node.Name;
             var name = Unsafe().Replace(title, "_");
             name = name[..Math.Min(name.Length, MaxName)];
-            if (tools.ContainsKey(name))
-                name = node.Id[..Math.Min(node.Id.Length, MaxName)];
+            var stem = name[..Math.Min(name.Length, MaxName - 5)];
+            for (var copy = 2; tools.ContainsKey(name); copy++)
+                name = $"{stem}_{copy}";
             var description = string.IsNullOrWhiteSpace(node.Note) ? $"{title}. {definition.Tooltip}" : node.Note;
             tools[name] = (node, AIFunctionFactory.CreateDeclaration(name, description, Schema(definition, node.Config ?? new JsonObject())));
         }

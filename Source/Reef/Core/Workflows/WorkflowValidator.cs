@@ -3,6 +3,7 @@ using NCrontab;
 using Reef.Core.Agents;
 using Reef.Core.Workflows.Catalogs;
 using Reef.Core.Workflows.Engine.Executors;
+using Reef.Core.Workflows.Engine;
 using Reef.Core.Workflows.Models;
 using Reef.Core.Workflows.Triggers;
 using Reef.Core.Nodes;
@@ -84,7 +85,27 @@ public static class WorkflowValidator
         }
 
         ValidateTools(valid, nodes, errors);
+        foreach (var (node, definition) in nodes.Values.Where(n => n.Node.Type == WorkflowNodeCatalog.Agent && !n.Node.Disabled))
+            ValidateAgent(node, node.Name ?? definition.Label, errors);
         return errors;
+    }
+
+    private static void ValidateAgent(WorkflowNode node, string title, List<NodeError> errors)
+    {
+        var config = node.Config ?? new JsonObject();
+        Range("MaxIterations", "Maximum iterations", AgentNodeExecutor.MaxIterations);
+        Range("TimeoutSeconds", "Timeout in seconds", AgentNodeExecutor.MaxTimeout);
+        var names = AnswerColumns.Of(config).Select(c => c.Name).Where(n => n.Length > 0).ToList();
+        if (NodeConfig.Flag(config, "IncludeSteps"))
+            names.Add("steps");
+        if (names.GroupBy(n => n, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
+            errors.Add(new($"{title}: Output columns contains {twice.Key} twice", node.Id, AnswerColumns.Key));
+
+        void Range(string key, string label, int maximum)
+        {
+            if (NodeConfig.Text(config, key) is { Length: > 0 } text && !(int.TryParse(text, out var value) && value >= 1 && value <= maximum))
+                errors.Add(new($"{title}: {label} must be between 1 and {maximum}", node.Id, key));
+        }
     }
 
     private static void ValidateTools(List<WorkflowEdge> edges, Dictionary<string, (WorkflowNode Node, WorkflowNodeDefinition Definition)> nodes, List<NodeError> errors)

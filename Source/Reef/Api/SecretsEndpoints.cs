@@ -3,6 +3,7 @@ using Reef.Core.Agents;
 using Reef.Core.PublicIds;
 using Reef.Core.Secrets;
 using Reef.Core.Secrets.Models;
+using Reef.Core.Security;
 using Reef.Core.Services;
 
 namespace Reef.Api;
@@ -16,6 +17,7 @@ public static class SecretsEndpoints
         group.MapGet("/", (SecretService secrets, CancellationToken ct) => secrets.ListAsync(ct));
         group.MapGet("/{id:ulid(Secrets)}", async (int id, [FromServices] SecretService secrets, CancellationToken ct) =>
             await secrets.GetAsync(id, ct) is { } secret ? Results.Ok(secret) : Results.NotFound());
+        group.MapGet("/model-providers", () => ModelProviders.Endpoints);
         group.MapGet("/{id:ulid(Secrets)}/models", Models);
         group.MapPost("/", Create);
         group.MapPut("/{id:ulid(Secrets)}", Update);
@@ -23,13 +25,13 @@ public static class SecretsEndpoints
     }
 
     // Empty list for a provider without a model list
-    private static async Task<IResult> Models(int id, [FromServices] SecretService secrets, [FromServices] ModelClients models, CancellationToken ct)
+    private static async Task<IResult> Models(int id, string? format, string? path, [FromServices] SecretService secrets, [FromServices] ModelClients models, CancellationToken ct)
     {
         if (await secrets.RevealAsync(id, ct) is not { } secret)
             return Results.NotFound();
         try
         {
-            return Results.Ok(await models.ModelsAsync(secret, ct));
+            return Results.Ok(await models.ModelsAsync(secret, ModelProviders.Find(secret.Host, format ?? "", path ?? ""), ct));
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
@@ -54,8 +56,10 @@ public static class SecretsEndpoints
         }
     }
 
-    private static async Task<IResult> Update(int id, [FromBody] Secret secret, HttpContext context, [FromServices] SecretService secrets, [FromServices] AuditService audit, CancellationToken ct)
+    private static async Task<IResult> Update(int id, [FromBody] Secret secret, HttpContext context, [FromServices] SecretService secrets, [FromServices] AuditService audit,
+        [FromServices] PrivilegedSettingsGuard guard, CancellationToken ct)
     {
+        guard.CheckSecret();
         try
         {
             if (await secrets.UpdateAsync(id, secret, ct) is not { } saved)
@@ -69,8 +73,10 @@ public static class SecretsEndpoints
         }
     }
 
-    private static async Task<IResult> Delete(int id, HttpContext context, [FromServices] SecretService secrets, [FromServices] AuditService audit, CancellationToken ct)
+    private static async Task<IResult> Delete(int id, HttpContext context, [FromServices] SecretService secrets, [FromServices] AuditService audit,
+        [FromServices] PrivilegedSettingsGuard guard, CancellationToken ct)
     {
+        guard.CheckSecret();
         try
         {
             if (!await secrets.DeleteAsync(id, ct))

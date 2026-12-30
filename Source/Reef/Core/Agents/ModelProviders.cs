@@ -11,16 +11,23 @@ public static class ModelProviders
     // Default ports of Ollama and LM Studio
     private static readonly int[] LocalPorts = [11434, 1234];
 
-    private static readonly Dictionary<string, string> Paths = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["api.openai.com"] = DefaultPath,
-        ["openrouter.ai"] = "/api/v1",
-        ["api.groq.com"] = "/openai/v1",
-        ["api.mistral.ai"] = DefaultPath,
-        ["api.deepseek.com"] = DefaultPath,
-        ["api.x.ai"] = DefaultPath,
-        ["generativelanguage.googleapis.com"] = "/v1beta/openai"
-    };
+    public static IReadOnlyList<ModelEndpoint> Endpoints { get; } =
+    [
+        new("Anthropic", "https://api.anthropic.com", ""),
+        new("DeepSeek", "https://api.deepseek.com", DefaultPath),
+        new("Google Gemini", "https://generativelanguage.googleapis.com", "/v1beta/openai"),
+        new("Groq", "https://api.groq.com", "/openai/v1"),
+        new("Mistral", "https://api.mistral.ai", DefaultPath),
+        new("OpenAI", "https://api.openai.com", DefaultPath),
+        new("OpenRouter", "https://openrouter.ai", "/api/v1"),
+        new("Venice", "https://api.venice.ai", "/api/v1"),
+        new("xAI", "https://api.x.ai", DefaultPath),
+        new("Ollama", "http://localhost:11434", DefaultPath, Local: true),
+        new("LM Studio", "http://localhost:1234", DefaultPath, Local: true)
+    ];
+
+    private static readonly Dictionary<string, string> Paths =
+        Endpoints.Where(e => !e.Local).ToDictionary(e => new Uri(e.Host).Host, e => e.Path, StringComparer.OrdinalIgnoreCase);
 
     public static ModelProvider Find(string origin)
     {

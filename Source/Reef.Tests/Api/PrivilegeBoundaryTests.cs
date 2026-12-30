@@ -62,6 +62,23 @@ public class PrivilegeBoundaryTests(ReefApiFactory factory)
             .StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
+    [Fact(DisplayName = "Users add secrets and only administrators change or delete them")]
+    public async Task UsersCannotChangeSecrets()
+    {
+        var (user, _) = await CreateUserAsync();
+        var admin = await factory.CreateAdminClientAsync();
+        object Secret(string value) => new { name = $"Shared {Guid.NewGuid():N}", type = "Bearer", value, host = "api.example.com" };
+        var created = await user.PostAsJsonAsync("/api/secrets", Secret("first"), _ct);
+        created.StatusCode.Should().Be(HttpStatusCode.Created);
+        var path = $"/api/secrets/{(await created.Content.ReadFromJsonAsync<JsonObject>(_ct))!["id"]}";
+
+        (await user.PutAsJsonAsync(path, Secret("other"), _ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await user.DeleteAsync(path, _ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await user.GetAsync(path, _ct)).Headers.CacheControl!.NoStore.Should().BeTrue();
+        (await admin.PutAsJsonAsync(path, Secret("other"), _ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await admin.DeleteAsync(path, _ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
     [Fact]
     public async Task TemplatePreviewsRunThroughTheQueryValidation()
     {
