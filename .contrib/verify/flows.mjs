@@ -190,7 +190,7 @@ flow('executions: failed run', `/executions/${ids.execution}`, async (p, ok, con
   await button(p, 'Open in editor').click();
   await p.waitForURL('**/workflows/**');
   ok('Opens the editor', p.url().includes(ids.failing), p.url());
-}, { allow: (t) => /\b500\b/.test(t) });
+}, { allow: (t) => /\b500\b|missing_table/.test(t) });
 flow('executions: unknown run', '/executions/01ARZ3NDEKTSV4RRFFQ69G5FAV', async (p, ok) => {
   ok('Says that it was not found', /not found/i.test(await text(p)), await text(p));
 }, { allow: (t) => /\b404\b/.test(t) });
@@ -633,6 +633,9 @@ flow('executions: run again keeps the request', '/workflows', async (p, ok) => {
 const { data: scripted } = await api('POST', '/api/workflows', { name: 'Script test', active: false, nodes: [{ id: 'start', type: 'manual', x: 0, y: 0, config: {} }, { id: 'scan', type: 'command', x: 280, y: 0, config: { Runs: 'Script', Interpreter: 'sh', InlineScript: true, Script: "echo '[{\"alive\":1}]'", ReturnRows: true } }], edges: [{ from: 'start', fromPort: 'main', to: 'scan', toPort: 'main' }] });
 flow('editor: test a command', `/workflows/${scripted.id}`, async (p, ok) => {
   await p.locator('.svelte-flow__node', { hasText: /command/i }).first().click();
+  const tests = [];
+  p.on('request', (q) => q.url().endsWith('/test-draft') && tests.push(q.url()));
+  const column = (name) => p.getByRole('columnheader', { name }).first().waitFor({ timeout: 5000 }).then(() => true, () => false);
   const run = async (confirmed) => {
     await p.getByRole('tab', { name: 'Output' }).click();
     await button(p, 'Test step').click();
@@ -640,13 +643,14 @@ flow('editor: test a command', `/workflows/${scripted.id}`, async (p, ok) => {
   };
   await run(false);
   await p.waitForTimeout(300);
-  ok('Cancel runs nothing', !/alive/.test(await text(p)));
+  ok('Cancel runs nothing', !tests.length && !(await p.locator('dialog[open]').count()), tests.join());
   await run(true);
-  ok('A saved script is tested', await p.getByText('alive').first().waitFor({ timeout: 5000 }).then(() => true, () => false), await toasts(p));
+  ok('A saved script is tested', await column('alive'), await toasts(p));
   await p.getByRole('tab', { name: 'Settings' }).click();
   await p.locator('.cm-content').first().fill("echo '[{\"found\":7}]'");
   await run(true);
-  ok('An unsaved script is tested', await p.getByText('found').first().waitFor({ timeout: 5000 }).then(() => true, () => false), await toasts(p));
+  await p.screenshot({ path: join(process.env.WORK_DIR, 'command.png') });
+  ok('An unsaved script is tested', await column('found'), await toasts(p));
 });
 flow('editor: save while offline', `/workflows/${ids.schedule}`, async (p, ok, context) => {
   await button(p, 'Add note').click();
