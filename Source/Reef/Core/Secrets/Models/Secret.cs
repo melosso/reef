@@ -8,6 +8,7 @@ public class Secret
     // Encrypted at rest, empty in every API response
     public string Value { get; set; } = "";
     public string Host { get; set; } = "";
+    public bool ForModels => Agents.ModelProviders.Find(Host).Known;
     public string? KeyName { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

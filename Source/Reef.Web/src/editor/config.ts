@@ -1,4 +1,4 @@
-import type { CatalogField, Config, FieldOption } from './types';
+import type { CatalogField, Config, FieldOption, Options } from './types';
 
 export function getPath(obj: Config, path: string): unknown {
   return path
@@ -57,6 +57,13 @@ export function isSet(field: CatalogField, config: Config): boolean {
   if (value === undefined || value === null || value === '' || value === false) return false;
   if (Array.isArray(value) && !value.length) return false;
   return field.default === undefined || field.default === null || textOf(value) !== textOf(field.default);
+}
+
+export function selectSecret(fields: CatalogField[], config: Config, options: Options): Config {
+  const field = fields.find((f) => f.optionsSource === 'model-secrets');
+  const secret = options['model-secrets']?.find((o) => o.forModels);
+  if (field && secret) setPath(config, field.key, secret.value);
+  return config;
 }
 
 export function defaultsFor(fields: CatalogField[]): Config {

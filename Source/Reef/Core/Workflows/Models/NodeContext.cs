@@ -17,7 +17,14 @@ public record NodeContext
     // Rows any step of this run failed, shared by every step
     public List<FailedRow> RunFailures { get; init; } = new();
     public RowOrigins Origins { get; init; } = new();
+    public Func<WorkflowNode, WorkflowItems, CancellationToken, Task<NodeResult>>? RunTool { get; init; }
     public List<SyncReservation> Reservations { get; init; } = [];
+
+    // Separate item index per call: the work folder name includes it
+    public NodeContext ForTool(WorkflowNode tool, Dictionary<string, WorkflowItems> inputs, int pass) => this with
+    {
+        Node = tool, Config = tool.Config ?? new JsonObject(), Inputs = inputs, State = new(), RunTool = null, Scope = Scope with { Item = null, ItemIndex = pass }
+    };
 
     public WorkflowItems Input => Inputs.GetValueOrDefault(WorkflowPorts.Main) ?? new WorkflowItems();
 

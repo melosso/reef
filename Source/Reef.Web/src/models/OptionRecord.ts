@@ -4,4 +4,5 @@ export interface OptionRecord {
   type?: string;
   outputFormat?: string;
   host?: string;
+  forModels?: boolean;
 }

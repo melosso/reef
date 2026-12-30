@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using NCrontab;
+using Reef.Core.Agents;
 using Reef.Core.Workflows.Catalogs;
 using Reef.Core.Workflows.Engine.Executors;
 using Reef.Core.Workflows.Models;
@@ -82,7 +83,24 @@ public static class WorkflowValidator
                 valid.Add(edge);
         }
 
+        ValidateTools(valid, nodes, errors);
         return errors;
+    }
+
+    private static void ValidateTools(List<WorkflowEdge> edges, Dictionary<string, (WorkflowNode Node, WorkflowNodeDefinition Definition)> nodes, List<NodeError> errors)
+    {
+        var steps = nodes.ToDictionary(n => n.Key, n => n.Value.Node);
+        foreach (var id in edges.Where(e => AgentTools.IsToolEdge(e, steps)).Select(e => e.To).Distinct())
+        {
+            var (node, definition) = nodes[id];
+            var title = node.Name ?? definition.Label;
+            if (!AgentTools.Types.Contains(node.Type))
+                errors.Add(new($"{title} cannot be a tool. Use Query, Fetch, Code, Run command, Send email or Send to queue", id));
+            else if (edges.Any(e => e.To == id && !AgentTools.IsToolEdge(e, steps)))
+                errors.Add(new($"{title} is a tool and cannot have another input", id));
+            else if (edges.Any(e => e.From == id))
+                errors.Add(new($"{title} is a tool and cannot have a next step", id));
+        }
     }
 
     private static void ValidateSchedule(WorkflowNode node, List<NodeError> errors)

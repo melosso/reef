@@ -1,6 +1,7 @@
 import {
   ArrowDownUp,
   ArrowRightLeft,
+  Bot,
   Clock,
   Code,
   GitBranch,
@@ -33,6 +34,7 @@ import {
 const ICONS: Record<string, LucideIcon> = {
   'arrow-down-up': ArrowDownUp,
   'arrow-right-left': ArrowRightLeft,
+  bot: Bot,
   clock: Clock,
   code: Code,
   'git-branch': GitBranch,

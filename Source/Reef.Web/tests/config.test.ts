@@ -1,8 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { isSet } from '../src/editor/config';
+import { isSet, selectSecret } from '../src/editor/config';
 import type { CatalogField } from '../src/editor/types';
 
 const field = (extra: Partial<CatalogField>): CatalogField => ({ key: 'Settings.headers', label: 'Headers', kind: 'text', ...extra });
+
+describe('selectSecret', () => {
+  const fields = [field({ key: 'SecretId', kind: 'select', optionsSource: 'model-secrets' })];
+  it('selects the first secret of a known model provider', () => {
+    const options = {
+      'model-secrets': [
+        { value: 'a', label: 'Shop' },
+        { value: 'b', label: 'Models', forModels: true },
+      ],
+    };
+    expect(selectSecret(fields, {}, options)).toEqual({ SecretId: 'b' });
+    expect(selectSecret(fields, {}, { 'model-secrets': [{ value: 'a', label: 'Shop' }] })).toEqual({});
+  });
+});
 
 describe('isSet', () => {
   it('is false for empty and default values', () => {

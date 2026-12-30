@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Reef.Core.Agents;
 using Reef.Core.Workflows.Catalogs;
 using Reef.Core.Workflows.Models;
 
@@ -30,13 +31,11 @@ public class NodeTester(WorkflowService workflows, NodeInvoker invoker)
     public async Task<NodeResult> TestAsync(WorkflowDocument workflow, string nodeId, WorkflowItems input, TestFolder folder, CancellationToken ct, bool allowCommands = false)
     {
         var node = workflow.Nodes.FirstOrDefault(n => n.Id == nodeId) ?? throw new KeyNotFoundException($"Step '{nodeId}' not found");
-        var definition = WorkflowNodeCatalog.Catalog.Find(node.Type);
-        if (definition is null || (FullRunOnly.Contains(definition.Group) && !(allowCommands && node.Type == "command")))
-            throw new InvalidOperationException($"{definition?.Label ?? node.Type} sends or changes data and runs only in a full run");
-        if (node.Type == "fetch" && node.Config is { } config && NodeConfig.Text(config, "From") == "Http" && ChangingMethods.Contains(NodeConfig.Text(config, "Method")))
-            throw new InvalidOperationException($"A {NodeConfig.Text(config, "Method")} request changes data and runs only in a full run");
+        Check(node, allowCommands);
+        foreach (var tool in node.Type == WorkflowNodeCatalog.Agent ? AgentTools.Of(workflow, nodeId) : [])
+            Check(tool, false);
 
-        return await invoker.InvokeAsync(new NodeContext
+        var context = new NodeContext
         {
             Workflow = workflow,
             Node = node,
@@ -45,6 +44,20 @@ public class NodeTester(WorkflowService workflows, NodeInvoker invoker)
             Config = node.Config ?? new JsonObject(),
             Inputs = new() { [WorkflowPorts.Main] = input },
             Scope = new ExpressionScope(workflow, 0, new Dictionary<string, Dictionary<string, WorkflowItems>>(), 0)
+        };
+        var calls = 0;
+        return await invoker.InvokeAsync(context with
+        {
+            RunTool = (tool, row, token) => invoker.InvokeAsync(context.ForTool(tool, new() { [WorkflowPorts.Main] = row }, calls++), token)
         }, ct);
+    }
+
+    private static void Check(WorkflowNode node, bool allowCommands)
+    {
+        var definition = WorkflowNodeCatalog.Catalog.Find(node.Type);
+        if (definition is null || (FullRunOnly.Contains(definition.Group) && !(allowCommands && node.Type == "command")))
+            throw new InvalidOperationException($"{definition?.Label ?? node.Type} sends or changes data and runs only in a full run");
+        if (node.Type == "fetch" && node.Config is { } config && NodeConfig.Text(config, "From") == "Http" && ChangingMethods.Contains(NodeConfig.Text(config, "Method")))
+            throw new InvalidOperationException($"A {NodeConfig.Text(config, "Method")} request changes data and runs only in a full run");
     }
 }

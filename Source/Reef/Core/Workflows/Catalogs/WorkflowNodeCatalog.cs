@@ -1,5 +1,7 @@
 using System.Text.Json.Nodes;
+using Reef.Core.Agents;
 using Reef.Core.Workflows.Engine;
+using Reef.Core.Workflows.Engine.Executors;
 using Reef.Core.Workflows.Models;
 using Reef.Core.Nodes;
 using Reef.Core.Nodes.Models;
@@ -43,6 +45,7 @@ public static class WorkflowNodeCatalog
     public const string LoopBatch = "loop";
     public const string LoopDone = "done";
     public const string Approval = "approval";
+    public const string Agent = "agent";
     public const string Approved = "approved";
     public const string Rejected = "rejected";
     public const string ApproveOnly = "approve";
@@ -173,6 +176,25 @@ public static class WorkflowNodeCatalog
                 RunPerRow(),
                 RunSettings.OnError()
             ]) with { RawFields = ["Code"] },
+            Node(Agent, "Agent", "bot", WorkflowNodeGroups.Transform, "Sends a prompt to an AI model. The model can call the steps on the tools output",
+            [
+                new() { Key = "SecretId", Label = "Secret", Kind = NodeFieldKinds.Select, OptionsSource = "model-secrets", Required = true,
+                    Tooltip = "API key of the model provider. The allowed host of the secret sets the provider. Local models without a key accept any value" },
+                new() { Key = "Model", Label = "Model", Required = true, OptionsSource = "models", Placeholder = "Model name" },
+                new() { Key = "Prompt", Label = "Prompt", Kind = NodeFieldKinds.Textarea, Required = true, Placeholder = "Summarize {{ json.description }}" },
+                new() { Key = "Instructions", Label = "Instructions", Kind = NodeFieldKinds.Textarea, Placeholder = "You answer customer questions in one sentence",
+                    Tooltip = "Role and rules for the model. The note of a tool step is the description of the tool" },
+                new() { Key = "MaxIterations", Advanced = true, Label = "Maximum iterations", Kind = NodeFieldKinds.Number, Default = AgentNodeExecutor.DefaultIterations,
+                    Tooltip = "Maximum number of model requests per prompt" },
+                new() { Key = "IncludeSteps", Advanced = true, Label = "Include tool calls", Kind = NodeFieldKinds.Bool, Tooltip = "Adds a steps column with the input and output of each tool call" },
+                new() { Key = "Provider", Advanced = true, Label = "API format", Kind = NodeFieldKinds.Select, Default = "",
+                    Options = [new("", "Autodetect"), new(ModelProviders.OpenAi, "OpenAI compatible"), new(ModelProviders.Anthropic, "Anthropic")] },
+                new() { Key = "Path", Advanced = true, Label = "API path", Placeholder = "/v1", Tooltip = "Path on the allowed host. Default: the path of the provider" },
+                new() { Key = "TimeoutSeconds", Advanced = true, Label = "Timeout in seconds", Kind = NodeFieldKinds.Number, Default = AgentNodeExecutor.DefaultTimeout },
+                SkipWhenEmpty(),
+                RunPerRow(),
+                RunSettings.OnError()
+            ]) with { Outputs = [WorkflowPorts.Main, AgentTools.Port] },
             Node("sort", "Sort", "arrow-down-up", WorkflowNodeGroups.Transform, "Sorts the rows by one or more columns",
             [
                 new() { Key = "Columns", Label = "Sort by", Kind = NodeFieldKinds.Table, Required = true, Columns =
@@ -566,7 +588,7 @@ public static class WorkflowNodeCatalog
         new() { Type = type, Label = label, Icon = icon, Tooltip = tooltip, Group = WorkflowNodeGroups.Triggers, Inputs = WorkflowPorts.None, Fields = fields, RunsWhenEmpty = true };
 
     private static WorkflowNodeDefinition Node(string type, string label, string icon, string group, string tooltip, List<NodeField> fields) =>
-        new() { Type = type, Label = label, Icon = icon, Group = group, Tooltip = tooltip, Fields = fields, RunsWhenEmpty = group == WorkflowNodeGroups.Sources || type is "command" or "code" };
+        new() { Type = type, Label = label, Icon = icon, Group = group, Tooltip = tooltip, Fields = fields, RunsWhenEmpty = group == WorkflowNodeGroups.Sources || type is "command" or "code" or Agent };
 
     private static string[] SwitchOutputs(JsonObject config) =>
         [.. (config["Cases"] as JsonArray ?? []).OfType<JsonObject>().Select(c => ConfigPath.ToText(c["Value"])).Where(v => v.Length > 0).Distinct(), Fallback];

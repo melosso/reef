@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Reef.Core.Agents;
 using Reef.Core.PublicIds;
 using Reef.Core.Secrets;
 using Reef.Core.Secrets.Models;
@@ -15,9 +16,26 @@ public static class SecretsEndpoints
         group.MapGet("/", (SecretService secrets, CancellationToken ct) => secrets.ListAsync(ct));
         group.MapGet("/{id:ulid(Secrets)}", async (int id, [FromServices] SecretService secrets, CancellationToken ct) =>
             await secrets.GetAsync(id, ct) is { } secret ? Results.Ok(secret) : Results.NotFound());
+        group.MapGet("/{id:ulid(Secrets)}/models", Models);
         group.MapPost("/", Create);
         group.MapPut("/{id:ulid(Secrets)}", Update);
         group.MapDelete("/{id:ulid(Secrets)}", Delete);
+    }
+
+    // Empty list for a provider without a model list
+    private static async Task<IResult> Models(int id, [FromServices] SecretService secrets, [FromServices] ModelClients models, CancellationToken ct)
+    {
+        if (await secrets.RevealAsync(id, ct) is not { } secret)
+            return Results.NotFound();
+        try
+        {
+            return Results.Ok(await models.ModelsAsync(secret, ct));
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            Serilog.Log.Debug("Model list of {Host} unavailable: {ExceptionType}", secret.Host, ex.GetType().Name);
+            return Results.Ok(Array.Empty<string>());
+        }
     }
 
     private static async Task<IResult> Create([FromBody] Secret secret, HttpContext context, [FromServices] SecretService secrets, [FromServices] AuditService audit,

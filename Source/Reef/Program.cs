@@ -324,6 +324,7 @@ public partial class Program
         services.AddScoped<QueryExecutor>();
         services.AddScoped<ConnectionService>();
         services.AddScoped<Core.Secrets.SecretService>();
+        services.AddSingleton<Core.Agents.ModelClients>();
         services.AddScoped<Core.Workflows.StoredCredentials>();
         services.AddScoped<Core.Workflows.WorkflowChecker>();
         services.AddScoped<AttentionService>();

@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 using ModelContextProtocol;
+using Reef.Core.Agents;
+using Reef.Core.Workflows.Catalogs;
 using Reef.Core.Workflows.Engine;
 using Reef.Core.Workflows.Models;
 
@@ -10,6 +12,8 @@ public static partial class McpStepTestGuard
     public static void Check(WorkflowDocument workflow, string stepId)
     {
         var step = workflow.Nodes.FirstOrDefault(n => n.Id == stepId);
+        foreach (var tool in step?.Type == WorkflowNodeCatalog.Agent ? AgentTools.Of(workflow, stepId) : [])
+            Check(workflow, tool.Id);
         if (step?.Type == "fetch" && NodeConfig.Text(step.Config ?? new(), "Method").Trim().ToUpperInvariant() is not ("" or "GET" or "HEAD"))
             throw new McpException("Step tests over MCP accept only GET and HEAD requests. Use run_workflow for this step");
         // Native templates rerun the query of an earlier step

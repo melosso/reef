@@ -5,8 +5,9 @@
   </PropertyGroup>
   <!-- App Dependencies -->
   <ItemGroup Label="App Dependencies">
+    <PackageVersion Include="Anthropic" Version="13.25.0" />
     <PackageVersion Include="AWSSDK.Extensions.NETCore.Setup" Version="4.1.100.1" />
-    <PackageVersion Include="AWSSDK.S3" Version="4.1.100.2" />
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.100.3" />
     <PackageVersion Include="Azure.Storage.Blobs" Version="12.30.2" />
     <PackageVersion Include="Baseport.Client" Version="0.0.1-alpha.23" />
     <PackageVersion Include="BCrypt.Net-Next" Version="4.2.0" />
@@ -16,7 +17,8 @@
     <PackageVersion Include="FluentFTP" Version="55.1.0" />
     <PackageVersion Include="HtmlAgilityPack" Version="1.13.2" />
     <PackageVersion Include="Jint" Version="4.19.0" />
-    <PackageVersion Include="MailKit" Version="5.2.0" />
+    <PackageVersion Include="MailKit" Version="5.2.1" />
+    <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="11.1.0" />
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="8.0.0" />
@@ -26,7 +28,7 @@
     <PackageVersion Include="Microsoft.IdentityModel.Protocols" Version="8.26.0" />
     <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.26.0" />
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
-    <PackageVersion Include="MimeKit" Version="5.2.0" />
+    <PackageVersion Include="MimeKit" Version="5.2.1" />
     <PackageVersion Include="MySqlConnector" Version="3.1.0" />
     <PackageVersion Include="NCrontab" Version="3.4.0" />
     <PackageVersion Include="Npgsql" Version="11.0.0" />
