@@ -89,6 +89,15 @@
           </label>
           <label
             class="check rule"
+            {@attach tooltip(
+              () =>
+                'Requires Build workflows. Clients that can run and change workflows can run any command on the server as the Reef service account',
+            )}
+          >
+            Build scripts<input type="checkbox" role="switch" bind:checked={form.allowScripts} />
+          </label>
+          <label
+            class="check rule"
             {@attach tooltip(() => 'Clients with Change workflows can add preferences. Every client can read all preferences in Context')}
           >
             Add preferences<input type="checkbox" role="switch" bind:checked={form.sharePreferences} />

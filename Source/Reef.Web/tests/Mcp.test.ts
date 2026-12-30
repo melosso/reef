@@ -11,6 +11,7 @@ const defaults: McpSettings = {
   enabled: false,
   shareNewWorkflows: false,
   allowDrafts: false,
+  allowScripts: false,
   workflows: {},
   sharePreferences: false,
   preferences: [],

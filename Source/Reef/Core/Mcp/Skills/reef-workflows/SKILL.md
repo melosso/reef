@@ -291,4 +291,5 @@ Active workflows: read-only over MCP. Ask the user to deactivate the workflow.
 
 ## Limits
 
-Script commands and local file paths: administrator access in Reef required. Alternatives: database step, API or saved destination.
+- Script commands: allowed only if an administrator turned on Build scripts in Admin, MCP. A script runs on the Reef server. Show the full script to the user before saving it. Never put row values or other untrusted data in the script text.
+- Local file paths in `fetch` and `write`: administrator access in Reef required. Alternatives: database step, API or saved destination.

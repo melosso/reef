@@ -101,7 +101,7 @@ public sealed class McpBuildTools(McpAccess access, PublicIdMap ids, WorkflowSer
     {
         try
         {
-            guard.Check(document, stored);
+            guard.Check(document, stored, await access.AllowsScriptsAsync(ct));
             return await workflows.SaveAsync(id, workflowIds.ToInternal(document), null, ct);
         }
         catch (NodeValidationException ex)

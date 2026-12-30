@@ -81,6 +81,38 @@ public partial class McpBuildTests(ReefApiFactory factory)
         });
     }
 
+    [Fact]
+    public async Task ClientBuildsScriptsOnlyWhileAnAdministratorAllowsThem()
+    {
+        using var admin = await factory.CreateAdminClientAsync();
+        await WithClientAsync(admin, async mcp =>
+        {
+            var settings = (await admin.GetFromJsonAsync<McpSettings>("/api/admin/mcp", _ct))!;
+            (await admin.PutAsJsonAsync("/api/admin/mcp", settings with { AllowScripts = true }, _ct)).EnsureSuccessStatusCode();
+            var draft = new JsonObject
+            {
+                ["name"] = $"Script {Guid.NewGuid():N}",
+                ["edges"] = new JsonArray(Edge("start", "run")),
+                ["nodes"] = new JsonArray(Node("start", "manual"), Node("run", "command", new() { ["Runs"] = "Script", ["Interpreter"] = "bash", ["InlineScript"] = true, ["Script"] = "id" }))
+            };
+            var id = (await CallAsync(mcp, "create_workflow_draft", ("draft", draft)))["id"]!.GetValue<string>();
+            var file = new JsonObject
+            {
+                ["name"] = $"File {Guid.NewGuid():N}",
+                ["edges"] = new JsonArray(),
+                ["nodes"] = new JsonArray(Node("start", "manual"), Node("read", "fetch", new() { ["From"] = "Local", ["Path"] = "/etc" }))
+            };
+            (await ErrorAsync(mcp, "create_workflow_draft", ("draft", file))).Should().Contain("Local file paths");
+
+            settings = (await admin.GetFromJsonAsync<McpSettings>("/api/admin/mcp", _ct))!;
+            (await admin.PutAsJsonAsync("/api/admin/mcp", settings with { AllowScripts = false }, _ct)).EnsureSuccessStatusCode();
+            var stored = (await CallAsync(mcp, "get_workflow", ("workflowId", id))).AsObject();
+            stored["nodes"]![1]!["config"]!["Script"] = "whoami";
+            (await ErrorAsync(mcp, "update_workflow", ("workflowId", id), ("draft", stored))).Should().Contain("administrator");
+            (await admin.DeleteAsync($"/api/workflows/{id}", _ct)).EnsureSuccessStatusCode();
+        });
+    }
+
     // Every example in the bundled skill has to be a workflow Reef accepts
     [Fact]
     public async Task ExamplesInTheBundledSkillAreValidWorkflows()

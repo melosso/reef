@@ -26,6 +26,9 @@ Ask your client to list the workflows. The result includes the test workflow.
 | Inspect shared workflows and runs | A read-only client key |
 | Start a shared workflow | **Run workflows** on the client key |
 | Edit and test shared drafts | **Change workflows** on the client key and **Build workflows** on the server |
+| Add and change scripts | The access above and **Build scripts** on the server |
+
+**Build scripts** lets clients with **Run workflows** and **Change workflows** run any command on the server as the Reef service account.
 
 Clients cannot activate a workflow. Edit or revoke a client under **Clients**.
 
