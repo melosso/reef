@@ -6,6 +6,7 @@ set -euo pipefail
 # --export adds a SQL Server demo and needs Docker. It writes orders to a file, runs Smart Sync over the file and
 # updates the orders with a stored procedure. Settings: REEF_SQL_CONTAINER, REEF_SQL_PORT, REEF_SQL_PASSWORD, REEF_SQL_ROWS
 # Agent demo: runs if REEF_MODEL is set, for example qwen3. Settings: REEF_MODEL_URL (default http://localhost:11434), REEF_MODEL_KEY
+# SSH demo: runs if REEF_SSH_HOST is set, for example server.example.com:22. Settings: REEF_SSH_USER, REEF_SSH_PASSWORD
 
 for tool in python3 curl; do
     if ! command -v "$tool" &>/dev/null; then
@@ -277,6 +278,16 @@ FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.status = 'complet
 GROUP BY c.id ORDER BY revenue DESC"""
 agent_name = "Demo sales question (agent)"
 
+ssh_secret = {s["name"]: s for s in get_list("/api/secrets", token)}.get("Demo server")
+if ssh_secret:
+    print("skip secret Demo server exists")
+ssh_secret = ssh_secret or must(call("POST", "/api/secrets", {
+    "name": "Demo server", "type": "SshPassword", "value": os.environ.get("REEF_SSH_PASSWORD") or "local",
+    "keyName": os.environ.get("REEF_SSH_USER") or "reef", "host": os.environ.get("REEF_SSH_HOST") or "localhost"}, token), "secret Demo server")
+ssh_name = "Demo host check (SSH)"
+# 192.0.2.10 is a documentation address and never replies
+hosts_code = "return [{ host: '127.0.0.1' }, { host: '192.0.2.10' }];"
+
 workflows = [
     ("Demo orders CSV", True,
      [node("daily", "schedule", {"Repeat": "Cron", "Cron": "0 6 * * *"}, 40, label="Every morning"),
@@ -373,6 +384,13 @@ workflows = [
            note="Returns the customers in one country with their revenue, highest first. country is a two-letter code, such as NL"),
       node("save", "destination", save_to("JSON", "sales_answer_{timestamp}.{format}"), 600, label="Answer JSON")],
      chain("start", "agent", "save") + [edge("agent", "revenue", "tools"), edge("agent", "customers", "tools")]),
+    (ssh_name, False,
+     [node("start", "manual", x=40),
+      node("hosts", "code", {"Code": hosts_code}, 320, label="Hosts"),
+      node("ping", "ssh", {"SecretId": ssh_secret["id"], "Operation": "Command", "Command": "ping -c 1 -W 2 {{ json.host }}", "RunPerRow": True}, 600, label="Ping"),
+      node("status", "set", {"Fields": [{"name": "host", "value": "{{ node.hosts.item.host }}"}, {"name": "status", "value": "{{ json.exitCode == 0 ? 'online' : json.stderr == '' ? 'offline' : 'error' }}"}]}, 880, label="Host status"),
+      node("save", "destination", save_to("JSON", "host_status_{timestamp}.{format}"), 1160, label="Status JSON")],
+     chain("start", "hosts", "ping", "status", "save")),
     ("Demo webhook intake", True,
      [node("hook", "webhook", x=40, label="Order webhook"),
       node("map", "mapping", {"Columns": [
@@ -413,6 +431,9 @@ for name, active, nodes, edges in workflows:
 for name, wid, trigger in created:
     if name == agent_name and not os.environ.get("REEF_MODEL"):
         print(f"skip run {name}: REEF_MODEL is not set")
+        continue
+    if name == ssh_name and not os.environ.get("REEF_SSH_HOST"):
+        print(f"skip run {name}: REEF_SSH_HOST is not set")
         continue
     if trigger["type"] == "webhook":
         hook = must(call("POST", f"/api/workflows/{wid}/webhooks/{trigger['id']}/token", {}, token), f"webhook token {name}")
