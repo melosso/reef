@@ -22,13 +22,18 @@ const SOURCES: Record<
   'email-destinations': { url: '/api/destinations', filter: (d) => d.type === 'Email', map: (d) => ({ value: d.id, label: d.name }) },
   secrets: {
     url: '/api/secrets',
-    filter: (s) => s.type !== 'ConnectionPassword',
+    filter: (s) => !['ConnectionPassword', 'SshPassword', 'SshKey'].includes(s.type ?? ''),
     map: (s) => ({ value: s.id, label: `${s.name} (${hostName(s.host ?? '')})` }),
   },
   'model-secrets': {
     url: '/api/secrets',
     filter: (s) => s.type === 'Bearer' || s.type === 'ApiKey',
     map: (s) => ({ value: s.id, label: `${s.name} (${hostName(s.host ?? '')})`, forModels: s.forModels }),
+  },
+  'ssh-secrets': {
+    url: '/api/secrets',
+    filter: (s) => s.type === 'SshPassword' || s.type === 'SshKey',
+    map: (s) => ({ value: s.id, label: `${s.name} (${s.host ?? ''})` }),
   },
   templates: { url: '/api/templates', map: (t) => ({ value: t.id, label: t.outputFormat ? `${t.name} (${t.outputFormat})` : t.name }) },
 };

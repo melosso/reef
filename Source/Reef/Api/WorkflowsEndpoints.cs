@@ -128,8 +128,9 @@ public static class WorkflowsEndpoints
             if (request.Workflow is not { } document)
                 throw new InvalidOperationException("Workflow is required");
             var stored = await service.GetAsync(id, ct) ?? throw new KeyNotFoundException("Workflow not found");
+            document = ids.ToInternal(document);
             guard.Check(document, stored);
-            var draft = await service.PrepareDraftAsync(ids.ToInternal(document), stored, node, ct);
+            var draft = await service.PrepareDraftAsync(document, stored, node, ct);
             await audit.LogAsync("Workflow", id, "Step tested", context.User.Identity?.Name ?? "Unknown", (string?)null, context);
             return await tester.TestWithCommandsAsync(draft, node, request.Rows is { } rows ? JsonItems.From(rows) : new WorkflowItems(), ct);
         });
@@ -208,8 +209,9 @@ public static class WorkflowsEndpoints
         var userId = int.TryParse(context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var uid) ? uid : (int?)null;
         try
         {
+            document = ids.ToInternal(document);
             guard.Check(document, id is null ? null : await service.GetAsync(id.Value, ct));
-            var saved = await service.SaveAsync(id, ids.ToInternal(document), userId, ct);
+            var saved = await service.SaveAsync(id, document, userId, ct);
             await audit.LogAsync("Workflow", saved.Id ?? 0, id is null ? "Created" : "Updated", context.User.Identity?.Name ?? "Unknown", (string?)null, context);
             return id is null ? Results.Created("/api/workflows", ids.ToPublic(saved)) : Results.Ok(ids.ToPublic(saved));
         }

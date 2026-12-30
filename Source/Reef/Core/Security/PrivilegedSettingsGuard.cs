@@ -20,7 +20,7 @@ public sealed class PrivilegedSettingsGuard(IHttpContextAccessor accessor)
         Require("File system destinations", FileSystem(type, configurationJson), storedType is null ? null : FileSystem(storedType, storedConfigurationJson));
 
     public void Check(WorkflowDocument workflow, WorkflowDocument? stored, bool allowCode = false) =>
-        Require(allowCode ? "Local file paths" : "Code steps and local file paths", Privileged(workflow, allowCode), stored is null ? null : Privileged(stored, allowCode));
+        Require(allowCode ? "SSH steps and local file paths" : "Code steps, SSH steps and local file paths", Privileged(workflow, allowCode), stored is null ? null : Privileged(stored, allowCode));
 
     public void Check(Connection connection, Connection? stored) =>
         Require("SQLite connections", Connection(connection), stored is null ? null : Connection(stored));
@@ -45,6 +45,7 @@ public sealed class PrivilegedSettingsGuard(IHttpContextAccessor accessor)
             return n.Type switch
             {
                 "code" when !allowCode => Part(n.Id, Text("Code")),
+                "ssh" => Part(n.Id, Text("SecretId"), Text("Operation"), Text("Command"), Text("Directory"), Text("TargetDirectory"), Text("RemotePath"), Text("FileName")),
                 "fetch" when Text("From") is "Local" or "NetworkShare" || Text("Archive") == "true"
                     => Part(n.Id, Text("From"), Text("Path"), Text("Pattern"), Text("Settings"), Text("Archive"), Text("ArchiveFolder")),
                 "write" when Text("To") == "LocalFile" => Part(n.Id, Text("FilePath")),

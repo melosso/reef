@@ -16,7 +16,16 @@ jobs:
       POSTGRES_TEST_CONNECTION: Host=127.0.0.1;Username=postgres;Password=postgres
       SQLSERVER_TEST_CONNECTION: Server=127.0.0.1;User ID=sa;Password=Reef-Test-123;TrustServerCertificate=True
       MYSQL_TEST_CONNECTION: Server=127.0.0.1;User ID=root;Password=mysql;Database=locks
+      SSH_TEST_SERVER: 127.0.0.1:2222
     services:
+      ssh:
+        image: lscr.io/linuxserver/openssh-server:10.3_p1-r2-ls249
+        ports: ["2222:2222"]
+        env:
+          PASSWORD_ACCESS: "true"
+          USER_NAME: reef
+          USER_PASSWORD: Reef-Test-123
+        options: --health-cmd "nc -z 127.0.0.1 2222" --health-interval 5s --health-timeout 5s --health-retries 20
       mysql:
         image: mysql:9.7
         ports: ["3306:3306"]

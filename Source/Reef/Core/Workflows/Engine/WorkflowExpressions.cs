@@ -5,6 +5,7 @@ using Reef.Core.Nodes;
 using Reef.Core.Nodes.Models;
 using Reef.Core.Workflows.Exceptions;
 using Reef.Core.Workflows.Models;
+using Reef.Core.Ssh;
 using Scriban;
 using Scriban.Parsing;
 using Scriban.Runtime;
@@ -57,6 +58,9 @@ public static partial class WorkflowExpressions
         });
         return (bound, parameters);
     }
+
+    public static string Shell(string command, ExpressionScope scope, string label) =>
+        ShellText.Bind(command.ReplaceLineEndings("\n"), Block(), code => Text(Run(Template.Parse(code, lexerOptions: ScriptOnly), label, scope, (t, c) => t.Evaluate(c))) ?? "");
 
     // A lone expression keeps its type, mixed text becomes text
     public static object? Value(string text, string label, ExpressionScope scope) =>

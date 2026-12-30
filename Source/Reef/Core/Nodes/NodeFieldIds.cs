@@ -20,7 +20,8 @@ public sealed class NodeFieldIds(PublicIdMap ids)
         ["groups"] = "ProfileGroups",
         ["templates"] = "QueryTemplates",
         ["secrets"] = "Secrets",
-        ["model-secrets"] = "Secrets"
+        ["model-secrets"] = "Secrets",
+        ["ssh-secrets"] = "Secrets"
     };
 
     public void Rewrite(IEnumerable<NodeField> fields, JsonObject config, bool toPublic)

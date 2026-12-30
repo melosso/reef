@@ -1,9 +1,12 @@
+using System.Text.Json;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Reef.Core.Nodes.Exceptions;
 using Reef.Core.Nodes.Models;
 using Reef.Core.Secrets.Models;
 using Reef.Core.Services;
+using Reef.Core.Ssh;
+using Reef.Core.Ssh.Models;
 
 namespace Reef.Core.Secrets;
 
@@ -20,6 +23,23 @@ public sealed class SecretService(DatabaseConfig config, EncryptionService encry
 
     public async Task<HttpSecret?> RevealAsync(int id, CancellationToken ct = default) =>
         await ReadAsync(id, ct) is { } secret ? new HttpSecret(secret.Name, secret.Type, encryption.Decrypt(secret.Value), secret.Host, secret.KeyName) : null;
+
+    public async Task<SshSecret?> RevealSshAsync(int id, CancellationToken ct = default) =>
+        await ReadAsync(id, ct) is { } secret && SecretTypes.IsSsh(secret.Type)
+            ? new SshSecret(id, secret.Type, secret.Host, secret.KeyName!, JsonSerializer.Deserialize<SshCredential>(encryption.Decrypt(secret.Value))!)
+            : null;
+
+    // Applies only while the secret has no host key and the same value
+    public async Task SaveHostKeyAsync(SshSecret secret, string hostKey, CancellationToken ct = default)
+    {
+        if (await ReadAsync(secret.Id, ct) is not { } stored || JsonSerializer.Deserialize<SshCredential>(encryption.Decrypt(stored.Value)) != secret.Credential)
+            return;
+        await using var db = new SqliteConnection(config.ConnectionString);
+        await db.ExecuteAsync(new CommandDefinition("UPDATE Secrets SET Value = @value WHERE Id = @Id AND Value = @old",
+            new { secret.Id, old = stored.Value, value = Seal(secret.Credential with { HostKey = hostKey }) }, cancellationToken: ct));
+    }
+
+    private string Seal(SshCredential credential) => encryption.Encrypt(JsonSerializer.Serialize(credential));
 
     public async Task<int> CreateAsync(Secret secret, CancellationToken ct = default)
     {
@@ -69,23 +89,61 @@ public sealed class SecretService(DatabaseConfig config, EncryptionService encry
             errors.Add(new("Choose a type", null, "Type"));
         if (secret.Type is SecretTypes.ApiKey or SecretTypes.ApiKeyQuery && string.IsNullOrWhiteSpace(secret.KeyName))
             errors.Add(new(secret.Type == SecretTypes.ApiKey ? "Enter the header name" : "Enter the parameter name", null, "KeyName"));
+        var ssh = SecretTypes.IsSsh(secret.Type);
+        if (ssh && string.IsNullOrWhiteSpace(secret.KeyName))
+            errors.Add(new("Enter the user name", null, "KeyName"));
         var forConnection = secret.Type == SecretTypes.ConnectionPassword;
-        var host = forConnection ? ConnectionHosts.Normalize(secret.Host) : Origin(secret.Host);
+        var host = ssh ? Address(secret.Host) : forConnection ? ConnectionHosts.Normalize(secret.Host) : Origin(secret.Host);
         if (host is null)
-            errors.Add(new(forConnection ? "Enter a host such as db.example.com" : "Enter a host such as api.example.com", null, "Host"));
+            errors.Add(new(ssh ? "Enter a host such as server.example.com or server.example.com:2222" : forConnection ? "Enter a host such as db.example.com" : "Enter a host such as api.example.com", null, "Host"));
         if (string.IsNullOrEmpty(secret.Value) && stored is null)
             errors.Add(new("Enter the secret value", null, "Value"));
         else if (string.IsNullOrEmpty(secret.Value) && host != stored!.Host)
             errors.Add(new("Enter the value again because the host changed", null, "Value"));
+        else if (string.IsNullOrEmpty(secret.Value) && secret.Type != stored!.Type && (ssh || SecretTypes.IsSsh(stored.Type)))
+            errors.Add(new("Enter the value again because the type changed", null, "Value"));
+        else if (string.IsNullOrEmpty(secret.Value) && !string.IsNullOrEmpty(secret.Passphrase))
+            errors.Add(new("Enter the private key and the passphrase together", null, "Value"));
+        else if (secret.Type == SecretTypes.SshKey && !string.IsNullOrEmpty(secret.Value) && KeyProblem(secret) is { } invalid)
+            errors.Add(invalid);
         if (errors.Count > 0)
             throw new NodeValidationException(errors);
 
         secret.Name = secret.Name.Trim();
         secret.Host = host!;
-        secret.KeyName = secret.Type is SecretTypes.ApiKey or SecretTypes.ApiKeyQuery ? secret.KeyName!.Trim() : null;
-        secret.Value = string.IsNullOrEmpty(secret.Value) ? stored!.Value : encryption.Encrypt(secret.Value);
+        secret.KeyName = ssh || secret.Type is SecretTypes.ApiKey or SecretTypes.ApiKeyQuery ? secret.KeyName!.Trim() : null;
+        secret.Value = string.IsNullOrEmpty(secret.Value) ? stored!.Value
+            : ssh ? Seal(new(secret.Value, secret.Type == SecretTypes.SshKey ? secret.Passphrase : null))
+            : encryption.Encrypt(secret.Value);
+        secret.Passphrase = null;
         secret.UpdatedAt = DateTime.UtcNow;
     }
+
+    private static NodeError? KeyProblem(Secret secret)
+    {
+        secret.Value = SshKeys.Normalize(secret.Value);
+        try
+        {
+            using var key = SshKeys.Read(secret.Value, secret.Passphrase);
+            return null;
+        }
+        catch (Renci.SshNet.Common.SshPassPhraseNullOrEmptyException)
+        {
+            return new("Enter the passphrase of the private key", null, "Passphrase");
+        }
+        catch (Exception)
+        {
+            return string.IsNullOrEmpty(secret.Passphrase)
+                ? new("Enter a private key in OpenSSH or PEM format", null, "Value")
+                : new("The private key or the passphrase is not valid", null, "Passphrase");
+        }
+    }
+
+    // Host and port, 22 unless a port is typed
+    private static string? Address(string? text) =>
+        Uri.TryCreate($"ssh://{text?.Trim()}", UriKind.Absolute, out var uri) && uri.Host.Length > 0 && uri.UserInfo.Length == 0 && uri.PathAndQuery is "" or "/" && uri.Fragment.Length == 0
+            ? $"{uri.Host}:{(uri.Port > 0 ? uri.Port : 22)}"
+            : null;
 
     // Scheme, host and port, https unless http is typed
     private static string? Origin(string? text)

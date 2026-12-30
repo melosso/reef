@@ -7,6 +7,8 @@ public class Secret
     public string Type { get; set; } = SecretTypes.Bearer;
     // Encrypted at rest, empty in every API response
     public string Value { get; set; } = "";
+    // Request only, stored inside Value
+    public string? Passphrase { get; set; }
     public string Host { get; set; } = "";
     public bool ForModels => Agents.ModelProviders.Find(Host).Known;
     public string? KeyName { get; set; }
