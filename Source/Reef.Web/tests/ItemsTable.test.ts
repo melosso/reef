@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import ItemsTable from '../src/workflow/ItemsTable.svelte';
 import type { ItemsSample } from '../src/models/ItemsSample';
 
@@ -11,16 +11,32 @@ describe('items table', () => {
     expect(screen.getByRole('columnheader', { name: 'nat' })).toBeTruthy();
   });
 
-  it('shows nested values as key value lines', () => {
+  it('shows nested values as a tree and labels empty values', () => {
     const nested: ItemsSample = {
       columns: [],
-      items: [{ name: { title: 'Mr', first: 'Alex' }, tags: ['a', 'b'], deep: { a: { b: 1 } } }],
+      items: [{ name: { title: 'Mr' }, deep: { a: [{ b: 1, c: [] }] }, incidents: [], meta: {}, note: '', gone: null }],
       files: [],
       total: 1,
     };
     render(ItemsTable, { outputs: { main: nested }, empty: '' });
-    const cells = screen.getAllByRole('cell').map((c) => c.textContent);
-    expect(cells).toEqual(['title: Mr\nfirst: Alex', '0: a\n1: b', 'a\n  b: 1']);
+    const cells = screen.getAllByRole('cell').map((c) => c.textContent?.replace(/\s+/g, ' ').trim());
+    expect(cells).toEqual(['title: Mr', 'a0b: 1c: [empty array]', '[empty array]', '{empty object}', 'empty', 'null']);
+  });
+
+  it('shows the first 100 entries of a long list until asked for all', async () => {
+    const long: ItemsSample = { ...sample, items: [{ list: Array.from({ length: 150 }, (_, i) => i) }], total: 1 };
+    render(ItemsTable, { outputs: { main: long }, empty: '' });
+    expect(screen.getAllByRole('listitem')).toHaveLength(100);
+    await fireEvent.click(screen.getByRole('button', { name: 'Show 50 more' }));
+    expect(screen.getAllByRole('listitem')).toHaveLength(150);
+  });
+
+  it('drags a nested key as an expression', async () => {
+    const nested: ItemsSample = { ...sample, items: [{ monitors: [{ 'up time': 100 }] }], total: 1 };
+    render(ItemsTable, { outputs: { main: nested }, empty: '', mappable: true });
+    const setData = vi.fn();
+    await fireEvent.dragStart(screen.getByText('up time'), { dataTransfer: { setData } });
+    expect(setData).toHaveBeenCalledWith('text/plain', "{{ json.monitors[0]['up time'] }}");
   });
 
   it('shows how a step sorted its rows and opens the first group with rows', async () => {

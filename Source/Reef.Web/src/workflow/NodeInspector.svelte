@@ -428,7 +428,7 @@
     </div>
   {/snippet}
   {#snippet inputView()}
-    <ItemsTable outputs={input} empty="No input" />
+    <ItemsTable outputs={input} empty="No input" mappable={wide} />
   {/snippet}
   {#snippet outputView()}
     <div class="testbar">

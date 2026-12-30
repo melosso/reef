@@ -101,3 +101,9 @@ it('keeps unavailable formats visible and lets users replace a saved selection',
   await fireEvent.change(format, { target: { value: 'CSV' } });
   expect(config.Format).toBe('CSV');
 });
+
+it('adds a dropped key to a column field as a dot path', async () => {
+  const config = open({ key: 'KeyColumns', label: 'Key columns', kind: 'text', format: 'columns' }, { KeyColumns: 'id' });
+  await fireEvent.drop(screen.getByLabelText('Key columns'), { dataTransfer: { getData: () => '["monitors",0,"name"]' } });
+  expect(config.KeyColumns).toBe('id, monitors.0.name');
+});

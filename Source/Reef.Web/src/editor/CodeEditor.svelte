@@ -7,6 +7,7 @@
   import { sql } from '@codemirror/lang-sql';
   import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
   import { tags } from '@lezer/highlight';
+  import { droppedPath, generatePath } from '../lib/mapping';
 
   let {
     id,
@@ -52,6 +53,17 @@
     { tag: [tags.typeName, tags.standard(tags.name)], color: 'var(--soft)' },
   ]);
 
+  // Code steps read the row without an expression
+  const dropPath = EditorView.domEventHandlers({
+    drop(e, target) {
+      const path = droppedPath(e);
+      if (!path) return false;
+      const at = target.posAtCoords({ x: e.clientX, y: e.clientY }) ?? target.state.doc.length;
+      target.dispatch({ changes: { from: at, insert: generatePath('item.json', path) } });
+      return true;
+    },
+  });
+
   onMount(() => {
     view = new EditorView({
       parent: host,
@@ -64,7 +76,7 @@
         syntaxHighlighting(highlight),
         hint(placeholder),
         EditorView.contentAttributes.of({ id, 'aria-label': label, 'aria-multiline': 'true', spellcheck: 'false' }),
-        ...(language === 'sql' ? [sql()] : language === 'html' ? [html()] : language === 'javascript' ? [javascript()] : []),
+        ...(language === 'sql' ? [sql()] : language === 'html' ? [html()] : language === 'javascript' ? [javascript(), dropPath] : []),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) onchange(update.state.doc.toString());
         }),

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Info, Plus, X } from '@lucide/svelte';
+  import { dropColumn } from '../lib/mapping';
   import { tooltip } from '../lib/tooltip';
   import CodeEditor from './CodeEditor.svelte';
   import { defaultsFor, getPath, listOf, setPath, suggestions, textOf } from './config';
@@ -283,6 +284,11 @@
                           row[column.key] = e.currentTarget.value;
                           updateRows(rows());
                         }}
+                        ondrop={(e) =>
+                          dropColumn(e, column.format, textOf(row[column.key]), (path) => {
+                            row[column.key] = path;
+                            updateRows(rows());
+                          })}
                       />
                     {/if}
                   </td>
@@ -327,6 +333,7 @@
         aria-invalid={error ? 'true' : undefined}
         value={textOf(value)}
         oninput={(e) => commit(e.currentTarget.value === '' ? undefined : e.currentTarget.value)}
+        ondrop={(e) => dropColumn(e, field.format, textOf(value), commit)}
       />
       {#if suggested.length}
         <datalist id="{id}-list">

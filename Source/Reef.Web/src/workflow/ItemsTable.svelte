@@ -1,7 +1,9 @@
 <script lang="ts">
   import { Copy } from '@lucide/svelte';
   import SampleFiles from './SampleFiles.svelte';
-  import { nestedText } from '../lib/nestedText';
+  import ValueTree from './ValueTree.svelte';
+  import { startMapping } from '../lib/mapping';
+  import { isEmpty, isSimple, valueText } from '../lib/valueText';
   import { arrowTabs } from '../lib/arrowTabs';
   import { copyText } from '../lib/notify';
   import { tooltip } from '../lib/tooltip';
@@ -12,11 +14,13 @@
     empty,
     action = '',
     fileMode = 'count',
+    mappable = false,
   }: {
     outputs: Record<string, ItemsSample>;
     empty: string;
     action?: string;
     fileMode?: 'count' | 'list' | 'hidden';
+    mappable?: boolean;
   } = $props();
 
   const groups = $derived(outputs.main?.groups);
@@ -31,11 +35,6 @@
   );
   const json = $derived(sample ? JSON.stringify(sample.items, null, 2) : '');
   let asJson = $state(false);
-
-  function cell(value: unknown): string {
-    if (value === null || value === undefined) return '';
-    return typeof value === 'object' ? nestedText(value) : String(value);
-  }
 </script>
 
 {#if !sample}
@@ -83,13 +82,19 @@
       <table class="data">
         <thead>
           <tr>
-            {#each columns as c (c)}<th>{c}</th>{/each}
+            {#each columns as c (c)}<th draggable={mappable} ondragstart={(e) => startMapping(e, [c])}>{c}</th>{/each}
           </tr>
         </thead>
         <tbody>
           {#each sample.items as row, i (i)}
             <tr>
-              {#each columns as c (c)}<td class={{ nested: typeof row[c] === 'object' && row[c] !== null }}>{cell(row[c])}</td>{/each}
+              {#each columns as c (c)}
+                {#if isSimple(row[c])}
+                  <td class={{ blank: isEmpty(row[c]) }}>{valueText(row[c])}</td>
+                {:else}
+                  <td class="nested"><ValueTree value={row[c] as object} path={[c]} {mappable} /></td>
+                {/if}
+              {/each}
             </tr>
           {/each}
         </tbody>
@@ -168,7 +173,14 @@
   }
   .data td.nested {
     max-width: 420px;
-    white-space: pre-wrap;
+    white-space: normal;
     overflow-wrap: anywhere;
+  }
+  .data td.blank {
+    color: var(--muted);
+    font-style: italic;
+  }
+  .data th[draggable='true'] {
+    cursor: grab;
   }
 </style>
