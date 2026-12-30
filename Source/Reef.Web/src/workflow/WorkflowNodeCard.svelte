@@ -166,7 +166,12 @@
     color: var(--ink);
     font-family: var(--font);
     cursor: pointer;
-    transition: border-color 200ms ease-out;
+    transition:
+      border-color 200ms ease-out,
+      box-shadow 160ms ease-out;
+  }
+  .card:hover {
+    border-color: var(--muted);
   }
   .card.done {
     border-color: var(--ok);
@@ -249,6 +254,9 @@
     box-shadow:
       0 0 0 2px var(--bg),
       0 0 0 4px var(--accent);
+  }
+  :global(.svelte-flow__node.dragging) .card:not(.failed.selected) {
+    box-shadow: 0 8px 20px var(--shadow);
   }
   .head {
     display: flex;
@@ -521,10 +529,21 @@
     height: 10px;
     background: var(--surface);
     border: 1.5px solid var(--edge);
+    transition: box-shadow 120ms ease-out;
   }
   .card :global(.svelte-flow__handle:hover),
   .card :global(.svelte-flow__handle.connectingto) {
     border-color: var(--accent);
     background: var(--accent-soft);
+  }
+  .card :global(.svelte-flow__handle.connectingto) {
+    background: var(--accent);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .card,
+    .card :global(.svelte-flow__handle) {
+      transition: none;
+    }
   }
 </style>
