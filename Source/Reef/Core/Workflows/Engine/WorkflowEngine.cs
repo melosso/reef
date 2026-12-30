@@ -351,7 +351,7 @@ public class WorkflowEngine(WorkflowService workflows, WorkflowRunStore runs, No
         return run;
     }
 
-    // Records a tool call as a run of its step. A failure is a warning, the model receives the error
+    // A failed tool call is a warning: the model receives the error
     private async Task<NodeResult> RunToolAsync(WorkflowRunState state, NodeContext agent, WorkflowNode tool, WorkflowItems input, HiddenFields hidden, CancellationToken ct)
     {
         var pass = state.Passes.GetValueOrDefault(tool.Id);

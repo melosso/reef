@@ -164,7 +164,7 @@ public sealed class AgentStepApiTests(ReefApiFactory factory) : IDisposable
     }
 
     [Theory(DisplayName = "Steps that cannot be a tool are invalid")]
-    [InlineData("sort", """{"Columns":[{"column":"a"}]}""", false, "cannot be a tool")]
+    [InlineData("sort", """{"Columns":[{"column":"a"}]}""", false, "Send email or Send to queue")]
     [InlineData("code", """{"Code":"return items"}""", true, "is a tool and cannot have a next step")]
     public async Task InvalidTools(string type, string config, bool next, string message)
     {

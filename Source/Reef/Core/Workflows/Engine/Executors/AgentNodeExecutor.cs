@@ -65,7 +65,7 @@ public class AgentNodeExecutor(SecretService secrets, ModelClients models) : INo
             ExecutionLogContext.Event("Agent.Response").Information("Iteration {Iteration} finished with {InputTokens} input and {OutputTokens} output tokens in total", iteration, input, output);
             // The input of a cut-off tool call can be incomplete
             if (response.FinishReason == ChatFinishReason.Length)
-                throw new NodeExecutionException("The reply reached the output limit of the model");
+                throw new NodeExecutionException("The reply exceeds the output limit of the model");
             if (response.FinishReason is { } reason && (reason == ChatFinishReason.ContentFilter || reason.Value == "refusal"))
                 throw new NodeExecutionException("The model refused the request");
 

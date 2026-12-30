@@ -8,7 +8,6 @@ public class Secret
     // Encrypted at rest, empty in every API response
     public string Value { get; set; } = "";
     public string Host { get; set; } = "";
-    // The host belongs to a known AI model provider
     public bool ForModels => Agents.ModelProviders.Find(Host).Known;
     public string? KeyName { get; set; }
     public DateTime CreatedAt { get; set; }

@@ -59,7 +59,6 @@ export function isSet(field: CatalogField, config: Config): boolean {
   return field.default === undefined || field.default === null || textOf(value) !== textOf(field.default);
 }
 
-// Selects a saved secret of a known model provider in a new step
 export function selectSecret(fields: CatalogField[], config: Config, options: Options): Config {
   const field = fields.find((f) => f.optionsSource === 'model-secrets');
   const secret = options['model-secrets']?.find((o) => o.forModels);

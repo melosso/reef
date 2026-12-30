@@ -22,7 +22,7 @@ public static class SecretsEndpoints
         group.MapDelete("/{id:ulid(Secrets)}", Delete);
     }
 
-    // Suggestions only: a provider without a model list returns an empty list
+    // Empty list for a provider without a model list
     private static async Task<IResult> Models(int id, [FromServices] SecretService secrets, [FromServices] ModelClients models, CancellationToken ct)
     {
         if (await secrets.RevealAsync(id, ct) is not { } secret)

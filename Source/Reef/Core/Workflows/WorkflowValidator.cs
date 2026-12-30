@@ -95,7 +95,7 @@ public static class WorkflowValidator
             var (node, definition) = nodes[id];
             var title = node.Name ?? definition.Label;
             if (!AgentTools.Types.Contains(node.Type))
-                errors.Add(new($"{title} cannot be a tool. Use Query, Fetch, Code, Run command, Email or Publish", id));
+                errors.Add(new($"{title} cannot be a tool. Use Query, Fetch, Code, Run command, Send email or Send to queue", id));
             else if (edges.Any(e => e.To == id && !AgentTools.IsToolEdge(e, steps)))
                 errors.Add(new($"{title} is a tool and cannot have another input", id));
             else if (edges.Any(e => e.From == id))

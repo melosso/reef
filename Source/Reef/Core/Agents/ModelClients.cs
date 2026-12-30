@@ -9,7 +9,6 @@ using Reef.Core.Workflows.Exceptions;
 
 namespace Reef.Core.Agents;
 
-// Connects to a model provider with a saved secret
 public sealed class ModelClients
 {
     private const int AnthropicOutputTokens = 16_000;

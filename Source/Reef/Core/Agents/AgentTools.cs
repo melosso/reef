@@ -9,7 +9,6 @@ using Reef.Core.Workflows.Models;
 
 namespace Reef.Core.Agents;
 
-// Describes the steps on the tools output of an agent to the model
 public static partial class AgentTools
 {
     public const string Port = "tools";
@@ -42,7 +41,7 @@ public static partial class AgentTools
         return tools;
     }
 
-    // Columns that the settings of the step read are the parameters of the tool
+    // Parameters: the input columns in the settings of the step
     internal static List<string> Parameters(WorkflowNodeDefinition definition, JsonObject config)
     {
         var names = new List<string>();
