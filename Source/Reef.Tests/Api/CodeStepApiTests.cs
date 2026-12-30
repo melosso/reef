@@ -165,7 +165,9 @@ public class CodeStepApiTests(ReefApiFactory factory)
     public async Task StoredUnknownCommandFails()
     {
         var client = await factory.CreateAdminClientAsync();
-        var id = await CreateChainAsync(client, Node("step", "command", new JsonObject { ["Runs"] = "Query", ["ConnectionId"] = 1, ["Command"] = "SELECT 1" }));
+        var connectionId = await EmailProfiles.IdOfAsync(await client.PostAsJsonAsync("/api/connections",
+            new { name = $"Command {Guid.NewGuid():N}", type = "Sqlite", connectionString = $"Data Source={Path.Combine(factory.DataFolder, "command.db")}", isActive = true, hash = "" }, _ct));
+        var id = await CreateChainAsync(client, Node("step", "command", new JsonObject { ["Runs"] = "Query", ["ConnectionId"] = connectionId, ["Command"] = "SELECT 1" }));
         await using var db = new SqliteConnection($"Data Source={Path.Combine(factory.DataFolder, "Reef.db")};Pooling=False");
         (await db.ExecuteAsync("UPDATE Workflows SET DocumentJson = REPLACE(DocumentJson, '\"Runs\":\"Query\"', '\"Runs\":\"Other\"') WHERE Ulid = @id", new { id })).Should().Be(1);
 
