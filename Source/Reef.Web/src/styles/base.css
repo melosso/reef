@@ -249,6 +249,15 @@ label.check {
   display: flex;
   flex-direction: column;
 }
+.label-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.label-row label {
+  margin: 0;
+}
 .fields {
   display: flex;
   flex-direction: column;

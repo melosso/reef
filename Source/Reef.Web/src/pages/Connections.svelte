@@ -5,6 +5,7 @@
   import { Pencil, Plus, Trash2 } from '@lucide/svelte';
   import StrokeBackground from '../components/StrokeBackground.svelte';
   import Page from '../components/Page.svelte';
+  import SecretSelect from '../components/SecretSelect.svelte';
   import Sheet from '../components/Sheet.svelte';
   import SortButton from '../components/SortButton.svelte';
   import { sorting } from '../lib/sorting.svelte';
@@ -12,6 +13,7 @@
   import { api, ApiError, type FieldError } from '../lib/api';
   import { confirm } from '../lib/confirm.svelte';
   import { formatDateTime, formatRelative } from '../lib/format';
+  import { insertSecret } from '../lib/insertSecret';
   import { notify } from '../lib/notify';
   import { detailRoute } from '../lib/detailRoute.svelte';
   import { tooltip } from '../lib/tooltip';
@@ -34,7 +36,7 @@
     MySQL: 'Server=localhost;Port=3306;Database=mydb;User=root;Password=***;',
     PostgreSQL: 'Host=localhost;Database=mydb;Username=postgres;Password=***;',
     Sqlite: 'Data Source=/path/to/staging.db',
-    RabbitMQ: 'amqp://user:password@localhost:5672/',
+    RabbitMQ: 'amqp://user:***@localhost:5672/',
     Kafka: 'Servers=localhost:9092;Username=reef;Password=***;Mechanism=PLAIN;Encryption=true',
   };
 
@@ -58,6 +60,7 @@
   let form = $state<Form | null>(null);
   const changes = unsavedChanges(() => form);
   let busy = $state<string | null>(null);
+  let stringBox = $state<HTMLTextAreaElement>();
 
   async function load() {
     try {
@@ -407,7 +410,10 @@
           />
         </div>
         <div class="field">
-          <label for="c-token">{form.type === 'Baseport' ? 'API token' : 'Bearer token'}</label>
+          <div class="label-row">
+            <label for="c-token">{form.type === 'Baseport' ? 'API token' : 'Bearer token'}</label>
+            <SecretSelect onpick={(reference) => (form!.token = reference)} />
+          </div>
           <input
             id="c-token"
             type="password"
@@ -418,14 +424,21 @@
         </div>
       {:else}
         <div class="field">
-          <label for="c-string">
-            Connection string
+          <div class="label-row">
+            <label for="c-string">Connection string</label>
             {#if !form.id}<button type="button" class="link small" onclick={() => (form!.connectionString = EXAMPLES[form!.type])}>
                 Insert example
               </button>{/if}
-          </label>
+            {#if form.type !== 'Sqlite'}
+              <SecretSelect
+                onpick={(reference) =>
+                  (form!.connectionString = insertSecret(form!.connectionString, reference, stringBox?.selectionStart))}
+              />
+            {/if}
+          </div>
           <textarea
             id="c-string"
+            bind:this={stringBox}
             rows="4"
             spellcheck="false"
             autocomplete="off"
@@ -467,12 +480,6 @@
   .small {
     font-size: 12px;
     font-weight: 400;
-    margin-left: auto;
-  }
-  label {
-    display: flex;
-    align-items: center;
-    gap: 6px;
   }
   .grow {
     flex: 1;

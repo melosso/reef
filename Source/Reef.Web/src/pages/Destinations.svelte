@@ -6,6 +6,7 @@
   import { Pencil, Plus, Trash2 } from '@lucide/svelte';
   import StrokeBackground from '../components/StrokeBackground.svelte';
   import Page from '../components/Page.svelte';
+  import SecretSelect from '../components/SecretSelect.svelte';
   import Sheet from '../components/Sheet.svelte';
   import SortButton from '../components/SortButton.svelte';
   import { sorting } from '../lib/sorting.svelte';
@@ -22,6 +23,7 @@
     toStored,
     type DestField,
   } from '../lib/destinationSchema';
+  import { insertSecret } from '../lib/insertSecret';
   import { notify } from '../lib/notify';
   import { detailRoute } from '../lib/detailRoute.svelte';
   import { tooltip } from '../lib/tooltip';
@@ -323,7 +325,19 @@
     </label>
   {:else}
     <div class="field">
-      <label for={fieldId(f)} {@attach tooltip(() => f.hint ?? null)}>{f.label}</label>
+      <div class="label-row">
+        <label for={fieldId(f)} {@attach tooltip(() => f.hint ?? null)}>{f.label}</label>
+        {#if f.key === 'ConnectionString'}
+          <SecretSelect
+            onpick={(reference) =>
+              (form!.config[f.key] = insertSecret(
+                String(form!.config[f.key] ?? ''),
+                reference,
+                document.querySelector<HTMLTextAreaElement>(`#${fieldId(f)}`)?.selectionStart,
+              ))}
+          />
+        {/if}
+      </div>
       {#if f.kind === 'select'}
         <select id={fieldId(f)} bind:value={form!.config[f.key]}>
           {#each f.options ?? [] as [value, label] (value)}<option {value}>{label}</option>{/each}
