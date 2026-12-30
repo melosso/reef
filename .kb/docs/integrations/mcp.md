@@ -26,7 +26,7 @@ Ask your client to list the workflows. The result includes the test workflow.
 | Inspect shared workflows and runs | A read-only client key |
 | Start a shared workflow | **Run workflows** on the client key |
 | Edit and test shared drafts | **Change workflows** on the client key and **Build workflows** on the server |
-| Add and change **Code** steps | The access above and **Build Code steps** on the server |
+| Add and change **Code** steps | The access above and **Build with Code** on the server |
 
 A **Code** step runs in a sandbox. It has no access to files, the network or the server.
 

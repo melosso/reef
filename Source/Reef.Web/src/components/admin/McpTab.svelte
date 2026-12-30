@@ -94,7 +94,7 @@
                 'Requires Build workflows. Clients can add and change Code steps',
             )}
           >
-            Build Code steps<input type="checkbox" role="switch" bind:checked={form.allowCode} />
+            Build with Code<input type="checkbox" role="switch" bind:checked={form.allowCode} />
           </label>
           <label
             class="check rule"

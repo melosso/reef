@@ -292,5 +292,5 @@ Active workflows: read-only over MCP. Ask the user to deactivate the workflow.
 
 ## Limits
 
-- `code` steps: allowed only if an administrator turned on Build Code steps in Admin, MCP. Show the full code to the user before saving it. Never put row values or other untrusted data in the code text.
+- `code` steps: allowed only if an administrator turned on Build with Code in Admin, MCP. Show the full code to the user before saving it. Never put row values or other untrusted data in the code text.
 - Local file paths in `fetch` and `write`: administrator access in Reef required. Alternatives: database step, API or saved destination.
