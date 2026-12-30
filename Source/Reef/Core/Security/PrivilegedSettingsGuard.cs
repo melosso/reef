@@ -13,7 +13,7 @@ public sealed class PrivilegedSettingsGuard(IHttpContextAccessor accessor)
 {
     private static readonly string[] FileSystemDestinations = ["Local", "NetworkShare"];
 
-    // A SQLite connection points at a file, so it reaches the disk
+    // A SQLite connection string contains a file path
     private static readonly string[] FileSystemConnections = ["Sqlite"];
 
     public void Check(string type, string? configurationJson, string? storedType, string? storedConfigurationJson) =>
@@ -42,15 +42,18 @@ public sealed class PrivilegedSettingsGuard(IHttpContextAccessor accessor)
             string Text(string key) => ConfigPath.ToText(ConfigPath.Get(config, key));
             return n.Type switch
             {
-                "code" when !allowCode => $"{n.Id}|{Text("Code")}",
+                "code" when !allowCode => Part(n.Id, Text("Code")),
                 "fetch" when Text("From") is "Local" or "NetworkShare" || Text("Archive") == "true"
-                    => $"{n.Id}|{Text("From")}|{Text("Path")}|{Text("Pattern")}|{Text("Settings")}|{Text("Archive")}|{Text("ArchiveFolder")}",
-                "write" when Text("To") == "LocalFile" => $"{n.Id}|{Text("FilePath")}",
+                    => Part(n.Id, Text("From"), Text("Path"), Text("Pattern"), Text("Settings"), Text("Archive"), Text("ArchiveFolder")),
+                "write" when Text("To") == "LocalFile" => Part(n.Id, Text("FilePath")),
                 _ => null
             };
         }).OfType<string>().ToList();
         return parts.Count == 0 ? null : string.Join("\n", parts);
     }
+
+    // JSON escaping separates the values of each step
+    private static string Part(params string[] values) => System.Text.Json.JsonSerializer.Serialize(values);
 
     private static string? FileSystem(string type, string? configurationJson) =>
         FileSystemDestinations.Contains(type, StringComparer.OrdinalIgnoreCase) ? $"{type}|{Normalize(configurationJson)}" : null;
