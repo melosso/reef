@@ -69,6 +69,29 @@ public sealed partial class SshStepApiTests(ReefApiFactory factory)
         (await RunAsync(Ssh(new() { ["Operation"] = "Download", ["RemotePath"] = "~root/x" })))["errorMessage"]!.GetValue<string>().Should().Contain("Use ~/ for the home directory");
     }
 
+    [Fact(DisplayName = "An SFTP destination replaces the file of the previous run")]
+    public async Task SftpDestinationReplacesFile()
+    {
+        RequireServer();
+        var client = await factory.CreateAdminClientAsync();
+        var address = Server!.Split(':');
+        var folder = $"/tmp/{Guid.NewGuid():N}";
+        var config = new JsonObject { ["Host"] = address[0], ["Port"] = address.Length > 1 ? int.Parse(address[1]) : 22, ["Username"] = "reef", ["Password"] = Password, ["RemotePath"] = folder };
+        var destination = await EmailProfiles.IdOfAsync(await client.PostAsJsonAsync("/api/destinations",
+            new { name = $"Sftp {Guid.NewGuid():N}", type = "Sftp", configurationJson = config.ToJsonString(), isActive = true }, _ct));
+
+        foreach (var value in new[] { "first", "second" })
+        {
+            var workflow = await CreateChainAsync(client, Code($"return [{{ v: '{value}' }}]"),
+                Node("upload", "destination", new() { ["DestinationId"] = destination, ["Format"] = "JSON", ["FileName"] = "status.json" }));
+            var run = await TestWorkflows.RunAsync(client, workflow);
+            run["status"]!.GetValue<string>().Should().Be("Success", run.ToJsonString());
+        }
+
+        var read = await RunAsync(Ssh(new() { ["Command"] = $"cd {folder} && find . -type f && cat status.json" }));
+        Rows(read, "ssh").Single()!["stdout"]!.GetValue<string>().Should().StartWith("./status.json\n").And.Contain("second").And.NotContain("first");
+    }
+
     [Theory(DisplayName = "A private key signs in, also from a single line")]
     [InlineData(null, false)]
     [InlineData("pass phrase", false)]
