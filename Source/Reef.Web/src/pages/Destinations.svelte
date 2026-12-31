@@ -23,6 +23,7 @@
     toStored,
     type DestField,
   } from '../lib/destinationSchema';
+  import { hideStored, keepStored, STORED_HINT, STORED_VALUES_HINT, storedNames } from '../lib/storedSecret';
   import { insertSecret } from '../lib/insertSecret';
   import { notify } from '../lib/notify';
   import { detailRoute } from '../lib/detailRoute.svelte';
@@ -65,6 +66,7 @@
   let busy = $state<string | null>(null);
   let endpoints = $state<Endpoint[]>([]);
   let endpointForm = $state<Endpoint | null>(null);
+  let storedHeaders: string[] = [];
 
   async function load() {
     try {
@@ -254,6 +256,23 @@
     }
   }
 
+  function changeHeaders(text: string | null | undefined, change: (headers: unknown) => unknown) {
+    try {
+      return JSON.stringify(change(JSON.parse(text ?? '')), null, 2);
+    } catch {
+      return text;
+    }
+  }
+
+  function editEndpoint(ep: Endpoint) {
+    storedHeaders = [];
+    const extraHeaders = changeHeaders(ep.extraHeaders, (headers) => {
+      storedHeaders = storedNames(headers);
+      return hideStored(headers);
+    });
+    endpointForm = { ...ep, extraHeaders };
+  }
+
   async function saveEndpoint() {
     if (!form?.id || !endpointForm) return;
     const ep = endpointForm;
@@ -264,7 +283,7 @@
       pathSuffix: ep.pathSuffix?.trim() || null,
       method: ep.method || null,
       uploadFormat: ep.uploadFormat || null,
-      extraHeaders: ep.extraHeaders?.trim() || null,
+      extraHeaders: changeHeaders(ep.extraHeaders?.trim(), (headers) => keepStored(headers, storedHeaders)) || null,
       remotePath: ep.remotePath?.trim() || null,
       keyPrefix: ep.keyPrefix?.trim() || null,
       sortOrder: 0,
@@ -347,7 +366,7 @@
           id={fieldId(f)}
           rows={f.key === 'PrivateKey' ? 8 : 3}
           spellcheck="false"
-          placeholder={form!.config[`__secret_${f.key}`] ? 'Stored. Leave empty to keep the stored value.' : f.placeholder}
+          placeholder={form!.config[`__secret_${f.key}`] ? STORED_HINT : f.placeholder}
           bind:value={form!.config[f.key]}></textarea>
       {:else}
         <input
@@ -362,7 +381,7 @@
                   ? 'url'
                   : 'text'}
           autocomplete={f.secret ? 'new-password' : 'off'}
-          placeholder={form!.config[`__secret_${f.key}`] ? 'Stored. Leave empty to keep the stored value.' : f.placeholder}
+          placeholder={form!.config[`__secret_${f.key}`] ? STORED_HINT : f.placeholder}
           bind:value={form!.config[f.key]}
         />
       {/if}
@@ -515,7 +534,7 @@
               {/if}<strong>{ep.name}</strong> <span class="muted">{ep.pathSuffix || ep.remotePath || ep.keyPrefix || ''}</span>
             </span>
             {#if form.type === 'Http'}<button type="button" class="link" onclick={() => testEndpoint(ep)}>Test</button>{/if}
-            <button type="button" class="link" onclick={() => (endpointForm = { ...ep })}>Edit</button>
+            <button type="button" class="link" onclick={() => editEndpoint(ep)}>Edit</button>
             <button type="button" class="link danger" onclick={() => deleteEndpoint(ep)}>Delete</button>
           </div>
         {/each}
@@ -543,7 +562,7 @@
                 </select>
               </div>
               <div class="field">
-                <label for="ep-headers">Extra headers in JSON</label><textarea
+                <label for="ep-headers" {@attach tooltip(() => STORED_VALUES_HINT)}>Extra headers in JSON</label><textarea
                   id="ep-headers"
                   rows="2"
                   bind:value={endpointForm.extraHeaders}></textarea>
@@ -563,7 +582,7 @@
           </div>
         {:else}
           <div>
-            <button type="button" class="btn" onclick={() => (endpointForm = { id: '', name: '' })}><Plus size={14} />Add endpoint</button>
+            <button type="button" class="btn" onclick={() => editEndpoint({ id: '', name: '' })}><Plus size={14} />Add endpoint</button>
           </div>
         {/if}
       </section>

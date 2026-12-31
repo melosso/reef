@@ -1,4 +1,4 @@
-// 1Password, Bitwarden, LastPass, Proton Pass and Dashlane skip fields with these attributes
+// 1Password, Bitwarden, LastPass, Proton Pass and Dashlane skip fields with these attributes. Bitwarden needs its user to allow it
 const IGNORE = {
   'data-1p-ignore': 'true',
   'data-bwignore': 'true',

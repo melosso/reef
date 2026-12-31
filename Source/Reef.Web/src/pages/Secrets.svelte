@@ -1,5 +1,6 @@
 <script lang="ts">
   import RetryLoad from '../components/RetryLoad.svelte';
+  import { STORED_HINT } from '../lib/storedSecret';
   import { Pencil, Plus, Trash2 } from '@lucide/svelte';
   import Page from '../components/Page.svelte';
   import Sheet from '../components/Sheet.svelte';
@@ -274,7 +275,7 @@
             rows="6"
             autocomplete="off"
             spellcheck="false"
-            placeholder={form.id ? 'Stored. Type to replace it.' : '-----BEGIN OPENSSH PRIVATE KEY-----'}
+            placeholder={form.id ? STORED_HINT : '-----BEGIN OPENSSH PRIVATE KEY-----'}
             bind:value={form.value}
             aria-invalid={invalid('Value')}></textarea>
         {:else}
@@ -282,7 +283,7 @@
             id="s-value"
             type="password"
             autocomplete="new-password"
-            placeholder={form.id ? 'Stored. Type to replace it.' : form.type === 'Basic' ? 'user:password' : ''}
+            placeholder={form.id ? STORED_HINT : form.type === 'Basic' ? 'user:password' : ''}
             bind:value={form.value}
             aria-invalid={invalid('Value')}
           />

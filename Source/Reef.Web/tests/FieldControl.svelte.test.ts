@@ -124,3 +124,30 @@ it.each([
   await fireEvent.dragOver(screen.getByLabelText('Headers'), { dataTransfer });
   expect(dataTransfer.dropEffect).toBe(effect);
 });
+
+it.each(['password', 'textarea'] as const)('shows a stored secret in a %s field as empty', async (kind) => {
+  const config = open({ key: 'Key', label: 'Key', kind }, { Key: '[SECRET]' });
+  const input = screen.getByLabelText<HTMLInputElement>('Key');
+  expect([input.value, input.placeholder, config.Key]).toEqual(['', 'Stored. Type to replace it.', '[SECRET]']);
+  await fireEvent.input(input, { target: { value: 'new' } });
+  expect(config.Key).toBe('new');
+});
+
+it('shows a stored value in a table row as empty', () => {
+  const columns: CatalogField[] = [
+    { key: 'name', label: 'Name', kind: 'text' },
+    { key: 'value', label: 'Value', kind: 'text' },
+  ];
+  open({ key: 'Headers', label: 'Headers', kind: 'table', columns }, { Headers: [{ name: 'X-Api-Key', value: '[SECRET]' }] });
+  const input = screen.getByLabelText<HTMLInputElement>('Value');
+  expect([input.value, input.placeholder]).toEqual(['', 'Stored']);
+});
+
+it('keeps stored JSON values while other text changes', async () => {
+  const config = open({ key: 'Headers', label: 'Headers', kind: 'json' }, { Headers: { 'X-Api-Key': '[SECRET]' } });
+  const input = screen.getByRole<HTMLTextAreaElement>('textbox');
+  expect(JSON.parse(input.value)).toEqual({ 'X-Api-Key': '' });
+  await fireEvent.input(input, { target: { value: '{"X-Api-Key":"",' } });
+  await fireEvent.input(input, { target: { value: '{"X-Api-Key":"","X-New":"1"}' } });
+  expect(config.Headers).toEqual({ 'X-Api-Key': '[SECRET]', 'X-New': '1' });
+});

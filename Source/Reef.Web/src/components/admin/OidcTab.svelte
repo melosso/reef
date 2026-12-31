@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { STORED_HINT } from '../../lib/storedSecret';
   import { unsavedChanges } from '../../lib/unsavedChanges.svelte';
   import { Copy } from '@lucide/svelte';
   import { api } from '../../lib/api';
@@ -119,7 +120,7 @@
           id="o-secret"
           type="password"
           autocomplete="new-password"
-          placeholder={hasSecret ? 'Stored. Type to replace it.' : 'Empty for a public client'}
+          placeholder={hasSecret ? STORED_HINT : 'Empty for a public client'}
           bind:value={form.clientSecret}
         />
       </div>

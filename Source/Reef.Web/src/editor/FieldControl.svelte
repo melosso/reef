@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Info, Plus, X } from '@lucide/svelte';
   import { dropColumn, refuseMapping } from '../lib/mapping';
+  import { hideStored, keepStored, STORED, STORED_HINT, STORED_VALUES_HINT, storedNames } from '../lib/storedSecret';
   import { tooltip } from '../lib/tooltip';
   import CodeEditor from './CodeEditor.svelte';
   import { defaultsFor, getPath, listOf, setPath, suggestions, textOf } from './config';
@@ -27,8 +28,20 @@
 
   const id = $derived(`f-${field.key.replace(/\W/g, '-')}`);
   const value = $derived(getPath(config, field.key) ?? field.default);
+  const shown = $derived(value === STORED ? '' : textOf(value));
+  const placeholder = $derived(value === STORED && !error ? STORED_HINT : field.placeholder);
   const choices = $derived<FieldOption[]>(field.optionsSource ? (options[field.optionsSource] ?? []) : (field.options ?? []));
-  const hint = $derived([field.tooltip, ...choices.map((o) => o.disabledReason)].filter(Boolean).join(' '));
+  // Text that is not valid JSON yet keeps the names of the last valid value
+  let lastNames: string[] = [];
+  const names = $derived.by(() => {
+    if (typeof value !== 'string') lastNames = storedNames(value);
+    return lastNames;
+  });
+  const hint = $derived(
+    [field.tooltip, field.kind === 'json' && names.length && STORED_VALUES_HINT, ...choices.map((o) => o.disabledReason)]
+      .filter(Boolean)
+      .join(' '),
+  );
   const secretId = $derived(field.optionsSource === 'models' ? textOf(config.SecretId) : '');
   let connecting = $state(false);
   let models = $state.raw<FieldOption[]>([]);
@@ -165,10 +178,10 @@
       <textarea
         {id}
         rows="3"
-        placeholder={field.placeholder}
+        {placeholder}
         aria-invalid={error ? 'true' : undefined}
         spellcheck="false"
-        value={textOf(value)}
+        value={shown}
         oninput={(e) => commit(e.currentTarget.value || undefined)}></textarea>
     {:else if field.kind === 'json' && field.options}
       <div class="picks" {id} role="group" aria-label={field.label}>
@@ -192,12 +205,12 @@
         placeholder={field.placeholder || '{ }'}
         aria-invalid={error ? 'true' : undefined}
         spellcheck="false"
-        value={jsonText(value)}
+        value={jsonText(hideStored(value))}
         oninput={(e) => {
           const text = e.currentTarget.value.trim();
           if (!text) return commit(undefined);
           try {
-            commit(JSON.parse(text));
+            commit(keepStored(JSON.parse(text), names));
           } catch {
             commit(text);
           }
@@ -279,13 +292,14 @@
                         type="text"
                         aria-label={column.label}
                         list={column === source && columns.length ? `${id}-list` : undefined}
-                        value={textOf(row[column.key])}
+                        placeholder={row[column.key] === STORED ? 'Stored' : undefined}
+                        value={row[column.key] === STORED ? '' : textOf(row[column.key])}
                         oninput={(e) => {
                           row[column.key] = e.currentTarget.value;
                           updateRows(rows());
                         }}
                         ondrop={(e) =>
-                          dropColumn(e, column.format, textOf(row[column.key]), (path) => {
+                          dropColumn(e, column.format, row[column.key] === STORED ? '' : textOf(row[column.key]), (path) => {
                             row[column.key] = path;
                             updateRows(rows());
                           })}
@@ -328,12 +342,12 @@
         {id}
         type={field.kind === 'password' ? 'password' : field.format === 'email' ? 'email' : 'text'}
         autocomplete={field.kind === 'password' ? 'new-password' : 'off'}
-        placeholder={field.placeholder}
+        {placeholder}
         list={suggested.length ? `${id}-list` : undefined}
         aria-invalid={error ? 'true' : undefined}
-        value={textOf(value)}
+        value={shown}
         oninput={(e) => commit(e.currentTarget.value === '' ? undefined : e.currentTarget.value)}
-        ondrop={(e) => dropColumn(e, field.format, textOf(value), commit)}
+        ondrop={(e) => dropColumn(e, field.format, shown, commit)}
       />
       {#if suggested.length}
         <datalist id="{id}-list">

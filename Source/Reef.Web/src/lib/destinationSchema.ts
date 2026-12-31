@@ -1,4 +1,5 @@
 import type { DestinationConfig } from '../models/DestinationConfig';
+import { hideStored, keepStored, STORED, STORED_VALUES_HINT, storedNames } from './storedSecret';
 
 export interface DestField {
   key: string;
@@ -312,7 +313,13 @@ export const DESTINATION_FIELDS: Record<string, DestField[]> = {
     { key: 'Password', label: 'Password', kind: 'password', secret: true, when: httpAuth('basic') },
     { key: 'ApiKeyHeader', label: 'API key header', kind: 'text', placeholder: 'X-API-Key', when: httpAuth('apikey') },
     { key: 'AuthToken', label: 'Token', kind: 'password', secret: true, when: httpAuth('bearer', 'token', 'apikey') },
-    { key: 'Headers', label: 'Custom headers in JSON', kind: 'textarea', placeholder: '{ "X-Source": "reef" }' },
+    {
+      key: 'Headers',
+      label: 'Custom headers in JSON',
+      kind: 'textarea',
+      placeholder: '{ "X-Source": "reef" }',
+      hint: STORED_VALUES_HINT,
+    },
     { key: 'FileFieldName', label: 'File field name', kind: 'text', placeholder: 'file', when: (c) => c.UploadFormat === 'multipart' },
     { key: 'TimeoutSeconds', label: 'Timeout in seconds', kind: 'number', default: 300 },
   ],
@@ -347,7 +354,10 @@ export function fromStored(type: string, json: string | null | undefined): Desti
   if (type === 'Email' && !stored.EmailProvider)
     config.EmailProvider = stored.ResendApiKey ? 'Resend' : stored.SendGridApiKey ? 'SendGrid' : 'Smtp';
   if (type === 'Sftp') config._auth = stored.PrivateKey ? 'privatekey' : 'password';
-  if (stored.Headers && typeof stored.Headers === 'object') config.Headers = JSON.stringify(stored.Headers, null, 2);
+  if (stored.Headers && typeof stored.Headers === 'object') {
+    config.Headers = JSON.stringify(hideStored(stored.Headers), null, 2);
+    config.__stored_Headers = storedNames(stored.Headers);
+  }
   return config;
 }
 
@@ -359,10 +369,10 @@ export function toStored(type: string, config: DestinationConfig): string {
     if (f.kind === 'bool') out[f.key] = value === true;
     else if (f.kind === 'number') out[f.key] = Number.parseInt(String(value ?? ''), 10) || 0;
     else if (value === undefined || value === null || value === '') {
-      if (f.secret && config[`__secret_${f.key}`]) out[f.key] = '[SECRET]';
+      if (config[`__secret_${f.key}`]) out[f.key] = STORED;
     } else if (f.key === 'Headers') {
       try {
-        out[f.key] = JSON.parse(String(value));
+        out[f.key] = keepStored(JSON.parse(String(value)), (config.__stored_Headers as string[] | undefined) ?? []);
       } catch {
         out[f.key] = value;
       }
@@ -374,7 +384,7 @@ export function toStored(type: string, config: DestinationConfig): string {
 
 export function maskSecrets(type: string, config: DestinationConfig): DestinationConfig {
   for (const f of DESTINATION_FIELDS[type] ?? []) {
-    if (f.secret && config[f.key] === '[SECRET]') {
+    if (config[f.key] === STORED) {
       config[f.key] = '';
       config[`__secret_${f.key}`] = true;
     }

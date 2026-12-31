@@ -13,6 +13,7 @@
   import { api, ApiError, type FieldError } from '../lib/api';
   import { confirm } from '../lib/confirm.svelte';
   import { formatDateTime, formatRelative } from '../lib/format';
+  import { STORED_HINT } from '../lib/storedSecret';
   import { insertSecret } from '../lib/insertSecret';
   import { notify } from '../lib/notify';
   import { detailRoute } from '../lib/detailRoute.svelte';
@@ -442,7 +443,7 @@
             rows="4"
             spellcheck="false"
             autocomplete="off"
-            placeholder={form.id ? 'Saved and encrypted. Type a new connection string to replace it.' : ''}
+            placeholder={form.id ? STORED_HINT : ''}
             aria-invalid={invalid('ConnectionString')}
             bind:value={form.connectionString}></textarea>
         </div>
