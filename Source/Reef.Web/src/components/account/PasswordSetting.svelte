@@ -52,7 +52,7 @@
       <input
         id="a-current"
         type="password"
-        autocomplete="current-password"
+        autocomplete="new-password"
         {@attach autofocus}
         bind:value={current}
         aria-invalid={problems.invalid('CurrentPassword')}

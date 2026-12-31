@@ -120,7 +120,7 @@
   <form class="fields" onsubmit={disableMfa}>
     <div class="field">
       <label for="a-off">Current password</label>
-      <input id="a-off" type="password" autocomplete="current-password" {@attach autofocus} bind:value={password} />
+      <input id="a-off" type="password" autocomplete="new-password" {@attach autofocus} bind:value={password} />
     </div>
     <div class="row">
       <button type="submit" class="btn danger" aria-busy={busy === 'disable'} disabled={busy === 'disable'}>Disable</button>

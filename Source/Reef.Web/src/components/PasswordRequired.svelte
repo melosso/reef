@@ -47,7 +47,7 @@
         <label for="pw-current">Current password</label><input
           id="pw-current"
           type="password"
-          autocomplete="current-password"
+          autocomplete="new-password"
           bind:value={current}
           aria-invalid={problems.invalid('CurrentPassword')}
         />

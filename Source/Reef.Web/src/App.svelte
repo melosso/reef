@@ -6,6 +6,7 @@
   import { isAdmin, refresh, restoreFromCookie, session } from './lib/session.svelte';
   import { theme } from './lib/theme.svelte';
   import { loadPage } from './lib/pageModules';
+  import { ignorePasswordManagers } from './lib/passwordManagers';
   import Sidebar from './components/Sidebar.svelte';
   import CommandBar from './components/CommandBar.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
@@ -74,6 +75,10 @@
       if (params && (!r.admin || isAdmin())) return { route: r, params };
     }
     return { route: { pattern: '*', load: () => import('./pages/NotFound.svelte') } as Route, params: {} };
+  });
+
+  $effect(() => {
+    if (session.token && !resolved.route.public) return ignorePasswordManagers();
   });
 
   let restoring = $state(false);
